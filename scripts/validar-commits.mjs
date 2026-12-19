@@ -20,9 +20,12 @@ const LINHA_DE_CORTE = /^# -+ >8 -+$/;
 // para que uma mensagem não injete sequências de escape no terminal.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: casar caracteres de controle é o objetivo desta regex.
 const CONTROLE = /[\u0000-\u001f\u007f-\u009f]/g;
+// Trailer de coautoria da LLM (ADR-0046): "Co-Authored-By: <modelo> <email>". Aviso por padrão; erro com --exigir-coautor.
+const COAUTOR = /^Co-Authored-By:\s+\S.*<[^<>\s]+@[^<>\s]+>\s*$/im;
 const USO =
   'Uso: node scripts/validar-commits.mjs [intervalo]  (padrão: origin/develop..HEAD)\n' +
-  '     node scripts/validar-commits.mjs --arquivo <caminho-da-mensagem>\n';
+  '     node scripts/validar-commits.mjs --arquivo <caminho-da-mensagem>\n' +
+  '     acrescente --exigir-coautor para recusar commit sem o trailer "Co-Authored-By: <LLM> <email>"\n';
 
 /**
  * Remove caracteres de controle de um texto antes de imprimi-lo.
@@ -31,6 +34,15 @@ const USO =
  */
 export function semControle(texto) {
   return texto.replace(CONTROLE, '');
+}
+
+/**
+ * Diz se a mensagem traz o trailer Co-Authored-By da LLM usada (commit gerado pelo git não conta).
+ * @param {string} mensagem
+ * @returns {boolean}
+ */
+export function temCoautor(mensagem) {
+  return COAUTOR.test(linhasUteis(mensagem).join('\n'));
 }
 
 /**
@@ -114,10 +126,12 @@ function relatar(rotulo, mensagem, erros) {
 
 /**
  * Ponto de entrada; devolve o código de saída.
- * @param {string[]} args
+ * @param {string[]} argsBrutos
  * @returns {Promise<number>}
  */
-export async function executar(args) {
+export async function executar(argsBrutos) {
+  const exigir = argsBrutos.includes('--exigir-coautor');
+  const args = argsBrutos.filter((a) => a !== '--exigir-coautor');
   if (args.includes('--help')) {
     process.stdout.write(USO);
     return 0;
@@ -138,7 +152,15 @@ export async function executar(args) {
       );
       return 2;
     }
-    const { valida, erros } = validarMensagem(mensagem);
+    const { valida, ignorada, erros } = validarMensagem(mensagem);
+    if (valida && !ignorada && !temCoautor(mensagem)) {
+      const aviso = 'falta o trailer "Co-Authored-By: <modelo da LLM> <email>" (ADR-0046); adicione ao fim da mensagem';
+      if (exigir) {
+        relatar('Mensagem de commit inválida', mensagem, [aviso]);
+        return 1;
+      }
+      process.stderr.write(`aviso: ${aviso}\n`);
+    }
     if (valida) return 0;
     relatar('Mensagem de commit inválida', mensagem, erros);
     process.stderr.write('Padrão: Conventional Commits (docs/guias/padrao-de-codigo-e-testes.md §4).\n');
@@ -164,7 +186,12 @@ export async function executar(args) {
   }
   let invalidos = 0;
   for (const { hash, mensagem } of commits) {
-    const { valida, erros } = validarMensagem(mensagem);
+    const { valida, ignorada, erros } = validarMensagem(mensagem);
+    if (valida && !ignorada && exigir && !temCoautor(mensagem)) {
+      invalidos++;
+      relatar(`Commit ${hash.slice(0, 7)}`, mensagem, ['falta o trailer "Co-Authored-By: <LLM> <email>" (ADR-0046)']);
+      continue;
+    }
     if (valida) continue;
     invalidos++;
     relatar(`Commit ${hash.slice(0, 7)}`, mensagem, erros);

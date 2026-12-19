@@ -12,12 +12,13 @@ import {
   type EtapaDesligavel,
   WORKFLOW_PADRAO,
 } from './motor.js';
+import { SPEC_PADRAO, type ConfiguracaoDeSpec } from './spec.js';
 import { type OrcamentoDoWorkflow, PROTECAO_PADRAO, type ProtecaoContraLaco, type SaidaExigida } from './protecao.js';
 
 export const CAMINHO_DO_WORKFLOW = '.harness/workflow.json';
 const LIMITE_MAXIMO_DE_CICLOS = 5;
 type Json = Record<string, unknown>;
-const CAMPOS = ['disabledSteps', 'cycleLimit', 'budget', 'protection', 'outputs', 'stalledMinutes', 'models'];
+const CAMPOS = ['disabledSteps', 'cycleLimit', 'budget', 'protection', 'outputs', 'stalledMinutes', 'models', 'spec'];
 
 const ehObjeto = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -127,6 +128,25 @@ function lerModelos(v: unknown, erros: ErroDeContrato[]): Record<string, ClasseD
   return saida;
 }
 
+function lerSpec(v: unknown, erros: ErroDeContrato[]): ConfiguracaoDeSpec | undefined {
+  const o = lerObjetoFechado(v, '/spec', ['minScore', 'maxRounds', 'required'], erros);
+  if (o === undefined) return undefined;
+  const m = lerObjetoFechado(o.minScore, '/spec/minScore', ['light', 'medium', 'complex'], erros);
+  const minScore = { ...SPEC_PADRAO.minScore };
+  for (const modo of ['light', 'medium', 'complex'] as const) {
+    const n = lerInteiro(m?.[modo], `/spec/minScore/${modo}`, erros, 0, 100);
+    if (n !== undefined) minScore[modo] = n;
+  }
+  if (o.required !== undefined && typeof o.required !== 'boolean') {
+    erros.push(erro('/spec/required', 'type', 'deve ser true ou false'));
+  }
+  return {
+    minScore,
+    maxRounds: lerInteiro(o.maxRounds, '/spec/maxRounds', erros, 1, 10) ?? SPEC_PADRAO.maxRounds,
+    required: o.required === true,
+  };
+}
+
 export function validarConfiguracaoDoWorkflow(texto: string): Resultado<ConfiguracaoDoWorkflow> {
   const lido = lerJsonSeguro(texto, { bytes: 4096, profundidade: 4 });
   if (!lido.ok) return lido;
@@ -175,6 +195,7 @@ export function validarConfiguracaoDoWorkflow(texto: string): Resultado<Configur
   const protecao = lerProtecao(raiz.protection, erros);
   const saidas = lerSaidas(raiz.outputs, erros);
   const modelos = lerModelos(raiz.models, erros);
+  const spec = lerSpec(raiz.spec, erros);
   const parado = lerInteiro(raiz.stalledMinutes, '/stalledMinutes', erros, 5, 10080);
   if (erros.length > 0) return { ok: false, erros };
   return {
@@ -187,6 +208,7 @@ export function validarConfiguracaoDoWorkflow(texto: string): Resultado<Configur
       ...(saidas !== undefined ? { outputs: saidas } : {}),
       ...(parado !== undefined ? { stalledMinutes: parado } : {}),
       ...(modelos !== undefined ? { models: modelos } : {}),
+      ...(spec !== undefined ? { spec } : {}),
     },
   };
 }

@@ -20,6 +20,7 @@ import {
   WORKFLOW_PADRAO,
 } from '../workflow/motor.js';
 import { aplicarModo, DEFINICAO_DOS_MODOS, ehModo, sugerirModo, type ModoDeWorkflow } from '../workflow/modos.js';
+import { conferirSpecDoG1 } from './spec.js';
 import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
 
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
@@ -155,6 +156,10 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
           ]
         : []),
     );
+  }
+  if (etapa === 'G1' && resultado === 'verified') {
+    const recusaSpec = await conferirSpecDoG1(ctx, o.item, cfg.cfg, modo);
+    if (recusaSpec.length > 0) return falha(...recusaSpec);
   }
   const exigida = (resultado === 'executed' || resultado === 'verified') && cfg.cfg.outputs?.[etapa];
   if (exigida) {

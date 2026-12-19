@@ -14,6 +14,7 @@ import {
   somarNaJanela,
 } from './protecao.js';
 import { aplicarModo, ehModo, MODO_PADRAO, type ModoDeWorkflow } from './modos.js';
+import type { ConfiguracaoDeSpec } from './spec.js';
 
 export type Etapa = (typeof ETAPAS)[number];
 export type ResultadoDaEtapa = (typeof RESULTADOS)[number];
@@ -36,6 +37,8 @@ export interface ConfiguracaoDoWorkflow {
   readonly stalledMinutes?: number;
   /** Classe de modelo sugerida por etapa (Sprint 23, passo 10); sobrescreve `CLASSE_DE_MODELO_PADRAO`. */
   readonly models?: Readonly<Partial<Record<Etapa, ClasseDeModelo>>>;
+  /** Spec-Driven Development (ADR-0046): nota mínima da spec por modo, rodadas de clarificação e obrigatoriedade. */
+  readonly spec?: ConfiguracaoDeSpec;
 }
 
 export const CLASSES_DE_MODELO = ['light', 'standard', 'strong'] as const;

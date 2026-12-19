@@ -23,6 +23,9 @@ Para medir o ganho do ez-ai: a mesma tarefa feita com o workflow (grupo A) e sem
 5. **Rode cada tarefa duas vezes por grupo, se der**, para ver variação (uma execução só não prova nada).
 6. **Registre** os números em `docs/arquitetura/benchmark-ab-resultado.md` (um doc novo) e rode `node dist/cli/index.js benchmark --export` para o grupo A.
 
+## Modelo SDD nos benchmarks (a partir da Sprint 26)
+O grupo A passa a seguir o [Spec-Driven Development](../specs/sdd.md) ([ADR-0046](../adr/0046-spec-driven-development-com-clarificacao-por-nota.md)): spec em `specs/<item>/`, `ez-ai workflow clarify` até a nota atingir o mínimo do modo (anote a **nota inicial, as rodadas de clarificação e a nota final**), `workflow trace` limpo antes do G2 e commits com `Co-Authored-By` e `Spec: <item>/AC-n`. Some às colunas da régua: nota da spec, rodadas de clarificação e critérios rastreados (todos os AC com teste: sim ou não). O grupo B segue sem ez-ai. A tabela do resultado compara, além dos números atuais, o efeito da clarificação (retrabalho e achados de revisão com e sem spec boa).
+
 ## Rodadas 2 e 3: tarefas maiores e comparação dos modos (Sprint 24)
 Tarefas novas em `benchmark/tasks.json`: `workflow-history` (maior, pede modo médio ou complexo) e `cost-por-item` (média). Mantêm-se duas execuções por grupo e a **revisão independente**: quem revisa não é a sessão que implementou (use uma sessão nova do Claude Code com `/code-review` na pasta do resultado).
 

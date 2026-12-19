@@ -77,6 +77,8 @@
 | [adr/0043-tres-modos-de-workflow-leve-medio-e-complexo.md](adr/0043-tres-modos-de-workflow-leve-medio-e-complexo.md) | ADR-0043: modos leve, médio e complexo; o agente sugere com o porquê e a pessoa decide; o modo fica no primeiro evento do item |
 | [adr/0044-policy-por-parametro-de-ferramenta-mcp.md](adr/0044-policy-por-parametro-de-ferramenta-mcp.md) | ADR-0044: `.harness/mcp-policy.json` restringe parâmetros de ferramenta do MCP do ez-ai (deny, require-approval, warn), falha fechada |
 | [adr/0045-aprovacao-de-g1-e-g3-por-clique-na-ide.md](adr/0045-aprovacao-de-g1-e-g3-por-clique-na-ide.md) | ADR-0045: G1 e G3 aprovados por clique na IDE (MCP elicitation), com a pessoa e o canal no log |
+| [adr/0046-spec-driven-development-com-clarificacao-por-nota.md](adr/0046-spec-driven-development-com-clarificacao-por-nota.md) | ADR-0046: SDD com spec versionada em `specs/<item>/`, clarificação por nota antes do G1, rastreio por critério e commits coautorados pela LLM |
+| [specs/sdd.md](specs/sdd.md) | SDD v0: arquivos spec/plan/tasks, rubrica de 100 pontos, mínimos por modo, trava do G1, `workflow trace` e trailer Co-Authored-By |
 | [guias/catalogo-de-pacotes.md](guias/catalogo-de-pacotes.md) | Catálogo de pacotes: fixar na configuração, pesquisar com `search`, publicar e assinar o `catalogo.json` |
 | [guias/visao-geral-do-ez-ai.md](guias/visao-geral-do-ez-ai.md) | Visão geral: memória, regras, gates de aprovação, qualidade e segurança, diferença para agentes genéricos e limites conhecidos |
 | [guias/quickstart.md](guias/quickstart.md) | Quickstart: instalar o ez-ai num projeto em 5 minutos, com sessão completa de workflow |
