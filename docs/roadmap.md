@@ -290,8 +290,8 @@ Decisão do Eduardo (2026-12-19): uma sprint em sequência, num PR único para a
 1. **Três modos de workflow (item principal).** **Entregue:** leve, médio e complexo ([ADR-0043](adr/0043-tres-modos-de-workflow-leve-medio-e-complexo.md)); `ez-ai workflow suggest "<pedido>"` (e `ez_sugerir_modo`) sugere com o porquê; `--mode` e `--suggested-mode` no primeiro passo do item; o motor desliga as etapas opcionais do modo e o estado continua refeito só pelo log.
 2. **Policy por parâmetro de ferramenta MCP** ([ADR-0044](adr/0044-policy-por-parametro-de-ferramenta-mcp.md)). **Entregue:** `.harness/mcp-policy.json` (só restritiva, falha fechada) aplicada pelo servidor MCP do ez-ai antes de cada chamada; revisão de segurança em andamento.
 3. **Mensagens guiadas (pasta, terminal, comandos e resultado esperado) no resto da CLI.** **Entregue em parte:** helper `passoAPasso` e uso nas recusas de projeto sem `init`, aprovação própria pendente, permissão a mais e arquivo editado à mão (`apply`/`update`); as demais mensagens seguem o mesmo formato quando forem tocadas.
-4. **Tree-sitter, só se valer a pena.** Pendente (exige revisão de supply chain).
-5. **Benchmark rodadas 2 e 3** (tarefas maiores, duas execuções por grupo, revisão independente, comparação dos modos). Pendente: exige sessões reais; o protocolo está no [guia](guias/benchmark-ab.md).
+4. **Tree-sitter: decidido não adotar agora.** O mapa por padrões de linha cobre os idiomas atuais sem dependência nova; tree-sitter traz gramáticas nativas ou WASM (supply chain) sem ganho medido. Reabrir se o benchmark mostrar que o mapa atual falha em achar símbolos.
+5. **Benchmark rodadas 2 e 3** (tarefas maiores, duas execuções por grupo, revisão independente, comparação dos modos). **Preparado:** duas tarefas novas em `benchmark/tasks.json` e o passo a passo no [guia](guias/benchmark-ab.md#rodadas-2-e-3-tarefas-maiores-e-comparação-dos-modos-sprint-24). **Execução pendente:** exige sessões reais do Eduardo.
 
 ### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
 
