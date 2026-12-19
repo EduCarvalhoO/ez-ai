@@ -1,5 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { gravarConsumoDoTranscript } from '../../src/cli/consumo.js';
@@ -14,8 +13,13 @@ const ctx = (): Contexto => ({
   harness: '0.0.0',
   tipoDeAtor: 'human',
 });
+// Pasta própria dentro de .tmp/ (ignorado pelo Git): sem caminho previsível no diretório temporário do sistema.
+const pastaDeTeste = (): string => {
+  mkdirSync('.tmp', { recursive: true });
+  return mkdtempSync(join('.tmp', 'ez-usage-'));
+};
 const transcript = (conteudo: string): string => {
-  const pasta = mkdtempSync(join(tmpdir(), 'ez-usage-'));
+  const pasta = pastaDeTeste();
   const arquivo = join(pasta, 'sessao.jsonl');
   writeFileSync(arquivo, conteudo);
   return arquivo;
@@ -38,16 +42,9 @@ describe('ez-ai usage', () => {
     expect((await gravarConsumoDoTranscript(c, transcript(LINHA), undefined, true)).output[0]).toContain('dry-run');
     expect(await c.arquivos.existe('.harness/usage/sessao.json')).toBe(false);
     expect((await gravarConsumoDoTranscript(c, transcript(LINHA), '../fora.json', false)).code).toBe(1);
-    expect(
-      (
-        await gravarConsumoDoTranscript(
-          c,
-          join(mkdtempSync(join(tmpdir(), 'ez-usage-')), 'nao-existe.jsonl'),
-          undefined,
-          false,
-        )
-      ).code,
-    ).toBe(1);
+    expect((await gravarConsumoDoTranscript(c, join(pastaDeTeste(), 'nao-existe.jsonl'), undefined, false)).code).toBe(
+      1,
+    );
     const vazio = await gravarConsumoDoTranscript(c, transcript('{"message":{"id":"x"}}'), undefined, false);
     expect(vazio.erros[0]).toContain('nenhum consumo');
     expect((await gravarConsumoDoTranscript(c, undefined, undefined, false)).erros[0]).toContain('uso:');
