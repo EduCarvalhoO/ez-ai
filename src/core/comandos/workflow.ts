@@ -24,7 +24,7 @@ import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
 
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 
-async function carregarConfiguracaoDoWorkflow(
+export async function carregarConfiguracaoDoWorkflow(
   ctx: Contexto,
 ): Promise<{ ok: true; cfg: ConfiguracaoDoWorkflow } | { ok: false; erros: string[] }> {
   const texto = await lerSeExiste(ctx.arquivos, CAMINHO_DO_WORKFLOW);
@@ -89,6 +89,8 @@ export interface OpcoesDeEtapa {
   readonly mode?: string;
   /** Modo que o agente sugeriu, gravado junto para medir divergências. */
   readonly suggestedMode?: string;
+  /** Canal da aprovação humana quando não é o terminal (ADR-0045); ausente = CLI. */
+  readonly canal?: 'mcp-elicitation';
 }
 
 const CICLO_DE_DOCUMENTACAO: readonly Etapa[] = ['E1', 'E2', 'G0'];
@@ -179,6 +181,7 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
         agent: o.agent,
         ...(primeiro && ehModo(o.mode) ? { mode: o.mode } : {}),
         ...(primeiro && ehModo(o.suggestedMode) ? { suggestedMode: o.suggestedMode } : {}),
+        ...(o.canal ? { channel: o.canal } : {}),
         cycle: ciclo,
         round: antes.round,
         start: agora,
