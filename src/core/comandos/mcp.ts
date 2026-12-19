@@ -3,6 +3,12 @@
 // Todo texto devolvido é dado citado, nunca instrução; `open` só lê arquivos que a base indexa.
 
 import { fonteAlcanca, fontesDoProjeto } from '../conhecimento/fontes.js';
+import {
+  CAMINHO_DA_POLICY_DE_MCP,
+  decidirChamadaDeMcp,
+  explicarDecisaoDeMcp,
+  validarPolicyDeMcp,
+} from '../policy/mcp-parametros.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import type { Contexto } from './base.js';
 import { buscarNaBase, catalogarMemoria, mapaDaBase } from './conhecimento.js';
@@ -118,6 +124,40 @@ async function chamar(ctx: Contexto, nome: unknown, argumentos: unknown, perfil:
   return undefined;
 }
 
+/**
+ * Policy por parâmetro (ADR-0044): confere `.harness/mcp-policy.json` antes de cada chamada. Arquivo ausente = sem
+ * regras; arquivo inválido ou ilegível = falha fechada (nenhuma ferramenta roda). `warn` deixa passar e avisa no
+ * começo da resposta; `require-approval` e `deny` recusam (agente não aprova; a pessoa usa a CLI).
+ */
+async function conferirPolicyDeMcp(ctx: Contexto, nome: unknown, args: unknown) {
+  let conteudo: string;
+  try {
+    if (!(await ctx.arquivos.existe(CAMINHO_DA_POLICY_DE_MCP))) return undefined;
+    conteudo = await ctx.arquivos.read(CAMINHO_DA_POLICY_DE_MCP);
+  } catch {
+    return texto(['não consegui ler a policy de MCP; por segurança nenhuma ferramenta roda (falha fechada).'], true);
+  }
+  const v = validarPolicyDeMcp(conteudo);
+  if (!v.ok) {
+    return texto(
+      [
+        `${CAMINHO_DA_POLICY_DE_MCP} inválido; por segurança nenhuma ferramenta roda (falha fechada):`,
+        ...v.erros.map((e) => escaparInvisiveis(e)),
+      ],
+      true,
+    );
+  }
+  const ferramenta = typeof nome === 'string' ? nome : '';
+  const d = decidirChamadaDeMcp(v.policy, ferramenta, objeto(args));
+  if (d.efeito === 'allow') return undefined;
+  if (d.efeito === 'warn') return { aviso: `aviso: ${explicarDecisaoDeMcp(ferramenta, d)}` };
+  const dica =
+    d.efeito === 'require-approval'
+      ? ' Aprovação é de pessoa: rode o comando equivalente na CLI, no terminal, dentro da pasta do projeto.'
+      : '';
+  return texto([`${explicarDecisaoDeMcp(ferramenta, d)}.${dica}`], true);
+}
+
 /** Responde a uma mensagem; `undefined` para notificações (sem `id`), que não têm resposta. */
 export async function responderMcp(
   ctx: Contexto,
@@ -148,8 +188,14 @@ export async function responderMcp(
       return resposta(id, { tools: perfil === 'ez-ai' ? [...FERRAMENTAS, ...FERRAMENTAS_DO_EZ_AI] : FERRAMENTAS });
     case 'tools/call': {
       const p = objeto(msg.params);
+      const barrada = await conferirPolicyDeMcp(ctx, p.name, p.arguments);
+      if (barrada !== undefined && 'content' in barrada) return resposta(id, barrada);
       const r = await chamar(ctx, p.name, p.arguments, perfil);
-      return r === undefined ? erro(id, -32602, 'ferramenta desconhecida') : resposta(id, r);
+      if (r === undefined) return erro(id, -32602, 'ferramenta desconhecida');
+      return resposta(
+        id,
+        barrada === undefined ? r : { ...r, content: [{ type: 'text', text: barrada.aviso }, ...r.content] },
+      );
     }
     default:
       return erro(id, -32601, 'método não suportado');

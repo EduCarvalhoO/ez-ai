@@ -283,6 +283,16 @@ Decisão do Eduardo (2026-12-19, G1 dispensado): implementar em sequência usand
 11. **Instruções guiadas para ação humana (pedido do Eduardo, 2026-12-19). Entregue em parte:** a recusa do `workflow step` fora de ordem agora diz qual etapa falta, a pasta e o comando passo a passo; `profile`, `learn` e `verify` já nascem guiados. Falta revisar as demais mensagens da CLI. toda vez que o ez-ai (CLI, mensagens de recusa, MCP ou skills) pedir algo a uma pessoa, a instrução vem passo a passo: em qual pasta, em qual terminal, os comandos na ordem, o resultado esperado e o que fazer se falhar. A recusa de `workflow step` fora de ordem passa a dizer qual etapa falta e qual comando rodar. Vale também para as respostas dos agentes ao Eduardo.
 12. **Benchmark A/B (t1):** rodar as tarefas com e sem ez-ai e exportar ao Langfuse; fecha o marco M3 e dá os números de eficácia. **Protocolo pronto** ([guia](guias/benchmark-ab.md)); a **execução fica pendente** porque exige sessões reais nos dois grupos e a sua aprovação do protocolo. Hoje `benchmark/tasks.json` tem 3 tarefas (não 6) e o `ez-ai benchmark` compara ambientes, não com/sem ez-ai.
 
+### Sprint 24: modos de workflow e adiados da Sprint 23
+
+Decisão do Eduardo (2026-12-19): uma sprint em sequência, num PR único para a `develop`, executada com o próprio ez-ai.
+
+1. **Três modos de workflow (item principal).** **Entregue:** leve, médio e complexo ([ADR-0043](adr/0043-tres-modos-de-workflow-leve-medio-e-complexo.md)); `ez-ai workflow suggest "<pedido>"` (e `ez_sugerir_modo`) sugere com o porquê; `--mode` e `--suggested-mode` no primeiro passo do item; o motor desliga as etapas opcionais do modo e o estado continua refeito só pelo log.
+2. **Policy por parâmetro de ferramenta MCP** ([ADR-0044](adr/0044-policy-por-parametro-de-ferramenta-mcp.md)). **Entregue:** `.harness/mcp-policy.json` (só restritiva, falha fechada) aplicada pelo servidor MCP do ez-ai antes de cada chamada; revisão de segurança em andamento.
+3. **Mensagens guiadas (pasta, terminal, comandos e resultado esperado) no resto da CLI.** **Entregue em parte:** helper `passoAPasso` e uso nas recusas de projeto sem `init`, aprovação própria pendente, permissão a mais e arquivo editado à mão (`apply`/`update`); as demais mensagens seguem o mesmo formato quando forem tocadas.
+4. **Tree-sitter: decidido não adotar agora.** O mapa por padrões de linha cobre os idiomas atuais sem dependência nova; tree-sitter traz gramáticas nativas ou WASM (supply chain) sem ganho medido. Reabrir se o benchmark mostrar que o mapa atual falha em achar símbolos.
+5. **Benchmark rodadas 2 e 3** (tarefas maiores, duas execuções por grupo, revisão independente, comparação dos modos). **Preparado:** duas tarefas novas em `benchmark/tasks.json` e o passo a passo no [guia](guias/benchmark-ab.md#rodadas-2-e-3-tarefas-maiores-e-comparação-dos-modos-sprint-24). **Execução pendente:** exige sessões reais do Eduardo.
+
 ### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
 
 - 2026-12-19: o próprio repositório não usava o ez-ai (sem `.harness/`); `ez-ai init` resolveu e o item `sprint-23` passou a ter etapas registradas.

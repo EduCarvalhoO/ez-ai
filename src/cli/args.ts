@@ -42,7 +42,8 @@ export const USO = [
   '  update [pacote...]                    resolve de novo dentro do intervalo pedido',
   '  export                                envia ao coletor OTLP (Langfuse) os eventos de auditoria novos; só com telemetria na configuração; --dry-run mostra sem enviar',
   '  cost                                  mostra tokens e custo por agente, lidos da auditoria local (sem rede)',
-  '  workflow status <item> | step <item> <step> <result> --agent <id> [--usage <arquivo.json>] [--document <arq>] [--evidence <arq>]',
+  '  workflow status <item> | step <item> <step> <result> --agent <id> [--usage <arquivo.json>] [--document <arq>] [--evidence <arq>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
+  '  workflow suggest "<pedido>"      sugere o modo (light, medium, complex) e explica o porquê; a decisão é sua',
   '  workflow docs <arquivo> | workflow resume',
   '                                        registra etapas e gates, confere a completude de um documento e lista itens abertos ou parados',
   '  knowledge index | search <query> [--limit <n>] | map [folder] | catalog [--kind <tipo>] | evaluate [--export] | questions [--dry-run] | serve',
@@ -99,6 +100,8 @@ export interface Argumentos {
   readonly usage?: string;
   readonly document?: string;
   readonly evidence?: string;
+  readonly mode?: string;
+  readonly suggestedMode?: string;
   readonly export: boolean;
   readonly limit?: number;
   readonly kind?: string;
@@ -166,6 +169,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let consumo: string | undefined;
   let documento: string | undefined;
   let evidencia: string | undefined;
+  let modoDoItem: string | undefined;
+  let modoSugerido: string | undefined;
   let exportar = false;
   let limite: number | undefined;
   let tipo: string | undefined;
@@ -201,6 +206,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--usage' && valor !== undefined && cmd === 'workflow') consumo = resto[++i];
     else if (a === '--document' && valor !== undefined && cmd === 'workflow') documento = resto[++i];
     else if (a === '--evidence' && valor !== undefined && cmd === 'workflow') evidencia = resto[++i];
+    else if (a === '--mode' && valor !== undefined && cmd === 'workflow') modoDoItem = resto[++i];
+    else if (a === '--suggested-mode' && valor !== undefined && cmd === 'workflow') modoSugerido = resto[++i];
     else if (a === '--export' && (cmd === 'knowledge' || cmd === 'benchmark')) exportar = true;
     else if (a === '--limit' && valor !== undefined && (cmd === 'knowledge' || cmd === 'search'))
       limite = Number(resto[++i]);
@@ -276,5 +283,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     ...(consumo ? { usage: consumo } : {}),
     ...(documento ? { document: documento } : {}),
     ...(evidencia ? { evidence: evidencia } : {}),
+    ...(modoDoItem ? { mode: modoDoItem } : {}),
+    ...(modoSugerido ? { suggestedMode: modoSugerido } : {}),
   };
 }

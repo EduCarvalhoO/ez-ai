@@ -94,6 +94,9 @@ Definidos no [ADR-0033](../adr/0033-protecao-contra-laco-orcamento-saidas-por-et
 - **Saídas por etapa (opcional):** `saidas.<etapa>.documento` e `.evidencia` fazem o comando recusar a etapa sem documento completo (`workflow docs`) ou sem arquivo de evidência.
 - **Retomada:** `workflow resume` lista itens abertos e parados (`stalledMinutes`) com o que a próxima etapa exige.
 
+### Modos: leve, médio e complexo
+Definidos no [ADR-0043](../adr/0043-tres-modos-de-workflow-leve-medio-e-complexo.md). O agente sugere o modo pelo pedido (`workflow suggest`) com o porquê; a pessoa decide e a escolha vai no campo `mode` do primeiro evento do item. **Leve** desliga E0, E2 e E5 e não usa subagentes; **médio** desliga E0 e E2 e usa um revisor independente; **complexo** (padrão) mantém tudo. G1, G2, G3 e a E4 valem nos três; o modo não muda depois do primeiro evento.
+
 ### Artefatos de handoff
 A ficha ([guia §4](../guias/time-de-agentes.md#4-handoffs)) ganha estas seções:
 

@@ -14,10 +14,12 @@ import {
   type EstadoDoWorkflow,
   type Etapa,
   estadoDoItem,
+  modoDoItem,
   classeDeModelo,
   type ResultadoDaEtapa,
   WORKFLOW_PADRAO,
 } from '../workflow/motor.js';
+import { aplicarModo, DEFINICAO_DOS_MODOS, ehModo, sugerirModo, type ModoDeWorkflow } from '../workflow/modos.js';
 import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
 
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
@@ -37,7 +39,7 @@ async function carregarConfiguracaoDoWorkflow(
 
 function descrever(e: EstadoDoWorkflow, cfg: ConfiguracaoDoWorkflow = WORKFLOW_PADRAO): string[] {
   const linhas = [
-    `item ${escaparInvisiveis(e.item)}: ${e.situacao}`,
+    `item ${escaparInvisiveis(e.item)}: ${e.situacao} (modo ${e.modo}: ${DEFINICAO_DOS_MODOS[e.modo].resumo})`,
     e.permitidas.length > 0 ? `próximas etapas aceitas: ${e.permitidas.join(' ou ')}` : 'nenhuma etapa pendente',
     `ciclos de documentação: ${e.ciclosDeDocumentacao}; ciclos de código: ${e.ciclosDeCodigo}; rodadas humanas: ${e.round}; ajustes do G1: ${e.ajustesDoG1}`,
   ];
@@ -83,6 +85,10 @@ export interface OpcoesDeEtapa {
   readonly document?: string;
   /** Arquivo de evidência não vazio (por exemplo o relatório de testes), quando a etapa o exige. */
   readonly evidence?: string;
+  /** Modo escolhido pela pessoa (light, medium ou complex); só no primeiro evento do item. */
+  readonly mode?: string;
+  /** Modo que o agente sugeriu, gravado junto para medir divergências. */
+  readonly suggestedMode?: string;
 }
 
 const CICLO_DE_DOCUMENTACAO: readonly Etapa[] = ['E1', 'E2', 'G0'];
@@ -113,8 +119,23 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
   if (!cfg.ok) return falha(...cfg.erros);
   const lido = await lerAuditoria(ctx.arquivos);
   if (!lido.ok) return falha(escaparInvisiveis(lido.mensagem));
-  const antes = estadoDoItem(lido.eventos, o.item, cfg.cfg);
-  const t = avancar(antes, etapa, resultado, cfg.cfg);
+  const primeiro = !lido.eventos.some((e) => e.type === 'step' && (e.data as { item?: unknown }).item === o.item);
+  for (const [rotulo, valor] of [
+    ['--mode', o.mode],
+    ['--suggested-mode', o.suggestedMode],
+  ] as const) {
+    if (valor !== undefined && !ehModo(valor)) return falha(`${rotulo}: use light, medium ou complex`);
+    if (valor !== undefined && !primeiro) {
+      return falha(
+        `${rotulo} só vale no primeiro evento do item; o modo de "${escaparInvisiveis(o.item)}" já é ${modoDoItem(lido.eventos, o.item)}. Para mudar de modo, abra um item novo.`,
+      );
+    }
+  }
+  const modo: ModoDeWorkflow = primeiro && ehModo(o.mode) ? o.mode : modoDoItem(lido.eventos, o.item);
+  const efetiva = aplicarModo(cfg.cfg, modo);
+  const antes = { ...estadoDoItem(lido.eventos, o.item, cfg.cfg), modo };
+  const base = primeiro ? { ...antes, permitidas: estadoDoItem([], o.item, efetiva).permitidas } : antes;
+  const t = avancar(base, etapa, resultado, efetiva);
   if (!t.ok) {
     const item = escaparInvisiveis(o.item);
     const proximas = antes.permitidas;
@@ -156,6 +177,8 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
         item: o.item,
         step: etapa,
         agent: o.agent,
+        ...(primeiro && ehModo(o.mode) ? { mode: o.mode } : {}),
+        ...(primeiro && ehModo(o.suggestedMode) ? { suggestedMode: o.suggestedMode } : {}),
         cycle: ciclo,
         round: antes.round,
         start: agora,
@@ -319,4 +342,26 @@ export async function retomarWorkflow(ctx: Contexto): Promise<ResultadoDoComando
     saida.push(`  retome com: ez-ai workflow status ${escaparInvisiveis(item)}`);
   }
   return { code: 0, output: saida.length > 0 ? saida : ['nenhum item aberto'], erros: [] };
+}
+
+/**
+ * `workflow suggest "<pedido>"`: lê o pedido, sugere um modo e explica o porquê, sem gravar nada. Quem decide é a
+ * pessoa, que registra a escolha no primeiro passo do item com `--mode` (ADR-0043).
+ */
+export function sugerirModoDoWorkflow(pedido: string): ResultadoDoComando {
+  if (pedido.trim().length === 0) return falha('workflow suggest: informe o pedido entre aspas.');
+  const s = sugerirModo(pedido);
+  const linhas = [
+    `modo sugerido: ${s.mode}`,
+    ...s.reasons.map((r) => `  por quê: ${escaparInvisiveis(r)}`),
+    'modos disponíveis (a decisão é sua; os gates G1, G2 e G3 valem em todos):',
+    ...(['light', 'medium', 'complex'] as const).map(
+      (m) =>
+        `  ${m === s.mode ? '*' : ' '} ${m}: ${DEFINICAO_DOS_MODOS[m].resumo}. Subagentes: ${DEFINICAO_DOS_MODOS[m].subagentes}.`,
+    ),
+    'para escolher, registre o primeiro passo do item com a sua decisão:',
+    `  ez-ai workflow step <item> E1 requested --agent <id> --mode <light|medium|complex> --suggested-mode ${s.mode}`,
+    'o modo vale só para este item e não muda depois; sem --mode vale o complexo.',
+  ];
+  return { code: 0, output: linhas, erros: [] };
 }

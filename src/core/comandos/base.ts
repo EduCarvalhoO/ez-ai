@@ -61,11 +61,28 @@ export function formatarErros(arquivo: string, erros: readonly ErroDeContrato[])
   return erros.map((e) => `${arquivo}${e.caminho}: ${escaparInvisiveis(e.mensagem)} [${e.rule}]`);
 }
 
+/**
+ * Texto de ação humana no formato guiado (pedido do Eduardo, 2026-12-19): pasta, terminal, comandos na ordem e o
+ * resultado esperado. Devolve linhas para acrescentar depois da mensagem de recusa.
+ */
+export function passoAPasso(pasta: string, passos: readonly string[], esperado: string): string {
+  return [
+    `Passo a passo, no terminal, dentro da pasta do projeto (${pasta}):`,
+    ...passos.map((p, i) => `  ${i + 1}. Rode: ${p}`),
+    `  Esperado: ${esperado}`,
+  ].join('\n');
+}
+
 export type Carregado<T> = { readonly ok: true; readonly valor: T } | { readonly ok: false; readonly erros: string[] };
 
 export async function carregarConfiguracao(arquivos: SistemaDeArquivos): Promise<Carregado<Configuracao>> {
   if (!(await arquivos.existe(CAMINHO_DA_CONFIGURACAO))) {
-    return { ok: false, erros: [`${CAMINHO_DA_CONFIGURACAO} não existe; rode "ez-ai init" no projeto.`] };
+    return {
+      ok: false,
+      erros: [
+        `${CAMINHO_DA_CONFIGURACAO} não existe; rode "ez-ai init" no projeto.\n${passoAPasso(arquivos.raiz, ['ez-ai init'], 'a mensagem de projeto iniciado e o arquivo .harness/config.json criado; depois repita o comando anterior')}`,
+      ],
+    };
   }
   const r = validarConfiguracao(await arquivos.read(CAMINHO_DA_CONFIGURACAO));
   return r.ok ? r : { ok: false, erros: formatarErros(CAMINHO_DA_CONFIGURACAO, r.erros) };

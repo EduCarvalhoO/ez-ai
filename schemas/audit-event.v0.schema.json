@@ -431,6 +431,12 @@
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9._/-]{0,63}$"
         },
+        "mode": {
+          "enum": ["light", "medium", "complex"]
+        },
+        "suggestedMode": {
+          "enum": ["light", "medium", "complex"]
+        },
         "cycle": {
           "type": "integer",
           "minimum": 0,
