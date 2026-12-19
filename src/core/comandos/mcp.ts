@@ -5,7 +5,7 @@
 import { fonteAlcanca, fontesDoProjeto } from '../conhecimento/fontes.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import type { Contexto } from './base.js';
-import { buscarNaBase, mapaDaBase } from './conhecimento.js';
+import { buscarNaBase, catalogarMemoria, mapaDaBase } from './conhecimento.js';
 import { chamarFerramentaDoEzAi, FERRAMENTAS_DO_EZ_AI } from './mcp-ez-ai.js';
 
 /** `knowledge` = só a base (knowledge serve); `ez-ai` = a base mais as ferramentas dos comandos (mcp serve). */
@@ -45,6 +45,12 @@ const FERRAMENTAS = [
       },
       required: ['file'],
     },
+  },
+  {
+    name: 'catalog',
+    description:
+      'Índice curto da memória do projeto: tipo (decision, spec, guide, gotcha, closure, architecture, code, doc), data, arquivo e título. Carregue antes de abrir documentos.',
+    inputSchema: { type: 'object', properties: { kind: { type: 'string' } } },
   },
   {
     name: 'map',
@@ -99,6 +105,10 @@ async function chamar(ctx: Contexto, nome: unknown, argumentos: unknown, perfil:
     }
     if (nome === 'map') {
       const r = await mapaDaBase(ctx, typeof args.folder === 'string' ? args.folder : undefined);
+      return texto([...r.output, ...r.erros], r.code !== 0);
+    }
+    if (nome === 'catalog') {
+      const r = await catalogarMemoria(ctx, typeof args.kind === 'string' ? args.kind : undefined);
       return texto([...r.output, ...r.erros], r.code !== 0);
     }
     if (nome === 'open') return await abrirArquivo(ctx, args);

@@ -86,3 +86,30 @@ describe('arquivo de estado (derivado do log)', () => {
     expect(await c.arquivos.existe('.harness/state/STATE.md')).toBe(false);
   });
 });
+
+describe('curadoria de traces', () => {
+  it('rotula os gates do log e grava só metadados', async () => {
+    const { registrarEtapa, curarTraces } = await import('../../../src/core/index.js');
+    const c = ctx({ '.harness/config.json': '{}' });
+    for (const [step, result] of [
+      ['E1', 'requested'],
+      ['E1', 'executed'],
+      ['E2', 'requested'],
+      ['E2', 'executed'],
+      ['G0', 'failed'],
+    ] as const) {
+      expect((await registrarEtapa(c, { item: 'x', step, result, agent: 'revisor' })).code).toBe(0);
+    }
+    const r = await curarTraces(c, { dryRun: false });
+    expect(r.output.join(' ')).toContain('1 caso(s): 0 aprovado(s), 1 recusado(s)');
+    const ds = JSON.parse(await c.arquivos.read('.harness/evals/dataset-traces.json'));
+    expect(ds.cases[0]).toMatchObject({ item: 'x', step: 'G0', label: 'rejected' });
+  });
+
+  it('sem gates não grava nada', async () => {
+    const { curarTraces } = await import('../../../src/core/index.js');
+    const c = ctx({});
+    expect((await curarTraces(c, { dryRun: false })).output[0]).toContain('nada a curar');
+    expect(await c.arquivos.existe('.harness/evals/dataset-traces.json')).toBe(false);
+  });
+});

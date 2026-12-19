@@ -27,6 +27,7 @@ export const COMANDOS = [
   'verify',
   'usage',
   'state',
+  'curate',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -43,7 +44,7 @@ export const USO = [
   '  workflow status <item> | step <item> <step> <result> --agent <id> [--usage <arquivo.json>] [--document <arq>] [--evidence <arq>]',
   '  workflow docs <arquivo> | workflow resume',
   '                                        registra etapas e gates, confere a completude de um documento e lista itens abertos ou parados',
-  '  knowledge index | search <query> [--limit <n>] | map [folder] | evaluate [--export] | questions [--dry-run] | serve',
+  '  knowledge index | search <query> [--limit <n>] | map [folder] | catalog [--kind <tipo>] | evaluate [--export] | questions [--dry-run] | serve',
   '                                        serve = servidor MCP (stdio) com search/open/map; fontes extras em .harness/knowledge.json; mapa C0, índice C1 (node:sqlite) e métricas',
   '  hash-package <pasta>                   imprime o hash do conteúdo de uma pasta de pacote (o texto que o workflow de release assina com Sigstore)',
   '  scan [<login/pacote>|<pasta>] [--block low|medium|high]',
@@ -60,6 +61,7 @@ export const USO = [
   '  usage <transcript.jsonl> [--output <arquivo>]',
   '                                   soma os tokens medidos de um transcript do Claude Code e grava o JSON de consumo para workflow step --usage (padrão: .harness/usage/<nome>.json)',
   '  state                            regenera .harness/state/STATE.md e state.json (visão legível do log: itens, etapa atual, próximas etapas, disjuntor); também é regenerado a cada workflow step; --dry-run só mostra',
+  '  curate                           transforma os gates do log de auditoria em casos de avaliação rotulados (aprovado/recusado) em .harness/evals/dataset-traces.json; só metadados; --dry-run só mostra',
   '  audit repair                     sela a corrente quebrada do log de auditoria (guarda os originais em .harness/audit/sealed/) e recomeça do último evento íntegro; só a pessoa, nunca um agente; --dry-run só mostra',
   '  benchmark [--export]                pontua as tarefas de referência pelo log de auditoria (--export grava o dataset)',
   '  --project <pasta>      raiz do projeto (padrão: pasta atual)',
@@ -97,6 +99,7 @@ export interface Argumentos {
   readonly evidence?: string;
   readonly export: boolean;
   readonly limit?: number;
+  readonly kind?: string;
   readonly details: boolean;
   readonly strict: boolean;
   readonly json: boolean;
@@ -132,6 +135,7 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   verify: 1,
   usage: 1,
   state: 0,
+  curate: 0,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -161,6 +165,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let evidencia: string | undefined;
   let exportar = false;
   let limite: number | undefined;
+  let tipo: string | undefined;
   let detalhes = false;
   let bloquear: ModoDeBloqueio | undefined;
   let pacote: string | undefined;
@@ -196,6 +201,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--export' && (cmd === 'knowledge' || cmd === 'benchmark')) exportar = true;
     else if (a === '--limit' && valor !== undefined && (cmd === 'knowledge' || cmd === 'search'))
       limite = Number(resto[++i]);
+    else if (a === '--kind' && valor !== undefined && cmd === 'knowledge') tipo = resto[++i];
     else if (a === '--block' && valor !== undefined && cmd === 'scan') {
       const modo = resto[++i] ?? '';
       if (!(SEVERIDADES as readonly string[]).includes(modo)) return '--block aceita baixa, media ou alta';
@@ -253,6 +259,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     strict: estrito,
     json,
     ...(limite !== undefined ? { limit: limite } : {}),
+    ...(tipo ? { kind: tipo } : {}),
     ...(bloquear ? { block: bloquear } : {}),
     ...(pacote ? { package: pacote } : {}),
     ...(saida ? { output: saida } : {}),

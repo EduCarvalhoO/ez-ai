@@ -20,7 +20,9 @@ import {
   exportarTelemetria,
   gerarPerguntasModelo,
   hashDoPacote,
+  catalogarMemoria,
   conferirFichaDoProjeto,
+  curarTraces,
   gravarEstado,
   gerarFicha,
   importar,
@@ -189,6 +191,7 @@ const USO_DO_CONHECIMENTO = [
   'uso: ez-ai knowledge index',
   '     ez-ai knowledge search <query> [--limit <n>]',
   '     ez-ai knowledge map [folder]',
+  '     ez-ai knowledge catalog [--kind <tipo>]',
   '     ez-ai knowledge evaluate [--export]',
   '     ez-ai knowledge questions [--dry-run]',
   '     ez-ai knowledge serve',
@@ -199,6 +202,7 @@ function executarConhecimento(a: Argumentos, ctx: Contexto): Promise<ResultadoDo
   if (sub === 'index' && arg === undefined) return indexarBase(ctx);
   if (sub === 'search' && arg !== undefined) return buscarNaBase(ctx, arg, a.limit);
   if (sub === 'map') return mapaDaBase(ctx, arg);
+  if (sub === 'catalog' && arg === undefined) return catalogarMemoria(ctx, a.kind);
   if (sub === 'evaluate' && arg === undefined) return avaliarBase(ctx, { export: a.export });
   if (sub === 'questions' && arg === undefined) return gerarPerguntasModelo(ctx, { dryRun: a.dryRun });
   return Promise.resolve({ code: 1, output: [], erros: USO_DO_CONHECIMENTO });
@@ -270,6 +274,8 @@ function executar(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComando> {
       return a.posicionais[0] === 'repair' && a.posicionais.length === 1
         ? repararLog(ctx, { dryRun: a.dryRun })
         : Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai audit repair [--dry-run]'] });
+    case 'curate':
+      return curarTraces(ctx, { dryRun: a.dryRun });
     case 'state':
       return gravarEstado(ctx, a.dryRun);
     case 'verify':

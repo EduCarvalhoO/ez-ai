@@ -28,7 +28,7 @@ describe('servidor MCP do ez-ai (linguagem natural na IDE)', () => {
         (t) => t.name,
       );
     expect(await nomes('ez-ai')).toEqual(expect.arrayContaining(['search', 'ez_status', 'ez_etapa', 'ez_ajuda']));
-    expect(await nomes()).toEqual(['search', 'open', 'map']);
+    expect(await nomes()).toEqual(['search', 'open', 'catalog', 'map']);
   });
 
   it('mostra a ajuda com o mapa de pedidos para comandos', async () => {

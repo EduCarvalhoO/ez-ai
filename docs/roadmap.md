@@ -276,7 +276,7 @@ Decisão do Eduardo (2026-12-19, G1 dispensado): implementar em sequência usand
 4. **Anti-recriação (p5b):** o plano (G1) lista o que foi reaproveitado; o revisor reexecuta a busca. **Entregue:** seção `Reuso` na ficha (aviso `sem-reuso` no verificador de completude), e instruções do arquiteto e do revisor no pacote `workflow-feature`.
 5. **Autocorreção por verificadores (x3) e coleta automática de uso (t4-b).** **Entregue:** `ez-ai verify` (lista os comandos de verificação da ficha e resume a saída de uma falha com segredos redigidos; não executa nada, o limite de ciclos continua do workflow) e `ez-ai usage <transcript>` (soma o consumo medido de um transcript do Claude Code para `--usage`).
 6. **Arquivo de estado `.harness/state/` (p2 A)**, gerado do log.
-7. **Memória em camadas com metadados (p1 A)** e **curadoria de traces em dataset (x2 A).**
+7. **Memória em camadas com metadados (p1 A)** e **curadoria de traces em dataset (x2 A).** **Entregue:** `ez-ai knowledge catalog [--kind <tipo>]` (e ferramenta `catalog` no MCP): índice curto com tipo (decision, spec, guide, gotcha, closure, architecture, code, doc), data e título; `ez-ai curate` grava os gates do log como casos rotulados em `.harness/evals/dataset-traces.json`. Limite conhecido: símbolos do código entram com o mapa multilíngue (passo 9).
 8. **`ez-ai learn` com revisão humana (p3 A)** + **policy por parâmetro MCP e scan da memória (t3 A).**
 9. **Mapa de código multilíngue com tree-sitter e fallback (p4 A).**
 10. **Alinhamento a padrões abertos (t2 A)** e perfil de modelo por etapa (t4 A).

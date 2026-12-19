@@ -51,7 +51,15 @@ export type { Contexto, ResultadoDoComando } from './comandos/base.js';
 export { relatarBenchmark } from './comandos/benchmark.js';
 export type { OpcoesDeSearch } from './comandos/catalogo.js';
 export { procurarPacotes } from './comandos/catalogo.js';
-export { avaliarBase, buscarNaBase, gerarPerguntasModelo, indexarBase, mapaDaBase } from './comandos/conhecimento.js';
+export {
+  avaliarBase,
+  buscarNaBase,
+  catalogarMemoria,
+  gerarPerguntasModelo,
+  indexarBase,
+  mapaDaBase,
+} from './comandos/conhecimento.js';
+export { curarTraces } from './comandos/curadoria.js';
 export { relatarCusto } from './comandos/custo.js';
 export type { OpcoesDeAdd, OpcoesDeInstalacao, OpcoesDeRemove } from './comandos/escrita.js';
 export {
