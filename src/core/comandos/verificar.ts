@@ -3,7 +3,7 @@
 // um resumo estruturado e curto da falha (segredos redigidos) para o agente corrigir e tentar de novo.
 import { redigirSegredos } from '../auditoria/segredos.js';
 import { escaparInvisiveis, problemaNoCaminhoDoProjeto } from '../seguranca/caminhos.js';
-import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
+import { type Contexto, lerSeExiste, passoAPasso, type ResultadoDoComando } from './base.js';
 import { CAMINHO_DA_FICHA } from './perfil.js';
 
 const SINAIS = /\b(fail(ed|ure|s)?|error|erro|exception|panic|assert(ion)?|✖|×|not ok|cannot|timed out)\b/i;
@@ -51,7 +51,9 @@ export async function verificar(ctx: Contexto, arquivo: string | undefined): Pro
     return {
       code: 1,
       output: [],
-      erros: [`${CAMINHO_DA_FICHA} não existe. Rode "ez-ai profile" na pasta do projeto primeiro.`],
+      erros: [
+        `${CAMINHO_DA_FICHA} não existe. Rode "ez-ai profile" na pasta do projeto primeiro.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai profile'], 'a ficha do projeto criada em ' + CAMINHO_DA_FICHA + '; depois repita este comando')}`,
+      ],
     };
   }
   let stacks: { id?: string; root?: string; commands?: Record<string, string> }[];

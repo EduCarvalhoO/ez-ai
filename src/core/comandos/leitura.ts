@@ -32,6 +32,7 @@ import {
   type PacoteLido,
   pastaDoPacote,
   type ResultadoDoComando,
+  passoAPasso,
 } from './base.js';
 import { type CacheDaOrganizacao, carregarPoliticas, conteudoAnterior, explicarDecisao } from './politicas.js';
 import { avisosGeraisDosAmbientes, pacoteInstalado, planejarProjecao } from './projecao.js';
@@ -156,7 +157,7 @@ async function conferirPoliticaDoTravado(
   const problemasDaOrganizacao: string[] = [];
   if (config.organizationPolicy !== undefined && !lock.packages.some((x) => x.name === config.organizationPolicy)) {
     problemasDaOrganizacao.push(
-      `${e(t.name)}: a policy da organização (${e(config.organizationPolicy)}) não está no lockfile; rode apply antes.`,
+      `${e(t.name)}: a policy da organização (${e(config.organizationPolicy)}) não está no lockfile; rode apply antes.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai plan', 'ez-ai apply'], 'a policy da organização travada no lockfile; depois repita este comando')}`,
     );
   }
   const politicas = await carregarPoliticas(ctx, config, lock, t.name, lido, undefined, cache);

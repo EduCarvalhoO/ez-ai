@@ -5,7 +5,7 @@
 import { lerAuditoria } from '../auditoria/registro.js';
 import { escanearTexto } from '../seguranca/scan.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
-import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
+import { type Contexto, lerSeExiste, passoAPasso, type ResultadoDoComando } from './base.js';
 import { RECUSA_DE_AGENTE } from './auditoria.js';
 
 export const CAMINHO_DAS_PROPOSTAS = '.harness/learn/proposals.json';
@@ -98,7 +98,10 @@ export async function decidirProposta(
   const propostas = await lerPropostas(ctx);
   if (typeof propostas === 'string') return falha(propostas);
   const p = propostas.find((x) => x.id === id);
-  if (!p) return falha(`proposta "${escaparInvisiveis(id)}" não existe; rode "ez-ai learn" para listar.`);
+  if (!p)
+    return falha(
+      `proposta "${escaparInvisiveis(id)}" não existe; rode "ez-ai learn" para listar.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai learn'], 'a lista de propostas com o id de cada uma; depois repita o comando com o id certo')}`,
+    );
   if (p.status !== 'pending') return falha(`proposta ${p.id} já está ${p.status}.`);
   if (acao === 'accept') {
     // A proposta mora num arquivo editável: o texto é refeito a partir do evento do log e precisa ser idêntico (memória envenenada).

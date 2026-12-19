@@ -3,7 +3,7 @@
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { conferirFicha, type FichaDoProjeto, montarFicha } from '../perfil/ficha.js';
 import { detectarStacks } from '../perfil/stacks.js';
-import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
+import { type Contexto, lerSeExiste, passoAPasso, type ResultadoDoComando } from './base.js';
 
 export const CAMINHO_DA_FICHA = '.harness/project-profile.json';
 
@@ -27,7 +27,7 @@ const EXEMPLOS: Readonly<Record<string, string>> = {
   'architecture.summary': 'monolito em camadas com banco SQLite',
 };
 
-function passoAPasso(pendentes: readonly string[], raiz: string): string[] {
+function passosDaFicha(pendentes: readonly string[], raiz: string): string[] {
   if (pendentes.length === 0) return [];
   return [
     '',
@@ -75,7 +75,7 @@ export async function gerarFicha(ctx: Contexto, o: { readonly dryRun: boolean })
       o.dryRun ? 'dry-run: nada foi gravado.' : `ficha gravada em ${CAMINHO_DA_FICHA}`,
       `stacks: ${resumo.length > 0 ? resumo.join('; ') : 'nenhuma detectada'}`,
       `módulos: ${nova.modules.length}`,
-      ...passoAPasso(pendentes, ctx.arquivos.raiz),
+      ...passosDaFicha(pendentes, ctx.arquivos.raiz),
     ],
     erros: [],
   };
@@ -87,7 +87,9 @@ export async function conferirFichaDoProjeto(ctx: Contexto): Promise<ResultadoDo
     return {
       code: 1,
       output: [],
-      erros: [`${CAMINHO_DA_FICHA} não existe. Na pasta do projeto, rode "ez-ai profile" para gerar a ficha.`],
+      erros: [
+        `${CAMINHO_DA_FICHA} não existe. Na pasta do projeto, rode "ez-ai profile" para gerar a ficha.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai profile'], 'a ficha do projeto criada em ' + CAMINHO_DA_FICHA + '; revise e rode o comando anterior de novo')}`,
+      ],
     };
   }
   const { erros, pendentes } = conferirFicha(texto);
@@ -96,7 +98,7 @@ export async function conferirFichaDoProjeto(ctx: Contexto): Promise<ResultadoDo
     return {
       code: 1,
       output: [],
-      erros: [`ficha incompleta: faltam ${pendentes.join(', ')}`, ...passoAPasso(pendentes, ctx.arquivos.raiz)],
+      erros: [`ficha incompleta: faltam ${pendentes.join(', ')}`, ...passosDaFicha(pendentes, ctx.arquivos.raiz)],
     };
   }
   return { code: 0, output: ['ficha completa'], erros: [] };
