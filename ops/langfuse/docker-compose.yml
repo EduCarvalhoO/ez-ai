@@ -37,11 +37,19 @@ services:
       <<: *langfuse-env
       # Sem cadastro aberto: o primeiro usuário é criado na tela e depois o cadastro é fechado (runbook).
       AUTH_DISABLE_SIGNUP: ${AUTH_DISABLE_SIGNUP:-false}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://' + process.env.HOSTNAME + ':3000/api/public/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
     restart: unless-stopped
 
   langfuse-worker:
     image: docker.io/langfuse/langfuse-worker:${LANGFUSE_VERSION:-3}
-    depends_on: [postgres, clickhouse, redis, minio]
+    # Espera o web ficar saudável: os dois migrando o banco ao mesmo tempo quebram a migração (P3009).
+    depends_on:
+      langfuse-web: { condition: service_healthy }
     ports:
       - "127.0.0.1:3030:3030"
     environment: *langfuse-env
@@ -60,15 +68,26 @@ services:
     restart: unless-stopped
 
   minio:
-    image: docker.io/minio/minio:RELEASE.2025-04-22T22-12-26Z
-    entrypoint: sh
-    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    # O Docker Hub não publica mais imagens do MinIO; esta é a oficial da Chainguard (só a tag latest é gratuita).
+    image: cgr.dev/chainguard/minio:latest
+    entrypoint: ["minio"]
+    command: ["server", "--address", ":9000", "--console-address", ":9001", "/data"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
     environment:
       MINIO_ROOT_USER: minio
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD no .env}
     volumes:
       - minio_data:/data
     restart: unless-stopped
+
+  # A imagem do MinIO não tem shell: este passo cria a pasta que vira o bucket "langfuse".
+  minio-init:
+    image: docker.io/library/busybox:1
+    command: ["sh", "-c", "mkdir -p /data/langfuse && chmod 777 /data/langfuse"]
+    volumes:
+      - minio_data:/data
 
   redis:
     image: docker.io/redis:7

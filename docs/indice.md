@@ -74,6 +74,7 @@
 | [adr/0041-log-travado-gravacao-atomica-e-reparo.md](adr/0041-log-travado-gravacao-atomica-e-reparo.md) | ADR-0041: trava do log de auditoria, gravação atômica, `ez-ai audit repair`, UTF-8 estrito, segredo fora do índice, `--approve` recusado a agente |
 | [adr/0042-interface-em-ingles-antes-da-v1.md](adr/0042-interface-em-ingles-antes-da-v1.md) | ADR-0042: contratos públicos em inglês (CLI, schemas, enums, arquivos), `apply` com troca de pasta, reparo do log completo |
 | [guias/catalogo-de-pacotes.md](guias/catalogo-de-pacotes.md) | Catálogo de pacotes: fixar na configuração, pesquisar com `search`, publicar e assinar o `catalogo.json` |
+| [guias/visao-geral-do-ez-ai.md](guias/visao-geral-do-ez-ai.md) | Visão geral: memória, regras, gates de aprovação, qualidade e segurança, diferença para agentes genéricos e limites conhecidos |
 | [guias/quickstart.md](guias/quickstart.md) | Quickstart: instalar o ez-ai num projeto em 5 minutos, com sessão completa de workflow |
 | [guias/prova-manual-claude-code-e-copilot.md](guias/prova-manual-claude-code-e-copilot.md) | Roteiro para provar no Claude Code e no Copilot (`/agents`, `/hooks`, `/mcp`, `git push --force`) o que o `apply` gera |
 | [guias/criar-pacotes.md](guias/criar-pacotes.md) | Como criar, versionar e assinar um pacote |
