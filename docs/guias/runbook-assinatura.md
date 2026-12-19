@@ -30,3 +30,5 @@ O pacote `educarvalhoo/workflow-feature` v0.5.0 e o catálogo `educarvalhoo/ez-a
 **Publicação do 0.6.0 (feita em 2026-12-19):** `workflow-feature` v0.6.0 (skill `linguagem-natural`) assinado pelo GitHub Actions, com o commit do ez-ai fixado no merge da Sprint 23. Instalado num projeto limpo com `minTrust: "verified"` (`ez-ai list` mostrou `confiança: verified`).
 
 **Publicação do 0.7.0 (feita em 2026-12-19):** `workflow-feature` v0.7.0 (modos leve, médio e complexo, [ADR-0043](../adr/0043-tres-modos-de-workflow-leve-medio-e-complexo.md)) assinado pelo GitHub Actions, com o commit do ez-ai fixado no merge da Sprint 24 (`e8a9ceb`). Instalado num projeto limpo com a origem permitida: `ez-ai list` mostrou `confiança: verified`.
+
+**Publicação do 0.8.0 (feita em 2026-12-19):** `workflow-feature` v0.8.0 (skill `linguagem-natural` com `ez_aprovar`, [ADR-0045](../adr/0045-aprovacao-de-g1-e-g3-por-clique-na-ide.md)) assinado pelo GitHub Actions (execução concluída com sucesso, bundle `harness-package.sigstore.json` na tag), com o commit do ez-ai fixado no merge da Sprint 25 (`67ddccf`).
