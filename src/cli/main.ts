@@ -21,6 +21,7 @@ import {
   gerarPerguntasModelo,
   hashDoPacote,
   conferirFichaDoProjeto,
+  gravarEstado,
   gerarFicha,
   importar,
   indexarBase,
@@ -269,6 +270,8 @@ function executar(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComando> {
       return a.posicionais[0] === 'repair' && a.posicionais.length === 1
         ? repararLog(ctx, { dryRun: a.dryRun })
         : Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai audit repair [--dry-run]'] });
+    case 'state':
+      return gravarEstado(ctx, a.dryRun);
     case 'verify':
       return verificar(ctx, a.posicionais[0]);
     case 'usage':

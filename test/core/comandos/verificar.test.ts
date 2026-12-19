@@ -65,3 +65,24 @@ describe('consumo medido do transcript', () => {
     expect(JSON.stringify(consumoDoTranscript(t))).not.toContain('segredo');
   });
 });
+
+describe('arquivo de estado (derivado do log)', () => {
+  it('é regenerado a cada etapa registrada e lista próximas etapas', async () => {
+    const { registrarEtapa } = await import('../../../src/core/index.js');
+    const c = ctx({ '.harness/config.json': '{}' });
+    const r = await registrarEtapa(c, { item: 'x', step: 'E1', result: 'requested', agent: 'arquiteto' });
+    expect(r.code).toBe(0);
+    const md = await c.arquivos.read('.harness/state/STATE.md');
+    expect(md).toContain('## x: em-andamento');
+    expect(md).toContain('ez-ai workflow status x');
+    const json = JSON.parse(await c.arquivos.read('.harness/state/state.json'));
+    expect(json.items[0]).toMatchObject({ item: 'x', status: 'em-andamento' });
+  });
+
+  it('gravarEstado --dry-run não grava', async () => {
+    const { gravarEstado } = await import('../../../src/core/index.js');
+    const c = ctx({});
+    expect((await gravarEstado(c, true)).output[0]).toContain('dry-run');
+    expect(await c.arquivos.existe('.harness/state/STATE.md')).toBe(false);
+  });
+});

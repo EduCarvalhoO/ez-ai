@@ -6,6 +6,7 @@ import { ETAPAS, RESULTADOS } from '../auditoria/schema.js';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import { escaparInvisiveis, problemaNoCaminhoDoProjeto } from '../seguranca/caminhos.js';
 import { type ProblemaDeDocumento, tipoPeloCaminho, verificarCompletude } from '../workflow/completude.js';
+import { CAMINHO_DO_ESTADO_JSON, CAMINHO_DO_ESTADO_MD, estadoEmMarkdown, montarEstado } from '../workflow/estado.js';
 import { CAMINHO_DO_WORKFLOW, validarConfiguracaoDoWorkflow } from '../workflow/configuracao.js';
 import {
   avancar,
@@ -137,6 +138,7 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
   } catch (erro: unknown) {
     return falha(escaparInvisiveis(erro instanceof Error ? erro.message : String(erro)));
   }
+  await gravarEstado(ctx, false).catch(() => undefined);
   const depois = estadoDoItem(await lerAuditoria(ctx.arquivos).then((r) => (r.ok ? r.eventos : [])), o.item, cfg.cfg);
   return { code: 0, output: [`registrado: ${etapa} ${resultado}`, ...descrever(depois)], erros: [] };
 }
@@ -211,6 +213,27 @@ export async function verificarDocumento(ctx: Contexto, caminho: string): Promis
  * `workflow resume`: lista os itens ainda abertos (o log é o ponto de retomada), há quanto tempo estão sem evento, o
  * que cada um espera e o que a próxima etapa exige. Item sem evento há mais de `stalledMinutes` aparece como parado.
  */
+/** Regenera `.harness/state/` a partir do log. `dryRun` só descreve; sem log legível, nada é gravado. */
+export async function gravarEstado(ctx: Contexto, dryRun: boolean): Promise<ResultadoDoComando> {
+  const cfg = await carregarConfiguracaoDoWorkflow(ctx);
+  if (!cfg.ok) return falha(...cfg.erros);
+  const lido = await lerAuditoria(ctx.arquivos);
+  if (!lido.ok) return falha(escaparInvisiveis(lido.mensagem));
+  const estado = montarEstado(lido.eventos, cfg.cfg, ctx.relogio.agora().toISOString());
+  if (!dryRun) {
+    await ctx.arquivos.gravar(CAMINHO_DO_ESTADO_JSON, `${JSON.stringify(estado, null, 2)}\n`);
+    await ctx.arquivos.gravar(CAMINHO_DO_ESTADO_MD, estadoEmMarkdown(estado));
+  }
+  return {
+    code: 0,
+    output: [
+      dryRun ? 'dry-run: nada foi gravado.' : `estado gravado em ${CAMINHO_DO_ESTADO_MD} e ${CAMINHO_DO_ESTADO_JSON}`,
+      `itens: ${estado.items.length}`,
+    ],
+    erros: [],
+  };
+}
+
 export async function retomarWorkflow(ctx: Contexto): Promise<ResultadoDoComando> {
   const cfg = await carregarConfiguracaoDoWorkflow(ctx);
   if (!cfg.ok) return falha(...cfg.erros);

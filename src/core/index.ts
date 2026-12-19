@@ -81,7 +81,13 @@ export { validarNoServidor } from './comandos/servidor.js';
 export type { OpcoesDeExportacao } from './comandos/telemetria.js';
 export { exportarTelemetria } from './comandos/telemetria.js';
 export type { OpcoesDeEtapa } from './comandos/workflow.js';
-export { registrarEtapa, retomarWorkflow, statusDoWorkflow, verificarDocumento } from './comandos/workflow.js';
+export {
+  gravarEstado,
+  registrarEtapa,
+  retomarWorkflow,
+  statusDoWorkflow,
+  verificarDocumento,
+} from './comandos/workflow.js';
 export type { FatosDeConfianca, NivelDeConfianca } from './configuracao/confianca.js';
 export { atendeConfiancaMinima, NIVEIS_DE_CONFIANCA, nivelDeConfianca } from './configuracao/confianca.js';
 export type {
