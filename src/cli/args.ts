@@ -35,7 +35,7 @@ export const USO = [
   '  update [pacote...]                    resolve de novo dentro do intervalo pedido',
   '  export                                envia ao coletor OTLP (Langfuse) os eventos de auditoria novos; só com telemetria na configuração; --dry-run mostra sem enviar',
   '  cost                                  mostra tokens e custo por agente, lidos da auditoria local (sem rede)',
-  '  workflow status <item> | step <item> <step> <result> --agent <id> [--usage <json>] [--document <arq>] [--evidence <arq>]',
+  '  workflow status <item> | step <item> <step> <result> --agent <id> [--usage <arquivo.json>] [--document <arq>] [--evidence <arq>]',
   '  workflow docs <arquivo> | workflow resume',
   '                                        registra etapas e gates, confere a completude de um documento e lista itens abertos ou parados',
   '  knowledge index | search <query> [--limit <n>] | map [folder] | evaluate [--export] | questions [--dry-run] | serve',
