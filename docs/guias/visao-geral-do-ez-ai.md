@@ -30,5 +30,5 @@ Processo igual para todos, evidência reexecutada em vez de relato, contexto ind
 
 ## Limites conhecidos em 2026-12-19
 - Custo por agente só entra se alguém informar o consumo (`--usage arquivo.json`); sem isso o `cost` mostra "indisponível".
-- Pacote `workflow-feature` v0.5.0 e catálogo v1.0.0 publicados usam os nomes antigos; instalar do GitHub exige republicar. Por pasta local (`local:`) funciona.
+- Pacote `workflow-feature` v0.5.1 e catálogo v1.0.1 já estão publicados e assinados com os nomes em inglês; instalação pelo GitHub testada com `minTrust: "verified"`.
 - Copilot: agentes e skills são gravados; hooks e MCP ainda não.
