@@ -4,6 +4,7 @@ import { pareceSegredo } from '../auditoria/segredos.js';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import type { SistemaDeArquivos } from '../portas/index.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
+import { EXTENSOES_DE_CODIGO } from './simbolos.js';
 import { type Chunk, cortarEmChunks, type TipoDeFonte } from './chunks.js';
 
 export interface Fonte {
@@ -21,6 +22,14 @@ export const FONTES_PADRAO: readonly Fonte[] = [
   { id: 'packages', type: 'markdown', folder: 'packages', extensions: ['.md'] },
   { id: 'raiz', type: 'markdown', arquivos: ['README.md', 'AGENTS.md'], extensions: ['.md'] },
   { id: 'code', type: 'code', folder: 'src', extensions: ['.ts'], excludeSuffixes: ['.test.ts'] },
+  // Outras linguagens (Sprint 23): pastas comuns de código; pasta que não existe é ignorada.
+  ...['app', 'lib', 'pkg', 'cmd', 'internal'].map((folder) => ({
+    id: `code-${folder}`,
+    type: 'code' as const,
+    folder,
+    extensions: EXTENSOES_DE_CODIGO,
+    excludeSuffixes: ['.test.ts', '_test.go', '.spec.ts'],
+  })),
 ];
 
 /** Limites iniciais da spec (Hipótese): arquivos maiores são pulados e listados no relatório. */

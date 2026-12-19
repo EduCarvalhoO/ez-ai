@@ -30,6 +30,20 @@ export interface Contexto extends ContextoDeAuditoria {
   readonly indice?: IndiceDeBusca;
 }
 
+/**
+ * Lê um arquivo que pode não existir numa só operação: devolve `undefined` se faltar (ENOENT ou ENOTDIR). Evita checar o
+ * caminho e depois usá-lo (padrão de código, "arquivos sem corrida").
+ */
+export async function lerSeExiste(arquivos: SistemaDeArquivos, caminho: string): Promise<string | undefined> {
+  try {
+    return await arquivos.read(caminho);
+  } catch (erro: unknown) {
+    const codigo = typeof erro === 'object' && erro !== null && 'code' in erro ? erro.code : undefined;
+    if (codigo === 'ENOENT' || codigo === 'ENOTDIR') return undefined;
+    throw erro;
+  }
+}
+
 export const PASTA_DOS_PACOTES = '.harness/packages';
 export const PASTA_LOCAL = '.harness/local';
 

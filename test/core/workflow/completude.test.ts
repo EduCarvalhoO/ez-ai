@@ -19,6 +19,9 @@ Permitir que o usuário exporte o relatório em CSV sem abrir o painel.
 - Teste unitário do gerador de CSV com 3 linhas.
 - Teste de integração que abre o arquivo gerado.
 
+## Reuso
+- Busca por "csv" na base não achou gerador existente; será criado.
+
 ## Riscos
 - Linhas com vírgula podem quebrar o formato; o teste cobre esse caso.
 
@@ -167,5 +170,30 @@ describe('workflow docs, regras de saída e retomar', () => {
 
   it('`retomar` sem itens diz que não há nada aberto', async () => {
     expect((await retomarWorkflow(ctx())).output).toEqual(['nenhum item aberto']);
+  });
+});
+
+describe('seção Reuso da ficha (anti-recriação)', () => {
+  const base = [
+    '# Ficha',
+    '## Objetivo',
+    'Entregar a coisa de forma verificável para o usuário final.',
+    '## Critérios de aceite',
+    '- O comando imprime o resultado esperado na tela',
+    '## Fora de escopo',
+    '- Nada além disso',
+    '## Testes previstos',
+    '- Teste que roda o comando e confere a saída',
+    '## Riscos',
+    '- Nenhum risco relevante identificado',
+  ].join('\n');
+  it('avisa quando a ficha não tem a seção Reuso e deixa de avisar quando tem', () => {
+    const sem = verificarCompletude(base, 'ficha');
+    expect(sem.some((p) => p.rule === 'sem-reuso' && p.severidade === 'aviso')).toBe(true);
+    const com = verificarCompletude(
+      `${base}\n## Reuso\n- buscaNaBase em src/core/conhecimento/busca.ts: reaproveitada`,
+      'ficha',
+    );
+    expect(com.some((p) => p.rule === 'sem-reuso')).toBe(false);
   });
 });

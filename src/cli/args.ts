@@ -22,6 +22,13 @@ export const COMANDOS = [
   'quality',
   'search',
   'audit',
+  'mcp',
+  'profile',
+  'verify',
+  'usage',
+  'state',
+  'curate',
+  'learn',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -38,7 +45,7 @@ export const USO = [
   '  workflow status <item> | step <item> <step> <result> --agent <id> [--usage <arquivo.json>] [--document <arq>] [--evidence <arq>]',
   '  workflow docs <arquivo> | workflow resume',
   '                                        registra etapas e gates, confere a completude de um documento e lista itens abertos ou parados',
-  '  knowledge index | search <query> [--limit <n>] | map [folder] | evaluate [--export] | questions [--dry-run] | serve',
+  '  knowledge index | search <query> [--limit <n>] | map [folder] | catalog [--kind <tipo>] | evaluate [--export] | questions [--dry-run] | serve',
   '                                        serve = servidor MCP (stdio) com search/open/map; fontes extras em .harness/knowledge.json; mapa C0, índice C1 (node:sqlite) e métricas',
   '  hash-package <pasta>                   imprime o hash do conteúdo de uma pasta de pacote (o texto que o workflow de release assina com Sigstore)',
   '  scan [<login/pacote>|<pasta>] [--block low|medium|high]',
@@ -49,6 +56,14 @@ export const USO = [
   '                                        confere agentes, skills e scripts contra o checklist de qualidade (descrição com gatilho, tamanho, tools, model, Gotchas, --help nos scripts); erro tranca, --strict tranca também por aviso (offline)',
   '  search <termo...> [--limit <n>]',
   '                                        pesquisa no catálogo assinado de pacotes fixado em "catalog" na configuração; só lista (o add continua conferindo tudo); sem rede além do Git do catálogo',
+  '  mcp serve                        servidor MCP (stdio) do ez-ai para usar em linguagem natural na IDE: ferramentas ez_* que chamam os mesmos comandos (status, etapa, plano, custo...) e a base de conhecimento; G1/G3, a decisão humana depois de uma escala e os comandos que instalam ou alteram pacotes (add, apply etc.) ficam só na CLI; ez_perfil só grava a ficha',
+  '  profile [check]                  gera .harness/project-profile.json (stacks e comandos de teste/lint/build, módulos) e diz o que uma pessoa precisa preencher; check confere a ficha (G0); --dry-run só mostra',
+  '  verify [<arquivo>]               sem argumento, lista os comandos de verificação da ficha do projeto (não executa nada); com o arquivo de saída de uma falha, mostra um resumo curto com segredos redigidos para o agente corrigir',
+  '  usage <transcript.jsonl> [--output <arquivo>]',
+  '                                   soma os tokens medidos de um transcript do Claude Code e grava o JSON de consumo para workflow step --usage (padrão: .harness/usage/<nome>.json)',
+  '  state                            regenera .harness/state/STATE.md e state.json (visão legível do log: itens, etapa atual, próximas etapas, disjuntor); também é regenerado a cada workflow step; --dry-run só mostra',
+  '  curate                           transforma os gates do log de auditoria em casos de avaliação rotulados (aprovado/recusado) em .harness/evals/dataset-traces.json; só metadados; --dry-run só mostra',
+  '  learn [accept|reject <id>]       propõe gotchas a partir dos gates recusados no log (nada entra sem pessoa); accept grava em docs/gotchas.md depois do scan de conteúdo; só a pessoa, nunca um agente; --dry-run só mostra',
   '  audit repair                     sela a corrente quebrada do log de auditoria (guarda os originais em .harness/audit/sealed/) e recomeça do último evento íntegro; só a pessoa, nunca um agente; --dry-run só mostra',
   '  benchmark [--export]                pontua as tarefas de referência pelo log de auditoria (--export grava o dataset)',
   '  --project <pasta>      raiz do projeto (padrão: pasta atual)',
@@ -86,6 +101,7 @@ export interface Argumentos {
   readonly evidence?: string;
   readonly export: boolean;
   readonly limit?: number;
+  readonly kind?: string;
   readonly details: boolean;
   readonly strict: boolean;
   readonly json: boolean;
@@ -116,6 +132,13 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   quality: 1,
   search: undefined,
   audit: 1,
+  mcp: 1,
+  profile: 1,
+  verify: 1,
+  usage: 1,
+  state: 0,
+  curate: 0,
+  learn: 2,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -145,6 +168,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let evidencia: string | undefined;
   let exportar = false;
   let limite: number | undefined;
+  let tipo: string | undefined;
   let detalhes = false;
   let bloquear: ModoDeBloqueio | undefined;
   let pacote: string | undefined;
@@ -180,12 +204,13 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--export' && (cmd === 'knowledge' || cmd === 'benchmark')) exportar = true;
     else if (a === '--limit' && valor !== undefined && (cmd === 'knowledge' || cmd === 'search'))
       limite = Number(resto[++i]);
+    else if (a === '--kind' && valor !== undefined && cmd === 'knowledge') tipo = resto[++i];
     else if (a === '--block' && valor !== undefined && cmd === 'scan') {
       const modo = resto[++i] ?? '';
       if (!(SEVERIDADES as readonly string[]).includes(modo)) return '--block aceita baixa, media ou alta';
       bloquear = modo as ModoDeBloqueio;
     } else if (a === '--package' && valor !== undefined && cmd === 'import') pacote = resto[++i];
-    else if (a === '--output' && valor !== undefined && cmd === 'import') saida = resto[++i];
+    else if (a === '--output' && valor !== undefined && (cmd === 'import' || cmd === 'usage')) saida = resto[++i];
     else if (a === '--strict' && cmd === 'quality') estrito = true;
     else if (a === '--json' && cmd === 'quality') json = true;
     else if (a === '--accept-permissions' && instala) acceptPermissions = true;
@@ -214,7 +239,9 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     cmd !== 'hash-package' &&
     cmd !== 'scan' &&
     cmd !== 'quality' &&
-    cmd !== 'search';
+    cmd !== 'search' &&
+    cmd !== 'mcp' &&
+    cmd !== 'verify';
   // export --dry-run não grava nada: mostra o que enviaria.
   const geraPerguntas = cmd === 'knowledge' && posicionais[0] === 'questions';
   if (dryRun && !gravaArquivos && !geraPerguntas) return `--dry-run não se aplica a "${cmd}" (ele não altera arquivos)`;
@@ -235,6 +262,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     strict: estrito,
     json,
     ...(limite !== undefined ? { limit: limite } : {}),
+    ...(tipo ? { kind: tipo } : {}),
     ...(bloquear ? { block: bloquear } : {}),
     ...(pacote ? { package: pacote } : {}),
     ...(saida ? { output: saida } : {}),

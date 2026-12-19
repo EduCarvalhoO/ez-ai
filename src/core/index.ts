@@ -51,7 +51,16 @@ export type { Contexto, ResultadoDoComando } from './comandos/base.js';
 export { relatarBenchmark } from './comandos/benchmark.js';
 export type { OpcoesDeSearch } from './comandos/catalogo.js';
 export { procurarPacotes } from './comandos/catalogo.js';
-export { avaliarBase, buscarNaBase, gerarPerguntasModelo, indexarBase, mapaDaBase } from './comandos/conhecimento.js';
+export {
+  avaliarBase,
+  buscarNaBase,
+  catalogarMemoria,
+  gerarPerguntasModelo,
+  indexarBase,
+  mapaDaBase,
+} from './comandos/conhecimento.js';
+export { decidirProposta, proporAprendizado } from './comandos/aprendizado.js';
+export { curarTraces } from './comandos/curadoria.js';
 export { relatarCusto } from './comandos/custo.js';
 export type { OpcoesDeAdd, OpcoesDeInstalacao, OpcoesDeRemove } from './comandos/escrita.js';
 export {
@@ -70,6 +79,7 @@ export type { OpcoesDeImport } from './comandos/importar.js';
 export { importar } from './comandos/importar.js';
 export { init } from './comandos/init.js';
 export { diagnosticar, listar, planejar, validar } from './comandos/leitura.js';
+export { conferirFichaDoProjeto, gerarFicha } from './comandos/perfil.js';
 export { responderMcp, servirMcp } from './comandos/mcp.js';
 export type { OpcoesDeQualidade } from './comandos/qualidade.js';
 export { avaliarComponentes } from './comandos/qualidade.js';
@@ -80,7 +90,14 @@ export { validarNoServidor } from './comandos/servidor.js';
 export type { OpcoesDeExportacao } from './comandos/telemetria.js';
 export { exportarTelemetria } from './comandos/telemetria.js';
 export type { OpcoesDeEtapa } from './comandos/workflow.js';
-export { registrarEtapa, retomarWorkflow, statusDoWorkflow, verificarDocumento } from './comandos/workflow.js';
+export {
+  gravarEstado,
+  motivoDeSoPessoa,
+  registrarEtapa,
+  retomarWorkflow,
+  statusDoWorkflow,
+  verificarDocumento,
+} from './comandos/workflow.js';
 export type { FatosDeConfianca, NivelDeConfianca } from './configuracao/confianca.js';
 export { atendeConfiancaMinima, NIVEIS_DE_CONFIANCA, nivelDeConfianca } from './configuracao/confianca.js';
 export type {

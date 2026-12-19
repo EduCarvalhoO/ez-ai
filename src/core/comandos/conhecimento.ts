@@ -16,6 +16,7 @@ import {
   perguntasModelo,
   validarPerguntas,
 } from '../conhecimento/perguntas.js';
+import { catalogoDaMemoria, TIPOS_DE_MEMORIA, type TipoDeMemoria } from '../conhecimento/memoria.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import type { Contexto, ResultadoDoComando } from './base.js';
 
@@ -152,4 +153,23 @@ export async function gerarPerguntasModelo(
     `gravado em ${CAMINHO_DO_MODELO_DE_PERGUNTAS}. Revise (o esperado é um palpite), ajuste e mova para ${CAMINHO_DAS_PERGUNTAS}; depois rode "knowledge evaluate".`,
   );
   return { code: 0, output: saida, erros: [] };
+}
+
+/** `knowledge catalog [--kind <tipo>]`: índice curto da memória (tipo, data, arquivo, título) para carregar antes de abrir documentos. */
+export async function catalogarMemoria(ctx: Contexto, tipo?: string): Promise<ResultadoDoComando> {
+  if (tipo !== undefined && !(TIPOS_DE_MEMORIA as readonly string[]).includes(tipo)) {
+    return falha(`tipo desconhecido; use um de: ${TIPOS_DE_MEMORIA.join(', ')}`);
+  }
+  const base = await reunirChunks(ctx.arquivos, await fontesDoProjeto(ctx.arquivos));
+  const itens = catalogoDaMemoria(base.chunks, tipo as TipoDeMemoria | undefined);
+  return {
+    code: 0,
+    output:
+      itens.length > 0
+        ? itens.map(
+            (e) => `[${e.kind}] ${e.updated ?? 'sem data'} ${escaparInvisiveis(e.file)}: ${escaparInvisiveis(e.title)}`,
+          )
+        : ['nenhum arquivo desse tipo.'],
+    erros: [],
+  };
 }

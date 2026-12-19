@@ -6,6 +6,7 @@ import { ETAPAS, RESULTADOS } from '../auditoria/schema.js';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import { escaparInvisiveis, problemaNoCaminhoDoProjeto } from '../seguranca/caminhos.js';
 import { type ProblemaDeDocumento, tipoPeloCaminho, verificarCompletude } from '../workflow/completude.js';
+import { CAMINHO_DO_ESTADO_JSON, CAMINHO_DO_ESTADO_MD, estadoEmMarkdown, montarEstado } from '../workflow/estado.js';
 import { CAMINHO_DO_WORKFLOW, validarConfiguracaoDoWorkflow } from '../workflow/configuracao.js';
 import {
   avancar,
@@ -13,18 +14,20 @@ import {
   type EstadoDoWorkflow,
   type Etapa,
   estadoDoItem,
+  classeDeModelo,
   type ResultadoDaEtapa,
   WORKFLOW_PADRAO,
 } from '../workflow/motor.js';
-import type { Contexto, ResultadoDoComando } from './base.js';
+import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
 
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 
 async function carregarConfiguracaoDoWorkflow(
   ctx: Contexto,
 ): Promise<{ ok: true; cfg: ConfiguracaoDoWorkflow } | { ok: false; erros: string[] }> {
-  if (!(await ctx.arquivos.existe(CAMINHO_DO_WORKFLOW))) return { ok: true, cfg: WORKFLOW_PADRAO };
-  const r = validarConfiguracaoDoWorkflow(await ctx.arquivos.read(CAMINHO_DO_WORKFLOW));
+  const texto = await lerSeExiste(ctx.arquivos, CAMINHO_DO_WORKFLOW);
+  if (texto === undefined) return { ok: true, cfg: WORKFLOW_PADRAO };
+  const r = validarConfiguracaoDoWorkflow(texto);
   if (r.ok) return { ok: true, cfg: r.valor };
   return {
     ok: false,
@@ -32,12 +35,20 @@ async function carregarConfiguracaoDoWorkflow(
   };
 }
 
-function descrever(e: EstadoDoWorkflow): string[] {
+function descrever(e: EstadoDoWorkflow, cfg: ConfiguracaoDoWorkflow = WORKFLOW_PADRAO): string[] {
   const linhas = [
     `item ${escaparInvisiveis(e.item)}: ${e.situacao}`,
     e.permitidas.length > 0 ? `próximas etapas aceitas: ${e.permitidas.join(' ou ')}` : 'nenhuma etapa pendente',
     `ciclos de documentação: ${e.ciclosDeDocumentacao}; ciclos de código: ${e.ciclosDeCodigo}; rodadas humanas: ${e.round}; ajustes do G1: ${e.ajustesDoG1}`,
   ];
+  const classes = e.permitidas.flatMap((p) => {
+    const c = classeDeModelo(p, cfg);
+    return c ? [`${p}=${c}`] : [];
+  });
+  if (classes.length > 0)
+    linhas.push(
+      `classe de modelo sugerida: ${classes.join(', ')} (light, standard ou strong; o ambiente escolhe o modelo)`,
+    );
   if (e.situacao === 'aguarda-decisao-humana') {
     linhas.push('decisão humana pendente: registre E1 (recomendado, volta ao plano) ou E3 (ajuste dentro do plano).');
   }
@@ -58,7 +69,7 @@ export async function statusDoWorkflow(ctx: Contexto, item: string): Promise<Res
   if (!cfg.ok) return falha(...cfg.erros);
   const lido = await lerAuditoria(ctx.arquivos);
   if (!lido.ok) return falha(escaparInvisiveis(lido.mensagem));
-  return { code: 0, output: descrever(estadoDoItem(lido.eventos, item, cfg.cfg)), erros: [] };
+  return { code: 0, output: descrever(estadoDoItem(lido.eventos, item, cfg.cfg), cfg.cfg), erros: [] };
 }
 
 export interface OpcoesDeEtapa {
@@ -81,8 +92,9 @@ async function lerConsumo(ctx: Contexto, caminho: string | undefined): Promise<C
   if (caminho === undefined) return { source: 'unavailable' };
   const problema = problemaNoCaminhoDoProjeto(caminho);
   if (problema) return `--usage: ${escaparInvisiveis(problema)}`;
-  if (!(await ctx.arquivos.existe(caminho))) return `--usage: "${escaparInvisiveis(caminho)}" não existe`;
-  const lido = lerJsonSeguro(await ctx.arquivos.read(caminho), { bytes: 4096, profundidade: 3 });
+  const conteudo = await lerSeExiste(ctx.arquivos, caminho);
+  if (conteudo === undefined) return `--usage: "${escaparInvisiveis(caminho)}" não existe`;
+  const lido = lerJsonSeguro(conteudo, { bytes: 4096, profundidade: 3 });
   if (!lido.ok) return `--usage: ${escaparInvisiveis(lido.erros[0]?.mensagem ?? 'JSON inválido')}`;
   if (typeof lido.valor !== 'object' || lido.valor === null || Array.isArray(lido.valor)) {
     return '--usage: o arquivo deve ser um objeto JSON';
@@ -103,7 +115,24 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
   if (!lido.ok) return falha(escaparInvisiveis(lido.mensagem));
   const antes = estadoDoItem(lido.eventos, o.item, cfg.cfg);
   const t = avancar(antes, etapa, resultado, cfg.cfg);
-  if (!t.ok) return falha(`${escaparInvisiveis(o.item)}: ${t.reason}`);
+  if (!t.ok) {
+    const item = escaparInvisiveis(o.item);
+    const proximas = antes.permitidas;
+    return falha(
+      `${item}: ${t.reason}`,
+      ...(proximas.length > 0
+        ? [
+            `falta registrar ${proximas.join(' ou ')} antes de ${escaparInvisiveis(o.step)}. Passo a passo, no terminal, dentro da pasta do projeto (${ctx.arquivos.raiz}):`,
+            `  1. Rode: ez-ai workflow step ${item} ${proximas[0]} <requested|executed|verified|failed|skipped> --agent <id>`,
+            '  2. Esperado: uma linha "registrado: ..." e o estado novo; depois repita o comando que foi recusado.',
+            `  3. Para ver o estado a qualquer momento: ez-ai workflow status ${item}`,
+            ...(proximas.some((p) => p === 'G1' || p === 'G3')
+              ? ['  G1 e G3 são aprovação humana: só uma pessoa os registra, no próprio terminal, não um agente.']
+              : []),
+          ]
+        : []),
+    );
+  }
   const exigida = (resultado === 'executed' || resultado === 'verified') && cfg.cfg.outputs?.[etapa];
   if (exigida) {
     const recusa = await conferirSaida(ctx, etapa, exigida, o);
@@ -137,8 +166,9 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
   } catch (erro: unknown) {
     return falha(escaparInvisiveis(erro instanceof Error ? erro.message : String(erro)));
   }
+  await gravarEstado(ctx, false).catch(() => undefined);
   const depois = estadoDoItem(await lerAuditoria(ctx.arquivos).then((r) => (r.ok ? r.eventos : [])), o.item, cfg.cfg);
-  return { code: 0, output: [`registrado: ${etapa} ${resultado}`, ...descrever(depois)], erros: [] };
+  return { code: 0, output: [`registrado: ${etapa} ${resultado}`, ...descrever(depois, cfg.cfg)], erros: [] };
 }
 
 /** Lê um arquivo do projeto numa só operação (sem checar antes), com mensagem clara quando falha. */
@@ -211,6 +241,46 @@ export async function verificarDocumento(ctx: Contexto, caminho: string): Promis
  * `workflow resume`: lista os itens ainda abertos (o log é o ponto de retomada), há quanto tempo estão sem evento, o
  * que cada um espera e o que a próxima etapa exige. Item sem evento há mais de `stalledMinutes` aparece como parado.
  */
+/** Regenera `.harness/state/` a partir do log. `dryRun` só descreve; sem log legível, nada é gravado. */
+export async function gravarEstado(ctx: Contexto, dryRun: boolean): Promise<ResultadoDoComando> {
+  const cfg = await carregarConfiguracaoDoWorkflow(ctx);
+  if (!cfg.ok) return falha(...cfg.erros);
+  const lido = await lerAuditoria(ctx.arquivos);
+  if (!lido.ok) return falha(escaparInvisiveis(lido.mensagem));
+  const estado = montarEstado(lido.eventos, cfg.cfg, ctx.relogio.agora().toISOString());
+  if (!dryRun) {
+    await ctx.arquivos.gravar(CAMINHO_DO_ESTADO_JSON, `${JSON.stringify(estado, null, 2)}\n`);
+    await ctx.arquivos.gravar(CAMINHO_DO_ESTADO_MD, estadoEmMarkdown(estado));
+  }
+  return {
+    code: 0,
+    output: [
+      dryRun ? 'dry-run: nada foi gravado.' : `estado gravado em ${CAMINHO_DO_ESTADO_MD} e ${CAMINHO_DO_ESTADO_JSON}`,
+      `itens: ${estado.items.length}`,
+    ],
+    erros: [],
+  };
+}
+
+/**
+ * Motivo pelo qual o próximo passo do item é só de pessoa (decisão humana após escala ou só G1/G3 aceitos), ou
+ * `undefined` se um agente pode seguir. Usado pelo MCP para não destravar o disjuntor sem pessoa (Sprint 23).
+ */
+export async function motivoDeSoPessoa(ctx: Contexto, item: string): Promise<string | undefined> {
+  const cfg = await carregarConfiguracaoDoWorkflow(ctx);
+  if (!cfg.ok) return undefined;
+  const lido = await lerAuditoria(ctx.arquivos);
+  if (!lido.ok) return undefined;
+  const e = estadoDoItem(lido.eventos, item, cfg.cfg);
+  if (e.situacao === 'aguarda-decisao-humana') {
+    return 'o item aguarda decisão humana (disjuntor aberto ou rodada de revisão): só uma pessoa destrava, na CLI';
+  }
+  if (e.permitidas.length > 0 && e.permitidas.every((p) => p === 'G1' || p === 'G3')) {
+    return `a próxima etapa (${e.permitidas.join(' ou ')}) é aprovação humana`;
+  }
+  return undefined;
+}
+
 export async function retomarWorkflow(ctx: Contexto): Promise<ResultadoDoComando> {
   const cfg = await carregarConfiguracaoDoWorkflow(ctx);
   if (!cfg.ok) return falha(...cfg.erros);
