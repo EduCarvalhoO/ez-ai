@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { type Contexto, gerarFicha } from '../../../src/core/index.js';
+import { verificar } from '../../../src/core/comandos/verificar.js';
+import { consumoDoTranscript } from '../../../src/core/perfil/consumo-transcript.js';
+import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../../helpers/memoria.js';
+
+const ctx = (inicial: Record<string, string>): Contexto => ({
+  arquivos: arquivosEmMemoria(inicial),
+  git: gitEmMemoria({}),
+  relogio: relogioFixo(),
+  identity: identidadeFixa(),
+  harness: '0.0.0',
+  tipoDeAtor: 'human',
+});
+
+describe('verify (autocorreção sem executar nada)', () => {
+  it('lista os comandos da ficha; sem ficha, manda gerar', async () => {
+    const c = ctx({ 'package.json': JSON.stringify({ scripts: { test: 'x' } }) });
+    expect((await verificar(c, undefined)).code).toBe(1);
+    await gerarFicha(c, { dryRun: false });
+    const r = await verificar(c, undefined);
+    expect(r.output.join('\n')).toContain('test: npm test');
+    expect(r.output.join('\n')).toContain('não executa nada');
+  });
+
+  it('resume a falha, redige segredo e recusa caminho fora do projeto', async () => {
+    const c = ctx({
+      'out.txt': [
+        'ok 1',
+        'FAIL test/a.test.ts',
+        'Error: boom',
+        'token=ghp_abcdefghijklmnopqrstuvwxyz0123456789AB',
+        'fim',
+      ].join('\n'),
+    });
+    const r = await verificar(c, 'out.txt');
+    const texto = r.output.join('\n');
+    expect(texto).toContain('com sinal de falha: 2');
+    expect(texto).toContain('FAIL test/a.test.ts');
+    expect(texto).not.toContain('ghp_abcdefghijklmnopqrstuvwxyz0123456789AB');
+    expect((await verificar(c, '../fora.txt')).code).toBe(1);
+    expect((await verificar(c, 'nao-existe.txt')).code).toBe(1);
+  });
+});
+
+describe('consumo medido do transcript', () => {
+  const linha = (id: string, u: object, model = 'claude-sonnet-5-5') =>
+    JSON.stringify({ message: { id, model, usage: u, content: 'segredo da conversa' } });
+  it('soma por mensagem (streaming conta uma vez), pega o modelo mais usado e ignora lixo', () => {
+    const t = [
+      linha('a', { input_tokens: 10, output_tokens: 1 }),
+      linha('a', { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 100 }),
+      linha('b', { input_tokens: 20, output_tokens: 7, cache_creation_input_tokens: 3 }),
+      'não é json',
+      JSON.stringify({ message: { id: 'c', usage: { input_tokens: -5, output_tokens: 1.5 } } }),
+    ].join('\n');
+    expect(consumoDoTranscript(t)).toEqual({
+      source: 'measured-by-environment',
+      model: 'claude-sonnet-5-5',
+      inputTokens: 30,
+      outputTokens: 12,
+      cacheReadTokens: 100,
+      cacheWriteTokens: 3,
+    });
+    expect(JSON.stringify(consumoDoTranscript(t))).not.toContain('segredo');
+  });
+});

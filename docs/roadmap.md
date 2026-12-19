@@ -274,7 +274,7 @@ Decisão do Eduardo (2026-12-19, G1 dispensado): implementar em sequência usand
 1. **Linguagem natural na IDE:** skills de intenção + ferramentas MCP sobre os comandos existentes (`workflow`, `knowledge`, `status`, `audit`), com os gates intactos.
 3. **Ficha do projeto + entrevista curta (p5 A+B) e perfis de stack (p4b):** `project-profile.json` validado no G0, perfis de teste/lint/build por stack. **Entregue:** `ez-ai profile [check]` (perfis Node, Python, Java, Go, Rust e .NET; `ez_perfil` no MCP). Limite conhecido: a detecção olha a raiz e pastas comuns (backend, frontend, api, web, server, client, app, service), não varre o repositório inteiro.
 4. **Anti-recriação (p5b):** o plano (G1) lista o que foi reaproveitado; o revisor reexecuta a busca. **Entregue:** seção `Reuso` na ficha (aviso `sem-reuso` no verificador de completude), e instruções do arquiteto e do revisor no pacote `workflow-feature`.
-5. **Autocorreção por verificadores (x3) e coleta automática de uso (t4-b).**
+5. **Autocorreção por verificadores (x3) e coleta automática de uso (t4-b).** **Entregue:** `ez-ai verify` (lista os comandos de verificação da ficha e resume a saída de uma falha com segredos redigidos; não executa nada, o limite de ciclos continua do workflow) e `ez-ai usage <transcript>` (soma o consumo medido de um transcript do Claude Code para `--usage`).
 6. **Arquivo de estado `.harness/state/` (p2 A)**, gerado do log.
 7. **Memória em camadas com metadados (p1 A)** e **curadoria de traces em dataset (x2 A).**
 8. **`ez-ai learn` com revisão humana (p3 A)** + **policy por parâmetro MCP e scan da memória (t3 A).**
@@ -289,6 +289,7 @@ Decisão do Eduardo (2026-12-19, G1 dispensado): implementar em sequência usand
 - 2026-12-19: `workflow step` não tem como obter o consumo de tokens do agente sem um arquivo `--usage`; o consumo fica "indisponível". Melhoria candidata: coleta automática (passo 5, t4-b).
 - 2026-12-19: `test/e2e/ciclo-de-vida` e `test/cli/main` estouram o limite de 5 s quando a suíte inteira roda com cobertura (passam isolados). Melhoria candidata: limite maior só para os testes de CLI.
 - 2026-12-19: a recusa do `workflow step` fora de ordem deve dizer qual etapa falta e qual comando rodar (hoje só diz que a transição não é aceita). Melhoria candidata para a Sprint 23.
+- 2026-12-19 (medido com `ez-ai usage`, sessão até o passo 5): entrada 174, saída 57.750, cache lido 14.318.323, cache gravado 186.516 tokens, modelo claude-sonnet-5-5. É custo de usar o ez-ai, não prova de ganho (falta o grupo de comparação do passo 12). Quase todo o volume é releitura de contexto em cache, o que confirma a regra de sessões curtas.
 - 2026-12-19: o G1 só pode ser registrado por pessoa; como o Eduardo dispensou a espera, ele precisa rodar `ez-ai workflow step sprint-23 G1 verified --agent eduardo` para o log refletir isso.
 
 Fora da sprint (decidido): paralelismo em worktrees (t5-B: segue sequencial), embeddings (p1-B/x4), fine-tuning (x1). Mensagem de posicionamento "evidência e conformidade" (t6 A) orienta a documentação, sem código.

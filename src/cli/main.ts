@@ -6,6 +6,8 @@ import { adapterAgentsMd } from '../adapters/agents-md/index.js';
 import { adapterClaudeCode } from '../adapters/claude-code/index.js';
 import { adapterCopilot } from '../adapters/copilot/index.js';
 import type { Contexto } from '../core/index.js';
+import { verificar } from '../core/comandos/verificar.js';
+import { gravarConsumoDoTranscript } from './consumo.js';
 import {
   adicionar,
   aplicar,
@@ -267,6 +269,10 @@ function executar(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComando> {
       return a.posicionais[0] === 'repair' && a.posicionais.length === 1
         ? repararLog(ctx, { dryRun: a.dryRun })
         : Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai audit repair [--dry-run]'] });
+    case 'verify':
+      return verificar(ctx, a.posicionais[0]);
+    case 'usage':
+      return gravarConsumoDoTranscript(ctx, a.posicionais[0], a.output, a.dryRun);
     case 'profile':
       return a.posicionais[0] === 'check' ? conferirFichaDoProjeto(ctx) : gerarFicha(ctx, { dryRun: a.dryRun });
     case 'mcp':

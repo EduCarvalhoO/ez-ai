@@ -24,6 +24,8 @@ export const COMANDOS = [
   'audit',
   'mcp',
   'profile',
+  'verify',
+  'usage',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -53,6 +55,9 @@ export const USO = [
   '                                        pesquisa no catálogo assinado de pacotes fixado em "catalog" na configuração; só lista (o add continua conferindo tudo); sem rede além do Git do catálogo',
   '  mcp serve                        servidor MCP (stdio) do ez-ai para usar em linguagem natural na IDE: ferramentas ez_* que chamam os mesmos comandos (status, etapa, plano, custo...) e a base de conhecimento; G1/G3, add, apply e demais comandos que gravam ficam só na CLI',
   '  profile [check]                  gera .harness/project-profile.json (stacks e comandos de teste/lint/build, módulos) e diz o que uma pessoa precisa preencher; check confere a ficha (G0); --dry-run só mostra',
+  '  verify [<arquivo>]               sem argumento, lista os comandos de verificação da ficha do projeto (não executa nada); com o arquivo de saída de uma falha, mostra um resumo curto com segredos redigidos para o agente corrigir',
+  '  usage <transcript.jsonl> [--output <arquivo>]',
+  '                                   soma os tokens medidos de um transcript do Claude Code e grava o JSON de consumo para workflow step --usage (padrão: .harness/usage/<nome>.json)',
   '  audit repair                     sela a corrente quebrada do log de auditoria (guarda os originais em .harness/audit/sealed/) e recomeça do último evento íntegro; só a pessoa, nunca um agente; --dry-run só mostra',
   '  benchmark [--export]                pontua as tarefas de referência pelo log de auditoria (--export grava o dataset)',
   '  --project <pasta>      raiz do projeto (padrão: pasta atual)',
@@ -122,6 +127,8 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   audit: 1,
   mcp: 1,
   profile: 1,
+  verify: 1,
+  usage: 1,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -191,7 +198,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
       if (!(SEVERIDADES as readonly string[]).includes(modo)) return '--block aceita baixa, media ou alta';
       bloquear = modo as ModoDeBloqueio;
     } else if (a === '--package' && valor !== undefined && cmd === 'import') pacote = resto[++i];
-    else if (a === '--output' && valor !== undefined && cmd === 'import') saida = resto[++i];
+    else if (a === '--output' && valor !== undefined && (cmd === 'import' || cmd === 'usage')) saida = resto[++i];
     else if (a === '--strict' && cmd === 'quality') estrito = true;
     else if (a === '--json' && cmd === 'quality') json = true;
     else if (a === '--accept-permissions' && instala) acceptPermissions = true;
@@ -222,7 +229,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     cmd !== 'quality' &&
     cmd !== 'search' &&
     cmd !== 'mcp' &&
-    cmd !== 'profile';
+    cmd !== 'profile' &&
+    cmd !== 'verify';
   // export --dry-run não grava nada: mostra o que enviaria.
   const geraPerguntas = cmd === 'knowledge' && posicionais[0] === 'questions';
   if (dryRun && !gravaArquivos && !geraPerguntas) return `--dry-run não se aplica a "${cmd}" (ele não altera arquivos)`;
