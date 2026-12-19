@@ -138,6 +138,10 @@ export async function main(
       const linhas = deps.linhasDeEntrada ?? (() => createInterface({ input: process.stdin, crlfDelay: Infinity }));
       await servirMcp(ctx, linhas(), saidas.stdout);
       resultado = { code: 0, output: [], erros: [] };
+    } else if (lido.command === 'mcp' && lido.posicionais[0] === 'serve' && lido.posicionais.length === 1) {
+      const linhas = deps.linhasDeEntrada ?? (() => createInterface({ input: process.stdin, crlfDelay: Infinity }));
+      await servirMcp(ctx, linhas(), saidas.stdout, 'ez-ai');
+      resultado = { code: 0, output: [], erros: [] };
     } else {
       resultado = await executar(lido, ctx);
     }
@@ -261,6 +265,8 @@ function executar(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComando> {
       return a.posicionais[0] === 'repair' && a.posicionais.length === 1
         ? repararLog(ctx, { dryRun: a.dryRun })
         : Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai audit repair [--dry-run]'] });
+    case 'mcp':
+      return Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai mcp serve'] });
     case 'import':
       return importar(ctx, {
         dryRun: a.dryRun,

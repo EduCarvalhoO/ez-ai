@@ -22,6 +22,7 @@ export const COMANDOS = [
   'quality',
   'search',
   'audit',
+  'mcp',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -49,6 +50,7 @@ export const USO = [
   '                                        confere agentes, skills e scripts contra o checklist de qualidade (descrição com gatilho, tamanho, tools, model, Gotchas, --help nos scripts); erro tranca, --strict tranca também por aviso (offline)',
   '  search <termo...> [--limit <n>]',
   '                                        pesquisa no catálogo assinado de pacotes fixado em "catalog" na configuração; só lista (o add continua conferindo tudo); sem rede além do Git do catálogo',
+  '  mcp serve                        servidor MCP (stdio) do ez-ai para usar em linguagem natural na IDE: ferramentas ez_* que chamam os mesmos comandos (status, etapa, plano, custo...) e a base de conhecimento; G1/G3, add, apply e demais comandos que gravam ficam só na CLI',
   '  audit repair                     sela a corrente quebrada do log de auditoria (guarda os originais em .harness/audit/sealed/) e recomeça do último evento íntegro; só a pessoa, nunca um agente; --dry-run só mostra',
   '  benchmark [--export]                pontua as tarefas de referência pelo log de auditoria (--export grava o dataset)',
   '  --project <pasta>      raiz do projeto (padrão: pasta atual)',
@@ -116,6 +118,7 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   quality: 1,
   search: undefined,
   audit: 1,
+  mcp: 1,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -214,7 +217,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     cmd !== 'hash-package' &&
     cmd !== 'scan' &&
     cmd !== 'quality' &&
-    cmd !== 'search';
+    cmd !== 'search' &&
+    cmd !== 'mcp';
   // export --dry-run não grava nada: mostra o que enviaria.
   const geraPerguntas = cmd === 'knowledge' && posicionais[0] === 'questions';
   if (dryRun && !gravaArquivos && !geraPerguntas) return `--dry-run não se aplica a "${cmd}" (ele não altera arquivos)`;

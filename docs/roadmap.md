@@ -258,3 +258,35 @@ As metas numéricas são definidas após a primeira linha de base no benchmark d
 - Base de conhecimento C2 (embeddings locais com fusão RRF) e C3 (reranker e contexto por LLM com a chave do usuário), padrão só com ganho medido; índice compartilhado entre repositórios com o servidor opcional ([ADR-0021](adr/0021-rag-em-camadas-local-first-e-medido.md)).
 - Orquestração/runtime próprio de workflows ([contexto §5](contexto.md#5-direção-conceitual)).
 - Interface web e dashboards de governança cross-repo.
+
+## Evolução pós-feedback (decisões do Eduardo em 2026-12-19)
+
+> Status: **Proposta aguardando G1** (portão de decisão do Eduardo; nada é implementado antes). Fonte das escolhas: [roadmap interativo](https://claude.ai/artifact/6xjEaaoW9C5LSggFUu4Mdo) (caminho A em todos os itens, exceto t5 = B, manter o workflow sequencial).
+
+### Item escolhido: linguagem natural na IDE (opção 1)
+
+Uso por texto comum dentro do Claude Code e do Copilot ("execute a tarefa X") com o mesmo fluxo e os mesmos gates da CLI. **Opção 1 escolhida:** skills de intenção (reconhecem o pedido e escolhem o comando) mais ferramentas MCP (protocolo que liga ferramentas ao agente) que chamam exatamente os comandos da CLI. Regras: o MCP só reaproveita o código dos comandos (nenhuma lógica nova de gate), aprovação continua humana (`--approve` recusado a agente, [ADR-0041](adr/0041-log-travado-gravacao-atomica-e-reparo.md)), tudo vai para o log de auditoria, e a CLI segue como caminho de referência e de CI. Detalhes de contrato ficam para o ADR da Sprint 23.
+
+### Proposta de escopo: Sprint 23 (uma sprint grande, em sequência)
+
+Decisão do Eduardo (2026-12-19, G1 dispensado): implementar em sequência usando o próprio ez-ai (workflow com gates e consumo registrado) e **rodar o benchmark A/B no fim da sprint**. Os números do desenvolvimento medem o custo de usar a ferramenta, não o ganho (falta o grupo de comparação). Pontos de melhoria achados no uso entram na sprint (lista em "Achados do uso").
+
+1. **Linguagem natural na IDE:** skills de intenção + ferramentas MCP sobre os comandos existentes (`workflow`, `knowledge`, `status`, `audit`), com os gates intactos.
+3. **Ficha do projeto + entrevista curta (p5 A+B) e perfis de stack (p4b):** `project-profile.json` validado no G0, perfis de teste/lint/build por stack.
+4. **Anti-recriação (p5b):** o plano (G1) lista o que foi reaproveitado; o revisor reexecuta a busca.
+5. **Autocorreção por verificadores (x3) e coleta automática de uso (t4-b).**
+6. **Arquivo de estado `.harness/state/` (p2 A)**, gerado do log.
+7. **Memória em camadas com metadados (p1 A)** e **curadoria de traces em dataset (x2 A).**
+8. **`ez-ai learn` com revisão humana (p3 A)** + **policy por parâmetro MCP e scan da memória (t3 A).**
+9. **Mapa de código multilíngue com tree-sitter e fallback (p4 A).**
+10. **Alinhamento a padrões abertos (t2 A)** e perfil de modelo por etapa (t4 A).
+11. **Benchmark A/B (t1):** rodar as 6 tarefas com e sem ez-ai e exportar ao Langfuse; fecha o marco M3 e dá os números de eficácia.
+
+### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
+
+- 2026-12-19: o próprio repositório não usava o ez-ai (sem `.harness/`); `ez-ai init` resolveu e o item `sprint-23` passou a ter etapas registradas.
+- 2026-12-19: `workflow step` não tem como obter o consumo de tokens do agente sem um arquivo `--usage`; o consumo fica "indisponível". Melhoria candidata: coleta automática (passo 5, t4-b).
+- 2026-12-19: `test/e2e/ciclo-de-vida` e `test/cli/main` estouram o limite de 5 s quando a suíte inteira roda com cobertura (passam isolados). Melhoria candidata: limite maior só para os testes de CLI.
+- 2026-12-19: o G1 só pode ser registrado por pessoa; como o Eduardo dispensou a espera, ele precisa rodar `ez-ai workflow step sprint-23 G1 verified --agent eduardo` para o log refletir isso.
+
+Fora da sprint (decidido): paralelismo em worktrees (t5-B: segue sequencial), embeddings (p1-B/x4), fine-tuning (x1). Mensagem de posicionamento "evidência e conformidade" (t6 A) orienta a documentação, sem código.

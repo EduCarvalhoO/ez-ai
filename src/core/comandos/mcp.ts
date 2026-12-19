@@ -6,6 +6,10 @@ import { fonteAlcanca, fontesDoProjeto } from '../conhecimento/fontes.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import type { Contexto } from './base.js';
 import { buscarNaBase, mapaDaBase } from './conhecimento.js';
+import { chamarFerramentaDoEzAi, FERRAMENTAS_DO_EZ_AI } from './mcp-ez-ai.js';
+
+/** `knowledge` = só a base (knowledge serve); `ez-ai` = a base mais as ferramentas dos comandos (mcp serve). */
+export type PerfilDoMcp = 'knowledge' | 'ez-ai';
 
 export const VERSAO_DO_PROTOCOLO = '2025-06-18';
 export const LIMITE_DA_LINHA = 1024 * 1024;
@@ -81,9 +85,13 @@ async function abrirArquivo(ctx: Contexto, args: Record<string, unknown>) {
   ]);
 }
 
-async function chamar(ctx: Contexto, nome: unknown, argumentos: unknown) {
+async function chamar(ctx: Contexto, nome: unknown, argumentos: unknown, perfil: PerfilDoMcp) {
   const args = objeto(argumentos);
   try {
+    if (perfil === 'ez-ai' && typeof nome === 'string') {
+      const r = await chamarFerramentaDoEzAi(ctx, nome, args);
+      if (r !== undefined) return r;
+    }
     if (nome === 'search') {
       if (typeof args.query !== 'string') return texto(['"query" é obrigatória.'], true);
       const r = await buscarNaBase(ctx, args.query, inteiro(args.limit));
@@ -101,7 +109,11 @@ async function chamar(ctx: Contexto, nome: unknown, argumentos: unknown) {
 }
 
 /** Responde a uma mensagem; `undefined` para notificações (sem `id`), que não têm resposta. */
-export async function responderMcp(ctx: Contexto, linha: string): Promise<object | undefined> {
+export async function responderMcp(
+  ctx: Contexto,
+  linha: string,
+  perfil: PerfilDoMcp = 'knowledge',
+): Promise<object | undefined> {
   if (linha.length > LIMITE_DA_LINHA) return erro(null, -32600, 'mensagem grande demais');
   let msg: Requisicao;
   try {
@@ -118,15 +130,15 @@ export async function responderMcp(ctx: Contexto, linha: string): Promise<object
       return resposta(id, {
         protocolVersion: VERSAO_DO_PROTOCOLO,
         capabilities: { tools: {} },
-        serverInfo: { name: 'ez-ai-knowledge', version: ctx.harness },
+        serverInfo: { name: perfil === 'ez-ai' ? 'ez-ai' : 'ez-ai-knowledge', version: ctx.harness },
       });
     case 'ping':
       return resposta(id, {});
     case 'tools/list':
-      return resposta(id, { tools: FERRAMENTAS });
+      return resposta(id, { tools: perfil === 'ez-ai' ? [...FERRAMENTAS, ...FERRAMENTAS_DO_EZ_AI] : FERRAMENTAS });
     case 'tools/call': {
       const p = objeto(msg.params);
-      const r = await chamar(ctx, p.name, p.arguments);
+      const r = await chamar(ctx, p.name, p.arguments, perfil);
       return r === undefined ? erro(id, -32602, 'ferramenta desconhecida') : resposta(id, r);
     }
     default:
@@ -139,10 +151,11 @@ export async function servirMcp(
   ctx: Contexto,
   linhas: AsyncIterable<string>,
   escrever: (linha: string) => void,
+  perfil: PerfilDoMcp = 'knowledge',
 ): Promise<void> {
   for await (const linha of linhas) {
     if (linha.trim().length === 0) continue;
-    const r = await responderMcp(ctx, linha);
+    const r = await responderMcp(ctx, linha, perfil);
     if (r !== undefined) escrever(`${JSON.stringify(r)}\n`);
   }
 }
