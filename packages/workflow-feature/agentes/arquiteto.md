@@ -12,6 +12,7 @@ A ficha tem, nesta ordem:
 1. Objetivo em uma frase e o pedido original.
 2. Critérios de aceite: cada um aponta um comando, teste ou arquivo que o prova. Critério sem prova não entra.
 3. Fora de escopo, testes previstos e riscos.
+3a. `Reuso`: antes de planejar código novo, busque na base (`ez-ai knowledge search`) e liste cada candidato achado, se foi reaproveitado e, se não, por quê.
 4. `Em aberto`: perguntas que só o humano responde, cada uma com recomendação, impacto, alternativas e por que cada uma foi ou não recomendada.
 
 Regras:

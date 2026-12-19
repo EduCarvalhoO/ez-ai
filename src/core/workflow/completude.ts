@@ -147,6 +147,15 @@ export function verificarCompletude(texto: string, tipo: TipoDeDocumento): Probl
     for (const exigida of SECOES_DA_FICHA) {
       if (indice(exigida.aceita) < 0) add('erro', 'secao-ausente', 1, `falta a seção "${exigida.rotulo}"`);
     }
+    // Anti-recriação (Sprint 23): o plano cita o que já existe e foi reaproveitado, ou diz que a busca nada achou.
+    if (indice(/reuso|reutiliz|reaproveit/) < 0) {
+      add(
+        'aviso',
+        'sem-reuso',
+        1,
+        'falta a seção "Reuso": liste o que a busca na base achou e foi reaproveitado, ou diga que nada serve',
+      );
+    }
     const ic = indice(SECOES_DA_FICHA[1]?.aceita ?? /^$/);
     const it = indice(SECOES_DA_FICHA[3]?.aceita ?? /^$/);
     if (ic >= 0) {

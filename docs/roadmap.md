@@ -273,7 +273,7 @@ Decisão do Eduardo (2026-12-19, G1 dispensado): implementar em sequência usand
 
 1. **Linguagem natural na IDE:** skills de intenção + ferramentas MCP sobre os comandos existentes (`workflow`, `knowledge`, `status`, `audit`), com os gates intactos.
 3. **Ficha do projeto + entrevista curta (p5 A+B) e perfis de stack (p4b):** `project-profile.json` validado no G0, perfis de teste/lint/build por stack. **Entregue:** `ez-ai profile [check]` (perfis Node, Python, Java, Go, Rust e .NET; `ez_perfil` no MCP). Limite conhecido: a detecção olha a raiz e pastas comuns (backend, frontend, api, web, server, client, app, service), não varre o repositório inteiro.
-4. **Anti-recriação (p5b):** o plano (G1) lista o que foi reaproveitado; o revisor reexecuta a busca.
+4. **Anti-recriação (p5b):** o plano (G1) lista o que foi reaproveitado; o revisor reexecuta a busca. **Entregue:** seção `Reuso` na ficha (aviso `sem-reuso` no verificador de completude), e instruções do arquiteto e do revisor no pacote `workflow-feature`.
 5. **Autocorreção por verificadores (x3) e coleta automática de uso (t4-b).**
 6. **Arquivo de estado `.harness/state/` (p2 A)**, gerado do log.
 7. **Memória em camadas com metadados (p1 A)** e **curadoria de traces em dataset (x2 A).**

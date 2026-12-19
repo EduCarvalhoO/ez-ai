@@ -76,6 +76,10 @@ Cada um verificável por comando, teste ou arquivo. Sem critério vago.
 ## Testes previstos
 -
 
+## Reuso
+
+Antes de criar função, módulo ou script novo, rode a busca da base (`ez-ai knowledge search <termo>` ou a ferramenta `search` do MCP). Liste aqui cada candidato achado (arquivo e linhas) e se foi reaproveitado; se nada serve, diga por quê. O revisor reexecuta a busca e recusa duplicata óbvia.
+
 ## Riscos e mudança sensível
 - Sensível: sim | não — motivo
 
