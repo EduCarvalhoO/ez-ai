@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { gravarConsumoDoTranscript } from '../../src/cli/consumo.js';
@@ -15,8 +16,9 @@ const ctx = (): Contexto => ({
 });
 // Pasta própria dentro de .tmp/ (ignorado pelo Git): sem caminho previsível no diretório temporário do sistema.
 const pastaDeTeste = (): string => {
-  mkdirSync('.tmp', { recursive: true });
-  return mkdtempSync(join('.tmp', 'ez-usage-'));
+  const pasta = join('.tmp', `ez-usage-${randomUUID()}`);
+  mkdirSync(pasta, { recursive: true });
+  return pasta;
 };
 const transcript = (conteudo: string): string => {
   const pasta = pastaDeTeste();
