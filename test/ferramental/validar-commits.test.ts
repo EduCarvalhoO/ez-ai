@@ -151,4 +151,18 @@ describe('scripts/validar-commits.mjs', () => {
     expect(codigo).toBe(2);
     expect(stderr).toMatch(/Uso:/);
   });
+
+  it('AC-6 avisa a falta do Co-Authored-By e só recusa com --exigir-coautor', async () => {
+    const sem = join(pasta, 'sem-coautor.txt');
+    writeFileSync(sem, 'feat: algo\n', 'utf8');
+    const aviso = await rodar(process.execPath, [script, '--arquivo', sem], pasta);
+    expect(aviso.codigo).toBe(0);
+    expect(aviso.stderr).toMatch(/Co-Authored-By/);
+    const exigido = await rodar(process.execPath, [script, '--arquivo', sem, '--exigir-coautor'], pasta);
+    expect(exigido.codigo).toBe(1);
+    const com = join(pasta, 'com-coautor.txt');
+    writeFileSync(com, 'feat: algo\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>\n', 'utf8');
+    const ok = await rodar(process.execPath, [script, '--arquivo', com, '--exigir-coautor'], pasta);
+    expect(ok.codigo).toBe(0);
+  });
 });

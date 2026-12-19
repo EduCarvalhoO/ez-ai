@@ -13,6 +13,7 @@ import { relatarCusto } from './custo.js';
 import { diagnosticar, listar, planejar, validar } from './leitura.js';
 import { conferirFichaDoProjeto, gerarFicha } from './perfil.js';
 import { escanear } from './scan.js';
+import { clarificarSpec, rastrearSpec } from './spec.js';
 import {
   motivoDeSoPessoa,
   registrarEtapa,
@@ -85,6 +86,18 @@ export const FERRAMENTAS_DO_EZ_AI = [
     name: 'ez_documento',
     description: 'Confere a completude de uma ficha, spec ou ADR. Equivale a "ez-ai workflow docs <arquivo>".',
     inputSchema: objeto({ file: texto }, ['file']),
+  },
+  {
+    name: 'ez_clarificar',
+    description:
+      'Dá a nota (0 a 100) da spec specs/<item>/spec.md e devolve perguntas para a pessoa enquanto a nota estiver abaixo do mínimo do modo. Faça as perguntas à pessoa, atualize a spec e chame de novo até ficar satisfatória. Equivale a "ez-ai workflow clarify".',
+    inputSchema: objeto({ item: texto, round: { type: 'integer' } }, ['item']),
+  },
+  {
+    name: 'ez_rastrear',
+    description:
+      'Confere se cada critério AC-n da spec tem plano técnico, tarefa e teste. Equivale a "ez-ai workflow trace".',
+    inputSchema: objeto({ item: texto }, ['item']),
   },
   {
     name: 'ez_plano',
@@ -209,6 +222,15 @@ export async function chamarFerramentaDoEzAi(
     case 'ez_documento': {
       const f = cadeia(a.file);
       return f ? comoTexto(await verificarDocumento(ctx, f)) : recusa('"file" é obrigatório.');
+    }
+    case 'ez_clarificar': {
+      const item = cadeia(a.item);
+      if (!item) return recusa('"item" é obrigatório.');
+      return comoTexto(await clarificarSpec(ctx, item, typeof a.round === 'number' ? a.round : undefined));
+    }
+    case 'ez_rastrear': {
+      const item = cadeia(a.item);
+      return item ? comoTexto(await rastrearSpec(ctx, item)) : recusa('"item" é obrigatório.');
     }
     case 'ez_plano':
       return comoTexto(await planejar(ctx, {}));
