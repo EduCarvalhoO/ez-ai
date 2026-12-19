@@ -38,7 +38,16 @@ describe('ez-ai usage', () => {
     expect((await gravarConsumoDoTranscript(c, transcript(LINHA), undefined, true)).output[0]).toContain('dry-run');
     expect(await c.arquivos.existe('.harness/usage/sessao.json')).toBe(false);
     expect((await gravarConsumoDoTranscript(c, transcript(LINHA), '../fora.json', false)).code).toBe(1);
-    expect((await gravarConsumoDoTranscript(c, join(tmpdir(), 'nao-existe-ez.jsonl'), undefined, false)).code).toBe(1);
+    expect(
+      (
+        await gravarConsumoDoTranscript(
+          c,
+          join(mkdtempSync(join(tmpdir(), 'ez-usage-')), 'nao-existe.jsonl'),
+          undefined,
+          false,
+        )
+      ).code,
+    ).toBe(1);
     const vazio = await gravarConsumoDoTranscript(c, transcript('{"message":{"id":"x"}}'), undefined, false);
     expect(vazio.erros[0]).toContain('nenhum consumo');
     expect((await gravarConsumoDoTranscript(c, undefined, undefined, false)).erros[0]).toContain('uso:');
