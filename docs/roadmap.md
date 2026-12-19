@@ -280,7 +280,8 @@ Decisão do Eduardo (2026-12-19, G1 dispensado): implementar em sequência usand
 8. **`ez-ai learn` com revisão humana (p3 A)** + **policy por parâmetro MCP e scan da memória (t3 A).**
 9. **Mapa de código multilíngue com tree-sitter e fallback (p4 A).**
 10. **Alinhamento a padrões abertos (t2 A)** e perfil de modelo por etapa (t4 A).
-11. **Benchmark A/B (t1):** rodar as 6 tarefas com e sem ez-ai e exportar ao Langfuse; fecha o marco M3 e dá os números de eficácia.
+11. **Instruções guiadas para ação humana (pedido do Eduardo, 2026-12-19):** toda vez que o ez-ai (CLI, mensagens de recusa, MCP ou skills) pedir algo a uma pessoa, a instrução vem passo a passo: em qual pasta, em qual terminal, os comandos na ordem, o resultado esperado e o que fazer se falhar. A recusa de `workflow step` fora de ordem passa a dizer qual etapa falta e qual comando rodar. Vale também para as respostas dos agentes ao Eduardo.
+12. **Benchmark A/B (t1):** rodar as 6 tarefas com e sem ez-ai e exportar ao Langfuse; fecha o marco M3 e dá os números de eficácia.
 
 ### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
 

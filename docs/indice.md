@@ -76,6 +76,7 @@
 | [guias/catalogo-de-pacotes.md](guias/catalogo-de-pacotes.md) | Catálogo de pacotes: fixar na configuração, pesquisar com `search`, publicar e assinar o `catalogo.json` |
 | [guias/visao-geral-do-ez-ai.md](guias/visao-geral-do-ez-ai.md) | Visão geral: memória, regras, gates de aprovação, qualidade e segurança, diferença para agentes genéricos e limites conhecidos |
 | [guias/quickstart.md](guias/quickstart.md) | Quickstart: instalar o ez-ai num projeto em 5 minutos, com sessão completa de workflow |
+| [guias/linguagem-natural-na-ide.md](guias/linguagem-natural-na-ide.md) | Usar o ez-ai por texto comum na IDE: servidor MCP `ez-ai mcp serve`, skill `linguagem-natural` e o que fica só na CLI |
 | [guias/prova-manual-claude-code-e-copilot.md](guias/prova-manual-claude-code-e-copilot.md) | Roteiro para provar no Claude Code e no Copilot (`/agents`, `/hooks`, `/mcp`, `git push --force`) o que o `apply` gera |
 | [guias/criar-pacotes.md](guias/criar-pacotes.md) | Como criar, versionar e assinar um pacote |
 | [guias/versionamento-e-compatibilidade.md](guias/versionamento-e-compatibilidade.md) | Semver, versão de schemas, depreciação e migração |

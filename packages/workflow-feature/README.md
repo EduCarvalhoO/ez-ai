@@ -1,13 +1,13 @@
 # workflow-feature
 
-Pacote oficial do [ez-ai](https://github.com/educarvalhoo/ez-ai): workflow de feature com gates (ficha, revisão da documentação, execução, revisão de código e entrega), quatro agentes (cartógrafo, arquiteto, implementador, revisor), a instrução do fluxo e quatro skills: `registrar-etapa`, `revisao-de-pr` (com checklist em `references/`), `depuracao-estruturada` e `gotchas-do-projeto`.
+Pacote oficial do [ez-ai](https://github.com/educarvalhoo/ez-ai): workflow de feature com gates (ficha, revisão da documentação, execução, revisão de código e entrega), quatro agentes (cartógrafo, arquiteto, implementador, revisor), a instrução do fluxo e cinco skills: `registrar-etapa`, `revisao-de-pr` (com checklist em `references/`), `depuracao-estruturada`, `gotchas-do-projeto` e `linguagem-natural` (pedidos em português viram as ferramentas `ez_*` do servidor `ez-ai mcp serve`).
 
 ## Instalar
 
 No projeto onde quer usar (com `npx ez-ai init` já feito):
 
 ```bash
-npx ez-ai add https://github.com/educarvalhoo/workflow-feature --range "^0.5.1"
+npx ez-ai add https://github.com/educarvalhoo/workflow-feature --range "^0.6.0"
 npx ez-ai plan
 npx ez-ai apply
 ```
@@ -17,7 +17,7 @@ A origem `https://github.com/educarvalhoo/workflow-feature` precisa estar em `al
 ## O que entra no projeto
 - `.claude/agents/*.md` e `.github/agents/*.agent.md`: os quatro agentes.
 - `.claude/rules/` e `.github/instructions/`: a instrução do workflow.
-- `.claude/skills/` e `.github/skills/`: as quatro skills.
+- `.claude/skills/` e `.github/skills/`: as cinco skills.
 
 ## Usar
 Registre cada etapa com `npx ez-ai workflow step <item> <etapa> <resultado> --agent <id>`; veja o exemplo completo no [quickstart do ez-ai](https://github.com/educarvalhoo/ez-ai/blob/main/docs/guias/quickstart.md).
