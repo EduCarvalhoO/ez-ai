@@ -1,5 +1,6 @@
 // Comando `usage`: lê um transcript do Claude Code (fora do projeto, por isso fica na camada da CLI e não no núcleo) e
 // grava o JSON de consumo medido dentro do projeto. Um só handle: o tamanho e o conteúdo vêm do mesmo arquivo aberto.
+import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { basename } from 'node:path';
 import type { Contexto, ResultadoDoComando } from '../core/index.js';
@@ -34,7 +35,7 @@ export async function gravarConsumoDoTranscript(
   }
   let texto: string;
   try {
-    const arquivo = await open(transcript, 'r');
+    const arquivo = await open(transcript, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
       if (!(await arquivo.stat()).isFile())
         return { code: 1, output: [], erros: ['o transcript precisa ser um arquivo comum.'] };
