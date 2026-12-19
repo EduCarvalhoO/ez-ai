@@ -106,6 +106,12 @@ const SECOES: readonly { rotulo: string; casa: RegExp }[] = [
   { rotulo: 'Riscos', casa: /riscos?/ },
 ];
 
+// Linha que é só comentário HTML (instrução de modelo) não conta como conteúdo; sem regex, para não sanear pela metade.
+const ehComentario = (l: string): boolean => {
+  const x = l.trim();
+  return x.startsWith('<!--') && x.endsWith('-->');
+};
+
 const arredonda = (n: number): number => Math.round(n * 10) / 10;
 
 /**
@@ -123,8 +129,8 @@ export function pontuarSpec(texto: string): NotaDaSpec {
     if (
       corpo !== undefined &&
       corpo
+        .filter((l) => !ehComentario(l))
         .join(' ')
-        .replace(/<!--.*?-->/g, '')
         .trim().length >= 10
     )
       estrutura += 4;
