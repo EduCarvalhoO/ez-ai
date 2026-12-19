@@ -89,7 +89,7 @@ export async function criarIndiceSqlite(raiz: string): Promise<IndiceDeBusca | u
           source: string;
           file: string;
           ini: number;
-          end: number;
+          fim: number;
           texto: string;
           p: number;
         }[];
@@ -97,7 +97,7 @@ export async function criarIndiceSqlite(raiz: string): Promise<IndiceDeBusca | u
           source: l.source,
           file: l.file,
           linhaInicio: Number(l.ini),
-          linhaFim: Number(l.end),
+          linhaFim: Number(l.fim),
           pontuacao: -l.p,
           texto: l.texto,
         }));

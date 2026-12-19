@@ -31,7 +31,7 @@ node HARNESS/dist/cli/index.js apply --approve <id-do-hook> --approve <id-do-mcp
 ### 2. Corrigir o servidor MCP para a prova
 O pacote aponta para `ez-ai@0.0.0`, versão que não existe no npm. Enquanto o ez-ai não for publicado, edite `.mcp.json` do projeto de teste trocando o servidor por:
 ```json
-{ "type": "stdio", "command": "node", "args": ["HARNESS/dist/cli/index.js", "conhecimento", "servir"] }
+{ "type": "stdio", "command": "node", "args": ["HARNESS/dist/cli/index.js", "knowledge", "serve"] }
 ```
 (use barras `/` no caminho). Isso é só na prova; depois do release basta fixar a versão publicada no manifesto.
 
