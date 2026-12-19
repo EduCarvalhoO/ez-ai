@@ -1,10 +1,12 @@
 // Ferramentas MCP do ez-ai para uso em linguagem natural na IDE (roadmap, Sprint 23, opção 1).
 // Cada ferramenta só chama o MESMO comando da CLI: nenhuma regra de gate nasce aqui. O ator é sempre `agent`, então
-// aprovações humanas continuam impossíveis por este caminho. Comandos que instalam, removem ou enviam dados
-// (add, remove, apply, update, export, import, audit repair), as aprovações G1/G3 e a decisão humana depois de uma escala ficam só na CLI.
+// aprovações humanas continuam impossíveis para o agente. Comandos que instalam, removem ou enviam dados
+// (add, remove, apply, update, export, import, audit repair) e a decisão humana depois de uma escala ficam só na CLI.
+// G1/G3 só por `ez_aprovar`, que pede o clique da pessoa ao cliente (elicitation, ADR-0045); o agente nunca grava G1/G3.
 
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { avaliarComponentes } from './qualidade.js';
+import { aprovarPorClique, type SessaoMcp } from './aprovacao-humana.js';
 import { relatarBenchmark } from './benchmark.js';
 import type { Contexto, ResultadoDoComando } from './base.js';
 import { relatarCusto } from './custo.js';
@@ -57,7 +59,7 @@ export const FERRAMENTAS_DO_EZ_AI = [
   {
     name: 'ez_etapa',
     description:
-      'Registra o resultado de uma etapa do workflow (E0..E5, G0, G2). Os portões G1 e G3 são só da pessoa e são recusados. Equivale a "ez-ai workflow step".',
+      'Registra o resultado de uma etapa do workflow (E0..E5, G0, G2). G1 e G3 são recusados aqui: use ez_aprovar, que pede o clique da pessoa. Equivale a "ez-ai workflow step".',
     inputSchema: objeto(
       {
         item: texto,
@@ -72,6 +74,12 @@ export const FERRAMENTAS_DO_EZ_AI = [
       },
       ['item', 'step', 'result', 'agent'],
     ),
+  },
+  {
+    name: 'ez_aprovar',
+    description:
+      'Pede à PESSOA, por um diálogo no cliente, para aprovar G1 (plano) ou G3 (entrega) do item. Só grava se ela clicar em aprovar; recusa e cancelamento não gravam nada. Use quando a próxima etapa for G1 ou G3 e a pessoa pedir para aprovar.',
+    inputSchema: objeto({ item: texto, step: { enum: ['G1', 'G3'] } }, ['item', 'step']),
   },
   {
     name: 'ez_documento',
@@ -132,7 +140,8 @@ const AJUDA = [
   '- "essa ficha está completa?" -> ez_documento',
   '- "o que vai mudar se eu aplicar?" -> ez_plano',
   '- "quanto gastamos?" -> ez_custo',
-  'Só na CLI (exigem pessoa): add, remove, apply, update, export, import, audit repair e as aprovações G1 e G3.',
+  '- "aprove o plano" / "aprove a entrega" -> ez_aprovar { item, step: G1 ou G3 }: a pessoa vê um diálogo e clica; sem clique nada é gravado',
+  'Só na CLI (exigem pessoa): add, remove, apply, update, export, import, audit repair e a decisão depois de uma escala.',
   'Os portões continuam valendo: a ferramenta recusa o que o comando recusaria.',
 ];
 
@@ -145,11 +154,21 @@ function comoTexto(r: ResultadoDoComando) {
 const recusa = (m: string) => comoTexto({ code: 1, output: [], erros: [m] });
 
 /** Chama o comando da CLI equivalente. `undefined` quando o nome não é desta lista. */
-export async function chamarFerramentaDoEzAi(ctxOriginal: Contexto, nome: string, a: Record<string, unknown>) {
+export async function chamarFerramentaDoEzAi(
+  ctxOriginal: Contexto,
+  nome: string,
+  a: Record<string, unknown>,
+  sessao?: SessaoMcp,
+) {
   const ctx: Contexto = { ...ctxOriginal, tipoDeAtor: 'agent' };
   switch (nome) {
     case 'ez_ajuda':
       return comoTexto({ code: 0, output: AJUDA, erros: [] });
+    case 'ez_aprovar': {
+      const [item, step] = [a.item, a.step].map(cadeia);
+      if (!item || !step) return recusa('"item" e "step" são obrigatórios.');
+      return comoTexto(await aprovarPorClique(ctxOriginal, item, step, sessao));
+    }
     case 'ez_status': {
       const item = cadeia(a.item);
       return item ? comoTexto(await statusDoWorkflow(ctx, item)) : recusa('"item" é obrigatório.');
@@ -165,7 +184,7 @@ export async function chamarFerramentaDoEzAi(ctxOriginal: Contexto, nome: string
       if (!item || !step || !result || !agent) return recusa('"item", "step", "result" e "agent" são obrigatórios.');
       if (ETAPAS_SO_HUMANAS.includes(step)) {
         return recusa(
-          `${step} é aprovação humana: rode "ez-ai workflow step ${item} ${step} ... " na CLI, como pessoa.`,
+          `${step} é aprovação humana: use a ferramenta ez_aprovar (a pessoa confirma num diálogo) ou rode "ez-ai workflow step ${item} ${step} ..." na CLI, como pessoa.`,
         );
       }
       const soPessoa = await motivoDeSoPessoa(ctx, item);

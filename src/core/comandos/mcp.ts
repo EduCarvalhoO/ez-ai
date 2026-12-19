@@ -2,6 +2,8 @@
 // `search`, `open` e `map`. Núcleo sem I/O: recebe as linhas de entrada e uma função de saída.
 // Todo texto devolvido é dado citado, nunca instrução; `open` só lê arquivos que a base indexa.
 
+import { randomUUID } from 'node:crypto';
+
 import { fonteAlcanca, fontesDoProjeto } from '../conhecimento/fontes.js';
 import {
   CAMINHO_DA_POLICY_DE_MCP,
@@ -12,6 +14,7 @@ import {
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import type { Contexto } from './base.js';
 import { buscarNaBase, catalogarMemoria, mapaDaBase } from './conhecimento.js';
+import type { SessaoMcp } from './aprovacao-humana.js';
 import { chamarFerramentaDoEzAi, FERRAMENTAS_DO_EZ_AI } from './mcp-ez-ai.js';
 
 /** `knowledge` = só a base (knowledge serve); `ez-ai` = a base mais as ferramentas dos comandos (mcp serve). */
@@ -97,11 +100,11 @@ async function abrirArquivo(ctx: Contexto, args: Record<string, unknown>) {
   ]);
 }
 
-async function chamar(ctx: Contexto, nome: unknown, argumentos: unknown, perfil: PerfilDoMcp) {
+async function chamar(ctx: Contexto, nome: unknown, argumentos: unknown, perfil: PerfilDoMcp, sessao?: SessaoMcp) {
   const args = objeto(argumentos);
   try {
     if (perfil === 'ez-ai' && typeof nome === 'string') {
-      const r = await chamarFerramentaDoEzAi(ctx, nome, args);
+      const r = await chamarFerramentaDoEzAi(ctx, nome, args, sessao);
       if (r !== undefined) return r;
     }
     if (nome === 'search') {
@@ -163,6 +166,7 @@ export async function responderMcp(
   ctx: Contexto,
   linha: string,
   perfil: PerfilDoMcp = 'knowledge',
+  sessao?: { elicitation: boolean; perguntar?: SessaoMcp['perguntar'] | undefined },
 ): Promise<object | undefined> {
   if (linha.length > LIMITE_DA_LINHA) return erro(null, -32600, 'mensagem grande demais');
   let msg: Requisicao;
@@ -177,6 +181,8 @@ export async function responderMcp(
   if (semId) return undefined;
   switch (msg.method) {
     case 'initialize':
+      // Só vale o que o cliente declara; guardado na sessão da conexão (ADR-0045).
+      if (sessao) sessao.elicitation = 'elicitation' in objeto(objeto(msg.params).capabilities);
       return resposta(id, {
         protocolVersion: VERSAO_DO_PROTOCOLO,
         capabilities: { tools: {} },
@@ -190,7 +196,7 @@ export async function responderMcp(
       const p = objeto(msg.params);
       const barrada = await conferirPolicyDeMcp(ctx, p.name, p.arguments);
       if (barrada !== undefined && 'content' in barrada) return resposta(id, barrada);
-      const r = await chamar(ctx, p.name, p.arguments, perfil);
+      const r = await chamar(ctx, p.name, p.arguments, perfil, sessao);
       if (r === undefined) return erro(id, -32602, 'ferramenta desconhecida');
       return resposta(
         id,
@@ -202,16 +208,69 @@ export async function responderMcp(
   }
 }
 
-/** Laço do servidor: uma mensagem JSON por linha, até a entrada acabar. */
+const TEMPO_DA_CONFIRMACAO_MS = 5 * 60_000;
+
+/** Resposta de cliente a um pedido do servidor: tem `id` e `result` ou `error`, e não tem `method`. */
+function ehRespostaDoCliente(m: unknown): m is { id: string; result?: unknown; error?: unknown } {
+  const o = objeto(m);
+  return !('method' in o) && typeof o.id === 'string' && ('result' in o || 'error' in o);
+}
+
+/**
+ * Laço do servidor: uma mensagem JSON por linha, até a entrada acabar. Requisições são tratadas em fila (uma por
+ * vez, na ordem), mas as respostas do cliente a perguntas do servidor (elicitation) são entregues na hora, para que
+ * a ferramenta que espera a pessoa não trave a leitura.
+ */
 export async function servirMcp(
   ctx: Contexto,
   linhas: AsyncIterable<string>,
   escrever: (linha: string) => void,
   perfil: PerfilDoMcp = 'knowledge',
 ): Promise<void> {
+  const pendentes = new Map<string, (r: { action?: unknown; content?: unknown } | Error) => void>();
+  let contador = 0;
+  const sessao: { elicitation: boolean; perguntar?: SessaoMcp['perguntar'] } = {
+    elicitation: false,
+    perguntar: (p) =>
+      new Promise((resolver, rejeitar) => {
+        const id = `ez-ai-elicit-${++contador}-${randomUUID()}`;
+        const timer = setTimeout(() => {
+          pendentes.delete(id);
+          rejeitar(new Error('sem resposta a tempo'));
+        }, TEMPO_DA_CONFIRMACAO_MS);
+        timer.unref();
+        pendentes.set(id, (r) => {
+          clearTimeout(timer);
+          if (r instanceof Error) rejeitar(r);
+          else resolver(r);
+        });
+        escrever(`${JSON.stringify({ jsonrpc: '2.0', id, method: 'elicitation/create', params: p })}\n`);
+      }),
+  };
+  let fila: Promise<void> = Promise.resolve();
   for await (const linha of linhas) {
     if (linha.trim().length === 0) continue;
-    const r = await responderMcp(ctx, linha, perfil);
-    if (r !== undefined) escrever(`${JSON.stringify(r)}\n`);
+    let bruta: unknown;
+    try {
+      bruta = linha.length > LIMITE_DA_LINHA ? undefined : JSON.parse(linha);
+    } catch {
+      bruta = undefined;
+    }
+    if (ehRespostaDoCliente(bruta)) {
+      const espera = pendentes.get(bruta.id);
+      if (espera) {
+        pendentes.delete(bruta.id);
+        espera('error' in bruta ? new Error('o cliente recusou o pedido') : (objeto(bruta.result) as never));
+      }
+      continue; // id desconhecido: ignorado
+    }
+    fila = fila
+      .then(async () => {
+        const r = await responderMcp(ctx, linha, perfil, sessao);
+        if (r !== undefined) escrever(`${JSON.stringify(r)}\n`);
+      })
+      .catch(() => escrever(`${JSON.stringify(erro(null, -32603, 'erro interno'))}\n`));
   }
+  for (const espera of pendentes.values()) espera(new Error('a conexão terminou'));
+  await fila;
 }

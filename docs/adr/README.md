@@ -50,6 +50,7 @@
 | [0042](0042-interface-em-ingles-antes-da-v1.md) | Interface (CLI, schemas, enums e arquivos) em inglês antes da v1.0; troca da pasta no `apply` e reparo completo | Aceito |
 | [0043](0043-tres-modos-de-workflow-leve-medio-e-complexo.md) | Três modos de workflow (leve, médio, complexo): o agente sugere com o porquê, a pessoa decide | Aceito |
 | [0044](0044-policy-por-parametro-de-ferramenta-mcp.md) | Policy por parâmetro de ferramenta MCP em `.harness/mcp-policy.json`, só restritiva e com falha fechada | Aceito |
+| [0045](0045-aprovacao-de-g1-e-g3-por-clique-na-ide.md) | G1 e G3 aprovados por clique na IDE (MCP elicitation), com ator `human` e canal no log | Aceito |
 
 ## Decisões em aberto
 

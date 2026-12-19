@@ -1,6 +1,6 @@
 ---
 name: linguagem-natural
-description: Traduz pedidos em português como "execute a tarefa X", "em que etapa estamos?" ou "retome de onde parou" para as ferramentas ez_* do ez-ai (servidor MCP), com os mesmos gates da CLI. Use quando a pessoa pedir para executar, avançar, retomar ou consultar uma tarefa do workflow. Não use para instalar, remover ou atualizar pacotes, nem para aprovar G1 ou G3.
+description: Traduz pedidos em português como "execute a tarefa X", "em que etapa estamos?" ou "retome de onde parou" para as ferramentas ez_* do ez-ai (servidor MCP), com os mesmos gates da CLI. Use quando a pessoa pedir para executar, avançar, retomar ou consultar uma tarefa do workflow. Não use para instalar, remover ou atualizar pacotes, nem para registrar G1 ou G3 em nome da pessoa (use `ez_aprovar`, que pede o clique dela).
 ---
 
 # Linguagem natural no ez-ai
@@ -17,16 +17,17 @@ O pedido em texto comum vale como o comando equivalente da CLI: mesmo fluxo, mes
 | "essa ficha está completa?" | `ez_documento` com o arquivo |
 | "o que muda se eu aplicar?" | `ez_plano` |
 | "quanto gastamos?" | `ez_custo` |
+| "aprove o plano / a entrega" | `ez_aprovar` com `item` e `step` G1 ou G3; só grava se a pessoa clicar em aprovar |
 | "instale / atualize o pacote P" | Não faça; mostre o comando da CLI (`ez-ai add`, `plan`, `apply`) e peça que a pessoa rode |
 
 ## Fluxo de "execute a tarefa X"
 1. `ez_status` mostra as etapas aceitas. Se a tarefa ainda não existe, comece pela ficha (E1) com a skill de ficha do projeto.
 2. Execute só a etapa aceita; registre com `ez_etapa` (resultado `executed`), com `document` e `evidence` quando a etapa exigir.
-3. Ao chegar em G1 ou G3, pare e peça a aprovação humana: diga o comando exato da CLI para a pessoa rodar.
+3. Ao chegar em G1 ou G3, resuma o que será aprovado e chame `ez_aprovar` com `item` e `step`: o cliente mostra um diálogo à pessoa e só ela aprova. Se a ferramenta disser que o cliente não suporta ou a pessoa recusar, pare e mostre o comando da CLI que ela pode rodar.
 4. Se o disjuntor ou o orçamento escalar ao humano, mostre o motivo e pare.
 
 ## Gotchas
 - A ferramenta recusa o que o comando recusaria; siga a ordem que a recusa indica, não tente outra rota.
-- G1 e G3 são aprovações humanas: nunca as registre em nome da pessoa.
+- G1 e G3 são aprovações humanas: nunca as registre com `ez_etapa` nem tente repetir `ez_aprovar` depois de recusa; a decisão é da pessoa. Rejeitar ou pedir ajuste fica na CLI.
 - Pedido ambíguo ("faça a tarefa") sem item conhecido: pergunte o nome do item em vez de inventar um.
 - Consumo de tokens sem medida do ambiente fica de fora; não invente números.

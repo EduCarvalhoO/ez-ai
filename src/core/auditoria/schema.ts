@@ -198,6 +198,8 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
       mode: { enum: MODOS_DE_WORKFLOW },
       /** Modo que o agente sugeriu, para medir quando a pessoa divergiu. */
       suggestedMode: { enum: MODOS_DE_WORKFLOW },
+      /** Canal da aprovação humana de G1/G3 quando foi pelo clique na IDE (MCP elicitation, ADR-0045); ausente = terminal. */
+      channel: { enum: ['mcp-elicitation'] },
       cycle: { type: 'integer', minimum: 0, maximum: 99 },
       round: { type: 'integer', minimum: 0, maximum: 99 },
       start: INSTANTE,

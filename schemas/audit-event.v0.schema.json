@@ -437,6 +437,9 @@
         "suggestedMode": {
           "enum": ["light", "medium", "complex"]
         },
+        "channel": {
+          "enum": ["mcp-elicitation"]
+        },
         "cycle": {
           "type": "integer",
           "minimum": 0,
