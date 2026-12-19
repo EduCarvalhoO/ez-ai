@@ -23,6 +23,7 @@ export const COMANDOS = [
   'search',
   'audit',
   'mcp',
+  'profile',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -51,6 +52,7 @@ export const USO = [
   '  search <termo...> [--limit <n>]',
   '                                        pesquisa no catálogo assinado de pacotes fixado em "catalog" na configuração; só lista (o add continua conferindo tudo); sem rede além do Git do catálogo',
   '  mcp serve                        servidor MCP (stdio) do ez-ai para usar em linguagem natural na IDE: ferramentas ez_* que chamam os mesmos comandos (status, etapa, plano, custo...) e a base de conhecimento; G1/G3, add, apply e demais comandos que gravam ficam só na CLI',
+  '  profile [check]                  gera .harness/project-profile.json (stacks e comandos de teste/lint/build, módulos) e diz o que uma pessoa precisa preencher; check confere a ficha (G0); --dry-run só mostra',
   '  audit repair                     sela a corrente quebrada do log de auditoria (guarda os originais em .harness/audit/sealed/) e recomeça do último evento íntegro; só a pessoa, nunca um agente; --dry-run só mostra',
   '  benchmark [--export]                pontua as tarefas de referência pelo log de auditoria (--export grava o dataset)',
   '  --project <pasta>      raiz do projeto (padrão: pasta atual)',
@@ -119,6 +121,7 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   search: undefined,
   audit: 1,
   mcp: 1,
+  profile: 1,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -218,7 +221,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     cmd !== 'scan' &&
     cmd !== 'quality' &&
     cmd !== 'search' &&
-    cmd !== 'mcp';
+    cmd !== 'mcp' &&
+    cmd !== 'profile';
   // export --dry-run não grava nada: mostra o que enviaria.
   const geraPerguntas = cmd === 'knowledge' && posicionais[0] === 'questions';
   if (dryRun && !gravaArquivos && !geraPerguntas) return `--dry-run não se aplica a "${cmd}" (ele não altera arquivos)`;

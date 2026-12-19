@@ -10,7 +10,7 @@ Para pedir em texto comum ("execute a tarefa X", "em que etapa estamos?", "retom
 - Servidor MCP (protocolo que liga ferramentas ao agente) do ez-ai registrado no ambiente.
 
 ## 1. Registrar o servidor
-No `.mcp.json` do projeto (Claude Code) ou no `.vscode/mcp.json` (Copilot), com a entrada que roda `npx ez-ai mcp serve` (comando `npx`, argumentos `ez-ai`, `mcp`, `serve`). O servidor entrega as ferramentas `ez_status`, `ez_etapa`, `ez_retomar`, `ez_documento`, `ez_plano`, `ez_diagnostico`, `ez_validar`, `ez_listar`, `ez_custo`, `ez_benchmark`, `ez_qualidade`, `ez_scan` e a busca da base (`search`, `open`, `map`).
+No `.mcp.json` do projeto (Claude Code) ou no `.vscode/mcp.json` (Copilot), com a entrada que roda `npx ez-ai mcp serve` (comando `npx`, argumentos `ez-ai`, `mcp`, `serve`). O servidor entrega as ferramentas `ez_status`, `ez_etapa`, `ez_retomar`, `ez_documento`, `ez_plano`, `ez_diagnostico`, `ez_validar`, `ez_listar`, `ez_custo`, `ez_benchmark`, `ez_perfil`, `ez_qualidade`, `ez_scan` e a busca da base (`search`, `open`, `map`).
 
 ## 2. Como funciona
 Cada ferramenta chama o mesmo código do comando da CLI, e o ator é sempre `agent`. Por isso: G1 e G3 (aprovação humana) são recusados pelo servidor; `add`, `remove`, `apply`, `update`, `export`, `import` e `audit repair` não existem como ferramenta e continuam só na CLI; tudo o que for registrado entra no log de auditoria com ator `agent`.

@@ -9,6 +9,7 @@ import { relatarBenchmark } from './benchmark.js';
 import type { Contexto, ResultadoDoComando } from './base.js';
 import { relatarCusto } from './custo.js';
 import { diagnosticar, listar, planejar, validar } from './leitura.js';
+import { conferirFichaDoProjeto, gerarFicha } from './perfil.js';
 import { escanear } from './scan.js';
 import { registrarEtapa, retomarWorkflow, statusDoWorkflow, verificarDocumento } from './workflow.js';
 
@@ -94,6 +95,12 @@ export const FERRAMENTAS_DO_EZ_AI = [
     inputSchema: objeto({ target: texto }),
   },
   {
+    name: 'ez_perfil',
+    description:
+      'Ficha do projeto (stacks, comandos de teste/lint/build, módulos): mode "generate" grava .harness/project-profile.json, "check" confere. Equivale a "ez-ai profile [check]".',
+    inputSchema: objeto({ mode: { enum: ['generate', 'check'] } }),
+  },
+  {
     name: 'ez_scan',
     description: 'Varre o conteúdo de pacotes atrás de risco. Equivale a "ez-ai scan".',
     inputSchema: objeto({ target: texto }),
@@ -175,6 +182,10 @@ export async function chamarFerramentaDoEzAi(ctxOriginal: Contexto, nome: string
           strict: false,
           json: false,
         }),
+      );
+    case 'ez_perfil':
+      return comoTexto(
+        a.mode === 'check' ? await conferirFichaDoProjeto(ctx) : await gerarFicha(ctx, { dryRun: false }),
       );
     case 'ez_scan':
       return comoTexto(await escanear(ctx, cadeia(a.target) ? { alvo: cadeia(a.target) as string } : {}));

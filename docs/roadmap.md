@@ -272,7 +272,7 @@ Uso por texto comum dentro do Claude Code e do Copilot ("execute a tarefa X") co
 Decisão do Eduardo (2026-12-19, G1 dispensado): implementar em sequência usando o próprio ez-ai (workflow com gates e consumo registrado) e **rodar o benchmark A/B no fim da sprint**. Os números do desenvolvimento medem o custo de usar a ferramenta, não o ganho (falta o grupo de comparação). Pontos de melhoria achados no uso entram na sprint (lista em "Achados do uso").
 
 1. **Linguagem natural na IDE:** skills de intenção + ferramentas MCP sobre os comandos existentes (`workflow`, `knowledge`, `status`, `audit`), com os gates intactos.
-3. **Ficha do projeto + entrevista curta (p5 A+B) e perfis de stack (p4b):** `project-profile.json` validado no G0, perfis de teste/lint/build por stack.
+3. **Ficha do projeto + entrevista curta (p5 A+B) e perfis de stack (p4b):** `project-profile.json` validado no G0, perfis de teste/lint/build por stack. **Entregue:** `ez-ai profile [check]` (perfis Node, Python, Java, Go, Rust e .NET; `ez_perfil` no MCP). Limite conhecido: a detecção olha a raiz e pastas comuns (backend, frontend, api, web, server, client, app, service), não varre o repositório inteiro.
 4. **Anti-recriação (p5b):** o plano (G1) lista o que foi reaproveitado; o revisor reexecuta a busca.
 5. **Autocorreção por verificadores (x3) e coleta automática de uso (t4-b).**
 6. **Arquivo de estado `.harness/state/` (p2 A)**, gerado do log.
