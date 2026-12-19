@@ -287,6 +287,7 @@ Decisão do Eduardo (2026-12-19, G1 dispensado): implementar em sequência usand
 - 2026-12-19: o próprio repositório não usava o ez-ai (sem `.harness/`); `ez-ai init` resolveu e o item `sprint-23` passou a ter etapas registradas.
 - 2026-12-19: `workflow step` não tem como obter o consumo de tokens do agente sem um arquivo `--usage`; o consumo fica "indisponível". Melhoria candidata: coleta automática (passo 5, t4-b).
 - 2026-12-19: `test/e2e/ciclo-de-vida` e `test/cli/main` estouram o limite de 5 s quando a suíte inteira roda com cobertura (passam isolados). Melhoria candidata: limite maior só para os testes de CLI.
+- 2026-12-19: a recusa do `workflow step` fora de ordem deve dizer qual etapa falta e qual comando rodar (hoje só diz que a transição não é aceita). Melhoria candidata para a Sprint 23.
 - 2026-12-19: o G1 só pode ser registrado por pessoa; como o Eduardo dispensou a espera, ele precisa rodar `ez-ai workflow step sprint-23 G1 verified --agent eduardo` para o log refletir isso.
 
 Fora da sprint (decidido): paralelismo em worktrees (t5-B: segue sequencial), embeddings (p1-B/x4), fine-tuning (x1). Mensagem de posicionamento "evidência e conformidade" (t6 A) orienta a documentação, sem código.
