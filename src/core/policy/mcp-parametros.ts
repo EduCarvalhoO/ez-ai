@@ -8,7 +8,9 @@ export const CAMINHO_DA_POLICY_DE_MCP = '.harness/mcp-policy.json';
 const EFEITOS_DE_MCP = ['warn', 'require-approval', 'deny'] as const;
 export type EfeitoDeMcp = (typeof EFEITOS_DE_MCP)[number];
 const CAMPOS_DO_ARQUIVO = ['mcpPolicyVersion', 'rules'];
-const CAMPOS_DA_REGRA = ['id', 'effect', 'tool', 'param', 'patterns', 'except', 'reason'];
+const CAMPOS_DA_REGRA = ['id', 'effect', 'tool', 'param', 'patterns', 'except', 'matchMissing', 'reason'];
+/** Valor maior que isto não é comparado: a regra que o alcança é aplicada (falha fechada, contra DoS). */
+const LIMITE_DO_VALOR = 4096;
 const LIMITE_DE_REGRAS = 100;
 const LIMITE_DE_PADROES = 50;
 
@@ -20,6 +22,8 @@ export interface RegraDeMcp {
   readonly param: string;
   readonly patterns: readonly string[];
   readonly except: readonly string[];
+  /** Parâmetro ausente conta como valor vazio (para ferramentas que, sem ele, agem sobre tudo). */
+  readonly matchMissing: boolean;
   readonly reason: string;
 }
 
@@ -107,6 +111,8 @@ export function validarPolicyDeMcp(texto: string): Validacao {
     if (typeof r.reason !== 'string' || r.reason.length === 0 || r.reason.length > 200) {
       erros.push(`${c}/reason: de 1 a 200 caracteres`);
     }
+    if (r.matchMissing !== undefined && typeof r.matchMissing !== 'boolean')
+      erros.push(`${c}/matchMissing: true ou false`);
     const patterns = lerLista(r.patterns, `${c}/patterns`, erros, true);
     const except = lerLista(r.except, `${c}/except`, erros, false);
     if (erros.length === 0) {
@@ -117,6 +123,7 @@ export function validarPolicyDeMcp(texto: string): Validacao {
         param: r.param as string,
         patterns,
         except,
+        matchMissing: r.matchMissing === true,
         reason: r.reason as string,
       });
     }
@@ -124,10 +131,14 @@ export function validarPolicyDeMcp(texto: string): Validacao {
   return erros.length > 0 ? { ok: false, erros } : { ok: true, policy: regras };
 }
 
-/** Forma normalizada de um valor de caminho: `\` vira `/`, some `./` e `//`, `a/../b` resolve; `..` que sobra fica. */
+/**
+ * Forma normalizada de um valor de caminho: Unicode NFC, minúsculas, `\` vira `/`, some `./` e `//`, `a/../b` resolve
+ * (`..` que sobra fica) e ponto ou espaço no fim de cada trecho cai (o Windows trata `segredo./` como `segredo/`).
+ */
 export function normalizarValor(v: string): string {
   const partes: string[] = [];
-  for (const parte of v.replaceAll('\\', '/').split('/')) {
+  for (const bruta of v.normalize('NFC').toLowerCase().replaceAll('\\', '/').split('/')) {
+    const parte = bruta === '..' ? bruta : bruta.replace(/[. ]+$/u, '');
     if (parte === '' || parte === '.') continue;
     if (parte === '..' && partes.length > 0 && partes[partes.length - 1] !== '..') partes.pop();
     else partes.push(parte);
@@ -152,12 +163,22 @@ export function decidirChamadaDeMcp(
   for (const regra of policy) {
     if (regra.tool !== '*' && regra.tool !== ferramenta) continue;
     const bruto = args[regra.param];
-    if (typeof bruto !== 'string' && typeof bruto !== 'number' && typeof bruto !== 'boolean') continue;
-    const valores = [String(bruto), normalizarValor(String(bruto))];
-    const casa = (padroes: readonly string[]) => valores.some((v) => padroes.some((p) => globCasa(p, v)));
-    // A exceção só salva se as DUAS formas do valor estiverem nela (senão `docs/../segredo` escaparia por `docs/*`).
-    const salvo = regra.except.length > 0 && valores.every((v) => regra.except.some((p) => globCasa(p, v)));
-    if (casa(regra.patterns) && !salvo) casadas.push(regra);
+    const ausente = bruto === undefined || bruto === null;
+    if (ausente && !regra.matchMissing) continue;
+    if (!ausente && typeof bruto !== 'string' && typeof bruto !== 'number' && typeof bruto !== 'boolean') continue;
+    const texto = ausente ? '' : String(bruto);
+    // Valor enorme não é comparado (DoS): a regra que o alcança vale, mesmo que o valor não a casasse.
+    if (texto.length > LIMITE_DO_VALOR) {
+      casadas.push(regra);
+      continue;
+    }
+    const normal = normalizarValor(texto);
+    // Casa se a forma crua ou a normalizada (sem caixa) casar; a exceção só salva se AS DUAS estiverem nela.
+    const em = (padroes: readonly string[], valor: string, minusculo: boolean) =>
+      padroes.some((p) => globCasa(minusculo ? p.toLowerCase() : p, valor));
+    const casa = em(regra.patterns, texto, false) || em(regra.patterns, normal, true);
+    const salvo = regra.except.length > 0 && em(regra.except, texto, false) && em(regra.except, normal, true);
+    if (casa && !salvo) casadas.push(regra);
   }
   if (casadas.length === 0) return { efeito: 'allow', regras: [] };
   const efeito = casadas.reduce<EfeitoDeMcp>((m, r) => (ORDEM[r.effect] > ORDEM[m] ? r.effect : m), 'warn');
@@ -166,5 +187,5 @@ export function decidirChamadaDeMcp(
 
 export function explicarDecisaoDeMcp(ferramenta: string, d: DecisaoDeMcp): string {
   const quais = d.regras.map((r) => `${r.id} (${escaparInvisiveis(r.reason)})`).join('; ');
-  return `${ferramenta}: ${d.efeito} pela policy de MCP em ${CAMINHO_DA_POLICY_DE_MCP}: ${quais}`;
+  return `${escaparInvisiveis(ferramenta)}: ${d.efeito} pela policy de MCP em ${CAMINHO_DA_POLICY_DE_MCP}: ${quais}`;
 }

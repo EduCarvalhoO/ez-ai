@@ -49,6 +49,19 @@ describe('policy por parâmetro de MCP', () => {
     expect(decidirChamadaDeMcp(p, 'ez_documento', { file: 'docs/a.md' }).efeito).toBe('allow');
     expect(decidirChamadaDeMcp(p, 'ez_status', { file: 'segredo/a.md' }).efeito).toBe('allow');
   });
+  it('não escapa por caixa, ponto ou espaço no fim, Unicode, valor enorme ou parâmetro omitido', () => {
+    const p = policy([
+      regra({ patterns: ['segredo/*'] }),
+      regra({ id: 'r2', tool: 'map', param: 'folder', patterns: ['*'], matchMissing: true }),
+    ]);
+    for (const f of ['SEGREDO/a.md', 'segredo./a.md', 'segredo /a.md', 'Segredo\\a.md']) {
+      expect(decidirChamadaDeMcp(p, 'ez_documento', { file: f }).efeito).toBe('deny');
+    }
+    expect(decidirChamadaDeMcp(p, 'ez_documento', { file: `docs/${'a'.repeat(5000)}` }).efeito).toBe('deny');
+    expect(decidirChamadaDeMcp(p, 'map', {}).efeito).toBe('deny');
+    expect(decidirChamadaDeMcp(p, 'ez_documento', {}).efeito).toBe('allow');
+    expect(normalizarValor('Cafe\u0301/')).toBe('caf\u00e9');
+  });
   it('exceção não salva valor que só parece estar nela', () => {
     const p = policy([regra({ patterns: ['**'], except: ['docs/*'] })]);
     expect(decidirChamadaDeMcp(p, 'ez_documento', { file: 'docs/a.md' }).efeito).toBe('allow');

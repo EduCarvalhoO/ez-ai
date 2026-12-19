@@ -20,10 +20,16 @@ Aplicar D1 a D5. Formato: `{ "mcpPolicyVersion": 0, "rules": [{ "id", "effect", 
 ## Consequências
 - Positivas: o projeto limita o que agentes fazem pelo MCP do ez-ai com uma regra legível; proteção que falha fechada.
 - Custos: mais um arquivo de configuração; só vale no servidor do ez-ai.
-- Riscos aceitos: o agente pode acessar o mesmo arquivo por outro caminho (a CLI, o shell do ambiente); a regra não substitui a policy do ambiente. Valor não textual (objeto, lista) não casa e portanto passa.
+- Riscos aceitos: o agente pode acessar o mesmo arquivo por outro caminho (a CLI, o shell do ambiente); a regra não substitui a policy do ambiente. Valor não textual (objeto, lista) não casa e portanto passa. Quem apaga ou edita `.harness/mcp-policy.json` desliga a proteção: o ez-ai não o protege sozinho (use deny de escrita do ambiente e revisão de PR).
 
 ## Revisão de segurança
-Ver o relatório do agente `seguranca` desta sprint; achados corrigidos no mesmo PR.
+Agente `seguranca`, 2026-12-19: nenhum alto; dois médios e quatro baixos, todos tratados no mesmo PR.
+- **Omitir o parâmetro** escapava (`map` sem `folder` lista tudo): campo opcional `matchMissing` trata o ausente como valor vazio.
+- **Grafias que o Windows iguala** (`SEGREDO/`, `segredo./`, `segredo /`, Unicode não-NFC): a forma normalizada passa a ser NFC, minúscula, sem ponto e espaço no fim de cada trecho.
+- **Valor enorme (DoS):** acima de 4096 caracteres a regra que o alcança é aplicada sem comparar (falha fechada).
+- **Nome da ferramenta sem escape na recusa:** agora escapado.
+- **Apagar o arquivo desliga a proteção:** risco aceito abaixo; a imposição de escrita fica com o ambiente (deny de escrita em `.harness/mcp-policy.json`) e o CI.
+- **Linha no modelo de ameaças:** adicionada (E9).
 
 ## Em aberto
 Levar `mcp-param` para a policy v0 em quatro níveis (organização e pacote) e auditar cada decisão no log.
