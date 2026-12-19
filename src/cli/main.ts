@@ -48,6 +48,8 @@ import {
   validar,
   validarNoServidor,
   verificarDocumento,
+  clarificarSpec,
+  rastrearSpec,
 } from '../core/index.js';
 import {
   criarArquivos,
@@ -168,6 +170,8 @@ const USO_DO_WORKFLOW = [
   'uso: ez-ai workflow status <item>',
   '     ez-ai workflow docs <arquivo>',
   '     ez-ai workflow resume',
+  '     ez-ai workflow clarify <item> [--round <n>]   (nota da spec em specs/<item>/spec.md e perguntas)',
+  '     ez-ai workflow trace <item>                   (critério AC-n → plano → tarefas → testes)',
   '     ez-ai workflow suggest "<pedido>"',
   '     ez-ai workflow step <item> <E0..E5|G0..G3> <solicitado|executado|verificado|falhou|ignorado> --agent <id> [--usage <arquivo.json>] [--document <arquivo>] [--evidence <arquivo>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
 ];
@@ -176,6 +180,8 @@ function executarWorkflow(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComa
   const [sub, item, etapa, resultado] = a.posicionais;
   if (sub === 'status' && item !== undefined && a.posicionais.length === 2) return statusDoWorkflow(ctx, item);
   if (sub === 'docs' && item !== undefined && a.posicionais.length === 2) return verificarDocumento(ctx, item);
+  if (sub === 'clarify' && item !== undefined && a.posicionais.length === 2) return clarificarSpec(ctx, item, a.round);
+  if (sub === 'trace' && item !== undefined && a.posicionais.length === 2) return rastrearSpec(ctx, item);
   if (sub === 'resume' && a.posicionais.length === 1) return retomarWorkflow(ctx);
   if (sub === 'suggest' && a.posicionais.length >= 2)
     return Promise.resolve(sugerirModoDoWorkflow(a.posicionais.slice(1).join(' ')));

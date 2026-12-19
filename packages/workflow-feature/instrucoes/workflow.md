@@ -5,12 +5,26 @@ Toda feature percorre as etapas abaixo, nesta ordem. Quem confere cada gate est�
 | Etapa | O que produz | Gate seguinte |
 |---|---|---|
 | E0 Conhecer o projeto (opcional) | Base do projeto | — |
-| E1 Ficha e documentação | Ficha com critérios de aceite verificáveis | — |
+| E1 Spec e documentação | Spec com critérios `AC-n` verificáveis, plano e tarefas, com nota de clarificação satisfatória | — |
 | E2 Revisão da documentação (opcional) | Relatório do revisor | G0 (agente); sem E2, registre o G0 direto depois da E1 |
 | — | — | G1 Plano (humano aprova a ficha) |
 | E3 Execução | Código e testes | G2 Verificação (o revisor reexecuta, não confia no relato) |
 | E4 Code review | Relatório do revisor | — |
 | E5 Entrega (opcional) | Docs, PR e registro de encerramento | G3 Entrega (humano aprova) |
+
+## Spec-Driven Development (spec, plano, tarefas e clarificação)
+
+O desenvolvimento parte de uma **spec versionada no repositório** (nunca em pasta temporária), em três arquivos por item: `specs/<item>/spec.md` (o quê e por quê, com critérios de aceite `AC-1`, `AC-2`...), `specs/<item>/plan.md` (plano técnico, citando os AC que cada parte atende) e `specs/<item>/tasks.md` (tarefas, cada uma citando seus AC).
+
+1. **E1 escreve a spec** com seções Objetivo, Critérios de aceite (cada um com ID `AC-n` e uma prova: comando, arquivo, número ou efeito observável), Fora de escopo, Testes previstos (cada AC citado), Riscos e Em aberto.
+2. **Clarificação antes do G1.** Rode `ez-ai workflow clarify <item>` (ou `ez_clarificar`). Ele dá uma nota de 0 a 100 por rubrica objetiva (mesma spec, mesma nota) e, abaixo do mínimo do modo, devolve perguntas. **Faça as perguntas à pessoa**, grave as respostas na spec e rode de novo, até a nota ficar satisfatória. Mínimos padrão: `light` 60, `medium` 75, `complex` 85 (configuráveis em `.harness/workflow.json`, chave `spec`). Esgotadas as rodadas (`maxRounds`, padrão 3) sem chegar ao mínimo, pare e leve o impasse à pessoa: replanejar, reduzir o escopo ou baixar o mínimo. O G1 é recusado enquanto a nota estiver abaixo do mínimo.
+3. **Plano e tarefas** só depois da nota satisfatória; todo AC aparece no plano e em ao menos uma tarefa.
+4. **Rastreabilidade na E3:** cada teste cita o AC que prova (no nome do teste ou em comentário) e cada commit cita no corpo `Spec: <item>/AC-n`. `ez-ai workflow trace <item>` falha se um AC não tem plano, tarefa ou teste, e antes do G2 ele precisa passar.
+5. **Por modo:** `light` usa spec curta (objetivo e 1 a 3 AC, plano e tarefas podem ser poucas linhas no próprio `spec.md`; os AC e a nota continuam valendo); `medium` e `complex` usam os três arquivos.
+
+## Commits coautorados pela LLM
+
+Todo commit feito com ajuda de uma LLM termina com o trailer `Co-Authored-By: <modelo> <email>` do modelo e fornecedor que o ambiente está usando (por exemplo `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`). Detecte o modelo pelo ambiente; se não souber, pergunte à pessoa, nunca invente. O hook `commit-msg` e `scripts/validar-commits.mjs` avisam a falta; com `--exigir-coautor` (no CI) ela é recusada.
 
 ## Modos: leve, médio e complexo
 

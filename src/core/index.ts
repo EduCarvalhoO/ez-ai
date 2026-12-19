@@ -89,6 +89,7 @@ export type { OpcoesDoServidor } from './comandos/servidor.js';
 export { validarNoServidor } from './comandos/servidor.js';
 export type { OpcoesDeExportacao } from './comandos/telemetria.js';
 export { exportarTelemetria } from './comandos/telemetria.js';
+export { clarificarSpec, rastrearSpec } from './comandos/spec.js';
 export type { OpcoesDeEtapa } from './comandos/workflow.js';
 export {
   gravarEstado,

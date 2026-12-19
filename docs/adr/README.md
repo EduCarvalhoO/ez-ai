@@ -51,6 +51,7 @@
 | [0043](0043-tres-modos-de-workflow-leve-medio-e-complexo.md) | Três modos de workflow (leve, médio, complexo): o agente sugere com o porquê, a pessoa decide | Aceito |
 | [0044](0044-policy-por-parametro-de-ferramenta-mcp.md) | Policy por parâmetro de ferramenta MCP em `.harness/mcp-policy.json`, só restritiva e com falha fechada | Aceito |
 | [0045](0045-aprovacao-de-g1-e-g3-por-clique-na-ide.md) | G1 e G3 aprovados por clique na IDE (MCP elicitation), com ator `human` e canal no log | Aceito |
+| [0046](0046-spec-driven-development-com-clarificacao-por-nota.md) | SDD: spec versionada (spec, plano, tarefas), nota por rubrica antes do G1, rastreio por critério e commits coautorados | Aceito |
 
 ## Decisões em aberto
 

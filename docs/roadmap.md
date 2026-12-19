@@ -293,6 +293,16 @@ Decisão do Eduardo (2026-12-19): uma sprint em sequência, num PR único para a
 4. **Tree-sitter: decidido não adotar agora.** O mapa por padrões de linha cobre os idiomas atuais sem dependência nova; tree-sitter traz gramáticas nativas ou WASM (supply chain) sem ganho medido. Reabrir se o benchmark mostrar que o mapa atual falha em achar símbolos.
 5. **Benchmark rodadas 2 e 3** (tarefas maiores, duas execuções por grupo, revisão independente, comparação dos modos). **Preparado:** duas tarefas novas em `benchmark/tasks.json` e o passo a passo no [guia](guias/benchmark-ab.md#rodadas-2-e-3-tarefas-maiores-e-comparação-dos-modos-sprint-24). **Execução pendente:** exige sessões reais do Eduardo.
 
+### Sprint 26: Spec-Driven Development (pedido do Eduardo, 2026-12-19)
+
+Decisão: o ez-ai passa a conduzir todo desenvolvimento por SDD ([ADR-0046](adr/0046-spec-driven-development-com-clarificacao-por-nota.md), [spec](specs/sdd.md)). A spec da própria sprint está em `specs/sprint-26-sdd/`.
+
+1. **Spec versionada** em `specs/<item>/` (não mais em `.tmp`), em três artefatos ligados por critérios `AC-n`: `spec.md`, `plan.md` e `tasks.md`. **Entregue.**
+2. **Clarificação antes do G1.** Nota de 0 a 100 por rubrica objetiva e reproduzível (`ez-ai workflow clarify`, `ez_clarificar`); abaixo do mínimo do modo (leve 60, médio 75, complexo 85, configurável) o agente volta à pessoa com perguntas e repete até ficar satisfatória; depois de `maxRounds` rodadas escala ao humano. O G1 é recusado com nota baixa. **Entregue.**
+3. **Rastreabilidade:** `ez-ai workflow trace` (`ez_rastrear`) confere critério → plano → tarefa → teste; commits citam `Spec: <item>/AC-n`. **Entregue** (bloqueio de commit sem referência fica em aberto).
+4. **Commits coautorados pela LLM** (`Co-Authored-By`), com aviso no hook e `--exigir-coautor` no validador. **Entregue.**
+5. **Pacote `workflow-feature` 0.9.0** (instrução, skill `linguagem-natural` e agentes) publicado assinado. **Os benchmarks seguem este modelo a partir daqui** (guia atualizado).
+
 ### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
 
 - 2026-12-19: o próprio repositório não usava o ez-ai (sem `.harness/`); `ez-ai init` resolveu e o item `sprint-23` passou a ter etapas registradas.

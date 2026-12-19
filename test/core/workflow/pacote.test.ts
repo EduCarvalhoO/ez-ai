@@ -18,6 +18,21 @@ describe('pacote oficial workflow-feature', () => {
   });
 });
 
+describe('pacote workflow-feature ensina o SDD (AC-7)', () => {
+  it('AC-7 instrução, skill e arquiteto citam clarify, trace, AC-n e Co-Authored-By', () => {
+    const ler = (f: string) => readFileSync(join(pasta, f), 'utf8');
+    const instrucao = ler('instrucoes/workflow.md');
+    expect(instrucao).toMatch(/workflow clarify/);
+    expect(instrucao).toMatch(/workflow trace/);
+    expect(instrucao).toMatch(/Co-Authored-By/);
+    expect(ler('skills/linguagem-natural/SKILL.md')).toMatch(/ez_clarificar/);
+    expect(ler('agentes/arquiteto.md')).toMatch(/specs\/<item>\/spec\.md/);
+    expect(ler('agentes/implementador.md')).toMatch(/Co-Authored-By/);
+    const m = JSON.parse(ler('harness-package.json')) as { version: string };
+    expect(m.version).toBe('0.9.0');
+  });
+});
+
 describe('pacote de prova manual guardas-de-teste', () => {
   const guardas = join(pasta, '..', 'guardas-de-teste');
 

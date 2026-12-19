@@ -7,7 +7,7 @@ Pacote oficial do [ez-ai](https://github.com/educarvalhoo/ez-ai): workflow de fe
 No projeto onde quer usar (com `npx ez-ai init` já feito):
 
 ```bash
-npx ez-ai add https://github.com/educarvalhoo/workflow-feature --range "^0.6.0"
+npx ez-ai add https://github.com/educarvalhoo/workflow-feature --range "^0.9.0"
 npx ez-ai plan
 npx ez-ai apply
 ```

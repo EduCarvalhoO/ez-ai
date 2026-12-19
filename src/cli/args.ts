@@ -44,7 +44,7 @@ export const USO = [
   '  cost                                  mostra tokens e custo por agente, lidos da auditoria local (sem rede)',
   '  workflow status <item> | step <item> <step> <result> --agent <id> [--usage <arquivo.json>] [--document <arq>] [--evidence <arq>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
   '  workflow suggest "<pedido>"      sugere o modo (light, medium, complex) e explica o porquê; a decisão é sua',
-  '  workflow docs <arquivo> | workflow resume',
+  '  workflow docs <arquivo> | workflow resume | workflow clarify <item> [--round <n>] | workflow trace <item>',
   '                                        registra etapas e gates, confere a completude de um documento e lista itens abertos ou parados',
   '  knowledge index | search <query> [--limit <n>] | map [folder] | catalog [--kind <tipo>] | evaluate [--export] | questions [--dry-run] | serve',
   '                                        serve = servidor MCP (stdio) com search/open/map; fontes extras em .harness/knowledge.json; mapa C0, índice C1 (node:sqlite) e métricas',
@@ -102,6 +102,7 @@ export interface Argumentos {
   readonly evidence?: string;
   readonly mode?: string;
   readonly suggestedMode?: string;
+  readonly round?: number;
   readonly export: boolean;
   readonly limit?: number;
   readonly kind?: string;
@@ -173,6 +174,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let modoSugerido: string | undefined;
   let exportar = false;
   let limite: number | undefined;
+  let rodada: number | undefined;
   let tipo: string | undefined;
   let detalhes = false;
   let bloquear: ModoDeBloqueio | undefined;
@@ -207,6 +209,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--document' && valor !== undefined && cmd === 'workflow') documento = resto[++i];
     else if (a === '--evidence' && valor !== undefined && cmd === 'workflow') evidencia = resto[++i];
     else if (a === '--mode' && valor !== undefined && cmd === 'workflow') modoDoItem = resto[++i];
+    else if (a === '--round' && valor !== undefined && cmd === 'workflow') rodada = Number(resto[++i]);
     else if (a === '--suggested-mode' && valor !== undefined && cmd === 'workflow') modoSugerido = resto[++i];
     else if (a === '--export' && (cmd === 'knowledge' || cmd === 'benchmark')) exportar = true;
     else if (a === '--limit' && valor !== undefined && (cmd === 'knowledge' || cmd === 'search'))
@@ -233,6 +236,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   }
   if (servidor && (!base || !repo)) return '--server precisa de --base <ref> e --repo <owner/repo>';
   if (pr !== undefined && !Number.isInteger(pr)) return '--pr precisa de um número';
+  if (rodada !== undefined && (!Number.isInteger(rodada) || rodada < 1))
+    return '--round precisa de um inteiro positivo';
   if (limite !== undefined && (!Number.isInteger(limite) || limite < 1))
     return '--limit precisa de um inteiro positivo';
   const gravaArquivos =
@@ -285,5 +290,6 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     ...(evidencia ? { evidence: evidencia } : {}),
     ...(modoDoItem ? { mode: modoDoItem } : {}),
     ...(modoSugerido ? { suggestedMode: modoSugerido } : {}),
+    ...(rodada !== undefined ? { round: rodada } : {}),
   };
 }

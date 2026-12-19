@@ -46,6 +46,7 @@ Evidências:
 Revisão: revisor APROVADO[, seguranca APROVADO]
 ```
 
+- **Coautoria da LLM ([ADR-0046](../adr/0046-spec-driven-development-com-clarificacao-por-nota.md)):** todo commit feito com LLM termina com `Co-Authored-By: <modelo> <email>` (ex.: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`); quem informa é o ambiente, nunca se inventa. O hook `commit-msg` avisa a falta; `node scripts/validar-commits.mjs --exigir-coautor` recusa. Commits de uma entrega por spec citam `Spec: <item>/AC-n` no corpo.
 - Validação: `npm run commits:check` (`scripts/validar-commits.mjs`, sem dependência) confere `origin/develop..HEAD` ou o intervalo passado como argumento. Mensagens geradas pelo git (`Merge ...`, `Revert "..."`) são ignoradas.
 - O repositório só aceita merge commit (squash e rebase desligados): todo commit que entra numa branch protegida passou por essa validação ou foi gerado pelo git ([ADR-0013](../adr/0013-fluxo-de-branches-develop-para-main.md)).
 - Hook `commit-msg` versionado em `.githooks/`; ele é ativado sozinho no início de cada sessão do Claude Code (`node scripts/ativar-hooks.mjs`); à mão: `git config core.hooksPath .githooks`. Antes do push, rode `npm run commits:check`. Cuidado: o hook roda o script da árvore de trabalho, então commitar numa branch não confiável executa o código dela, o mesmo risco de rodar `npm test` nela.
