@@ -5,7 +5,7 @@
 import { lerAuditoria } from '../auditoria/registro.js';
 import { escanearTexto } from '../seguranca/scan.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
-import type { Contexto, ResultadoDoComando } from './base.js';
+import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
 import { RECUSA_DE_AGENTE } from './auditoria.js';
 
 export const CAMINHO_DAS_PROPOSTAS = '.harness/learn/proposals.json';
@@ -22,9 +22,10 @@ interface Proposta {
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 
 async function lerPropostas(ctx: Contexto): Promise<Proposta[] | string> {
-  if (!(await ctx.arquivos.existe(CAMINHO_DAS_PROPOSTAS))) return [];
+  const texto = await lerSeExiste(ctx.arquivos, CAMINHO_DAS_PROPOSTAS);
+  if (texto === undefined) return [];
   try {
-    const lido = JSON.parse(await ctx.arquivos.read(CAMINHO_DAS_PROPOSTAS)) as { proposals?: Proposta[] };
+    const lido = JSON.parse(texto) as { proposals?: Proposta[] };
     return Array.isArray(lido.proposals) ? lido.proposals : [];
   } catch {
     return `${CAMINHO_DAS_PROPOSTAS} não é JSON válido; corrija ou apague o arquivo.`;
@@ -33,6 +34,12 @@ async function lerPropostas(ctx: Contexto): Promise<Proposta[] | string> {
 
 const gravarPropostas = (ctx: Contexto, propostas: readonly Proposta[]) =>
   ctx.arquivos.gravar(CAMINHO_DAS_PROPOSTAS, `${JSON.stringify({ learnVersion: 0, proposals: propostas }, null, 2)}\n`);
+
+/** Texto de modelo fixo: só identificadores do log entram. Também serve para conferir uma proposta antes de aceitar. */
+function textoDaProposta(e: { readonly seq: number; readonly hash: string; readonly data: unknown }): string {
+  const d = e.data as { item?: string; step?: string; agent?: string; cycle?: number };
+  return `- ${d.step} do item "${d.item}" foi recusado pelo gate (ciclo ${d.cycle ?? 0}, agente ${d.agent}). Antes de repetir esse tipo de entrega, revise o motivo da recusa. Evidência: evento ${e.seq} do log de auditoria (${e.hash.slice(0, 8)}).`;
+}
 
 /** `learn`: propõe (grava só a lista de propostas pendentes; docs/ não é tocado). */
 export async function proporAprendizado(ctx: Contexto, o: { readonly dryRun: boolean }): Promise<ResultadoDoComando> {
@@ -51,7 +58,7 @@ export async function proporAprendizado(ctx: Contexto, o: { readonly dryRun: boo
     porId.set(id, {
       id,
       kind: 'gotcha',
-      text: `- ${d.step} do item "${d.item}" foi recusado pelo gate (ciclo ${d.cycle ?? 0}, agente ${d.agent}). Antes de repetir esse tipo de entrega, revise o motivo da recusa. Evidência: evento ${e.seq} do log de auditoria (${id}).`,
+      text: textoDaProposta(e),
       evidence: { seq: e.seq, hash: e.hash },
       status: 'pending',
     });
@@ -94,20 +101,32 @@ export async function decidirProposta(
   if (!p) return falha(`proposta "${escaparInvisiveis(id)}" não existe; rode "ez-ai learn" para listar.`);
   if (p.status !== 'pending') return falha(`proposta ${p.id} já está ${p.status}.`);
   if (acao === 'accept') {
+    // A proposta mora num arquivo editável: o texto é refeito a partir do evento do log e precisa ser idêntico (memória envenenada).
+    const log = await lerAuditoria(ctx.arquivos);
+    if (!log.ok) return falha(escaparInvisiveis(log.mensagem));
+    const evento = log.eventos.find((x) => x.hash === p.evidence.hash && x.type === 'step' && x.result === 'failed');
+    if (!evento || textoDaProposta(evento) !== p.text) {
+      return falha(
+        `proposta ${p.id} recusada: o texto não confere com o evento do log de auditoria (arquivo de propostas alterado?). Rode "ez-ai learn" de novo ou apague ${CAMINHO_DAS_PROPOSTAS}.`,
+      );
+    }
     const achados = escanearTexto(CAMINHO_DOS_GOTCHAS, p.text);
     if (achados.length > 0) {
       return falha(`proposta ${p.id} recusada pelo scan de conteúdo: ${achados.map((a) => a.mensagem).join('; ')}`);
     }
-    const base = (await ctx.arquivos.existe(CAMINHO_DOS_GOTCHAS))
-      ? await ctx.arquivos.read(CAMINHO_DOS_GOTCHAS)
-      : '# Gotchas do projeto\n\n> Status: Rascunho · Linhas aceitas por uma pessoa via "ez-ai learn accept".\n';
+    const base =
+      (await lerSeExiste(ctx.arquivos, CAMINHO_DOS_GOTCHAS)) ??
+      '# Gotchas do projeto\n\n> Status: Rascunho · Linhas aceitas por uma pessoa via "ez-ai learn accept".\n';
     await ctx.arquivos.gravar(CAMINHO_DOS_GOTCHAS, `${base.replace(/\n*$/, '\n')}${p.text}\n`);
   }
   p.status = acao === 'accept' ? 'accepted' : 'rejected';
   await gravarPropostas(ctx, propostas);
   return {
     code: 0,
-    output: [acao === 'accept' ? `aceita: linha acrescentada a ${CAMINHO_DOS_GOTCHAS}` : 'rejeitada'],
+    output:
+      acao === 'accept'
+        ? [`aceita: linha acrescentada a ${CAMINHO_DOS_GOTCHAS}:`, `  ${escaparInvisiveis(p.text)}`]
+        : ['rejeitada'],
     erros: [],
   };
 }

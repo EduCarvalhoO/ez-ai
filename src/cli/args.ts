@@ -56,7 +56,7 @@ export const USO = [
   '                                        confere agentes, skills e scripts contra o checklist de qualidade (descrição com gatilho, tamanho, tools, model, Gotchas, --help nos scripts); erro tranca, --strict tranca também por aviso (offline)',
   '  search <termo...> [--limit <n>]',
   '                                        pesquisa no catálogo assinado de pacotes fixado em "catalog" na configuração; só lista (o add continua conferindo tudo); sem rede além do Git do catálogo',
-  '  mcp serve                        servidor MCP (stdio) do ez-ai para usar em linguagem natural na IDE: ferramentas ez_* que chamam os mesmos comandos (status, etapa, plano, custo...) e a base de conhecimento; G1/G3, add, apply e demais comandos que gravam ficam só na CLI',
+  '  mcp serve                        servidor MCP (stdio) do ez-ai para usar em linguagem natural na IDE: ferramentas ez_* que chamam os mesmos comandos (status, etapa, plano, custo...) e a base de conhecimento; G1/G3, a decisão humana depois de uma escala e os comandos que instalam ou alteram pacotes (add, apply etc.) ficam só na CLI; ez_perfil só grava a ficha',
   '  profile [check]                  gera .harness/project-profile.json (stacks e comandos de teste/lint/build, módulos) e diz o que uma pessoa precisa preencher; check confere a ficha (G0); --dry-run só mostra',
   '  verify [<arquivo>]               sem argumento, lista os comandos de verificação da ficha do projeto (não executa nada); com o arquivo de saída de uma falha, mostra um resumo curto com segredos redigidos para o agente corrigir',
   '  usage <transcript.jsonl> [--output <arquivo>]',

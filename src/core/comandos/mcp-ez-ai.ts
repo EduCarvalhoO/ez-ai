@@ -1,7 +1,7 @@
 // Ferramentas MCP do ez-ai para uso em linguagem natural na IDE (roadmap, Sprint 23, opção 1).
 // Cada ferramenta só chama o MESMO comando da CLI: nenhuma regra de gate nasce aqui. O ator é sempre `agent`, então
 // aprovações humanas continuam impossíveis por este caminho. Comandos que instalam, removem ou enviam dados
-// (add, remove, apply, update, export, import, audit repair) e as aprovações G1/G3 ficam só na CLI.
+// (add, remove, apply, update, export, import, audit repair), as aprovações G1/G3 e a decisão humana depois de uma escala ficam só na CLI.
 
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { avaliarComponentes } from './qualidade.js';
@@ -11,7 +11,7 @@ import { relatarCusto } from './custo.js';
 import { diagnosticar, listar, planejar, validar } from './leitura.js';
 import { conferirFichaDoProjeto, gerarFicha } from './perfil.js';
 import { escanear } from './scan.js';
-import { registrarEtapa, retomarWorkflow, statusDoWorkflow, verificarDocumento } from './workflow.js';
+import { motivoDeSoPessoa, registrarEtapa, retomarWorkflow, statusDoWorkflow, verificarDocumento } from './workflow.js';
 
 /** Etapas que só uma pessoa decide (G1 e G3): o MCP as recusa antes de chegar ao motor. */
 export const ETAPAS_SO_HUMANAS: readonly string[] = ['G1', 'G3'];
@@ -147,6 +147,11 @@ export async function chamarFerramentaDoEzAi(ctxOriginal: Contexto, nome: string
           `${step} é aprovação humana: rode "ez-ai workflow step ${item} ${step} ... " na CLI, como pessoa.`,
         );
       }
+      const soPessoa = await motivoDeSoPessoa(ctx, item);
+      if (soPessoa)
+        return recusa(
+          `${soPessoa}. Rode na CLI, como pessoa: ez-ai workflow step ${item} <etapa> <resultado> --agent <id>`,
+        );
       return comoTexto(
         await registrarEtapa(ctx, {
           item,

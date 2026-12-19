@@ -18,15 +18,16 @@ import {
   type ResultadoDaEtapa,
   WORKFLOW_PADRAO,
 } from '../workflow/motor.js';
-import type { Contexto, ResultadoDoComando } from './base.js';
+import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
 
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 
 async function carregarConfiguracaoDoWorkflow(
   ctx: Contexto,
 ): Promise<{ ok: true; cfg: ConfiguracaoDoWorkflow } | { ok: false; erros: string[] }> {
-  if (!(await ctx.arquivos.existe(CAMINHO_DO_WORKFLOW))) return { ok: true, cfg: WORKFLOW_PADRAO };
-  const r = validarConfiguracaoDoWorkflow(await ctx.arquivos.read(CAMINHO_DO_WORKFLOW));
+  const texto = await lerSeExiste(ctx.arquivos, CAMINHO_DO_WORKFLOW);
+  if (texto === undefined) return { ok: true, cfg: WORKFLOW_PADRAO };
+  const r = validarConfiguracaoDoWorkflow(texto);
   if (r.ok) return { ok: true, cfg: r.valor };
   return {
     ok: false,
@@ -91,8 +92,9 @@ async function lerConsumo(ctx: Contexto, caminho: string | undefined): Promise<C
   if (caminho === undefined) return { source: 'unavailable' };
   const problema = problemaNoCaminhoDoProjeto(caminho);
   if (problema) return `--usage: ${escaparInvisiveis(problema)}`;
-  if (!(await ctx.arquivos.existe(caminho))) return `--usage: "${escaparInvisiveis(caminho)}" não existe`;
-  const lido = lerJsonSeguro(await ctx.arquivos.read(caminho), { bytes: 4096, profundidade: 3 });
+  const conteudo = await lerSeExiste(ctx.arquivos, caminho);
+  if (conteudo === undefined) return `--usage: "${escaparInvisiveis(caminho)}" não existe`;
+  const lido = lerJsonSeguro(conteudo, { bytes: 4096, profundidade: 3 });
   if (!lido.ok) return `--usage: ${escaparInvisiveis(lido.erros[0]?.mensagem ?? 'JSON inválido')}`;
   if (typeof lido.valor !== 'object' || lido.valor === null || Array.isArray(lido.valor)) {
     return '--usage: o arquivo deve ser um objeto JSON';
@@ -258,6 +260,25 @@ export async function gravarEstado(ctx: Contexto, dryRun: boolean): Promise<Resu
     ],
     erros: [],
   };
+}
+
+/**
+ * Motivo pelo qual o próximo passo do item é só de pessoa (decisão humana após escala ou só G1/G3 aceitos), ou
+ * `undefined` se um agente pode seguir. Usado pelo MCP para não destravar o disjuntor sem pessoa (Sprint 23).
+ */
+export async function motivoDeSoPessoa(ctx: Contexto, item: string): Promise<string | undefined> {
+  const cfg = await carregarConfiguracaoDoWorkflow(ctx);
+  if (!cfg.ok) return undefined;
+  const lido = await lerAuditoria(ctx.arquivos);
+  if (!lido.ok) return undefined;
+  const e = estadoDoItem(lido.eventos, item, cfg.cfg);
+  if (e.situacao === 'aguarda-decisao-humana') {
+    return 'o item aguarda decisão humana (disjuntor aberto ou rodada de revisão): só uma pessoa destrava, na CLI';
+  }
+  if (e.permitidas.length > 0 && e.permitidas.every((p) => p === 'G1' || p === 'G3')) {
+    return `a próxima etapa (${e.permitidas.join(' ou ')}) é aprovação humana`;
+  }
+  return undefined;
 }
 
 export async function retomarWorkflow(ctx: Contexto): Promise<ResultadoDoComando> {

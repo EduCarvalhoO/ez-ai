@@ -107,10 +107,9 @@ export function comandosDoNode(packageJson: string): ComandosDaStack {
   };
 }
 
-/** Detecta as stacks pelas pastas candidatas; `existe` e `ler` vêm da porta de arquivos. */
+/** Detecta as stacks pelas pastas candidatas; `lerSeExiste` vem da porta de arquivos (uma leitura por marcador). */
 export async function detectarStacks(
-  existe: (caminho: string) => Promise<boolean>,
-  ler: (caminho: string) => Promise<string>,
+  lerSeExiste: (caminho: string) => Promise<string | undefined>,
   pastasExtras: readonly string[] = [],
 ): Promise<StackDetectada[]> {
   const achadas: StackDetectada[] = [];
@@ -118,8 +117,9 @@ export async function detectarStacks(
     for (const perfil of PERFIS_DE_STACK) {
       for (const marcador of perfil.markers) {
         const caminho = root === '.' ? marcador : `${root}/${marcador}`;
-        if (!(await existe(caminho))) continue;
-        const commands = perfil.id === 'node' ? comandosDoNode(await ler(caminho)) : perfil.commands;
+        const conteudo = await lerSeExiste(caminho);
+        if (conteudo === undefined) continue;
+        const commands = perfil.id === 'node' ? comandosDoNode(conteudo) : perfil.commands;
         achadas.push({ id: perfil.id, language: perfil.language, root, source: caminho, commands });
         break;
       }

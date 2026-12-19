@@ -92,6 +92,7 @@ export { exportarTelemetria } from './comandos/telemetria.js';
 export type { OpcoesDeEtapa } from './comandos/workflow.js';
 export {
   gravarEstado,
+  motivoDeSoPessoa,
   registrarEtapa,
   retomarWorkflow,
   statusDoWorkflow,

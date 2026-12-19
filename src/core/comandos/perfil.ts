@@ -3,7 +3,7 @@
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { conferirFicha, type FichaDoProjeto, montarFicha } from '../perfil/ficha.js';
 import { detectarStacks } from '../perfil/stacks.js';
-import type { Contexto, ResultadoDoComando } from './base.js';
+import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
 
 export const CAMINHO_DA_FICHA = '.harness/project-profile.json';
 
@@ -42,14 +42,12 @@ function passoAPasso(pendentes: readonly string[], raiz: string): string[] {
 }
 
 export async function gerarFicha(ctx: Contexto, o: { readonly dryRun: boolean }): Promise<ResultadoDoComando> {
-  const stacks = await detectarStacks(
-    (c) => ctx.arquivos.existe(c),
-    (c) => ctx.arquivos.read(c),
-  );
+  const stacks = await detectarStacks((c) => lerSeExiste(ctx.arquivos, c));
   let nova: FichaDoProjeto = montarFicha(stacks, await modulosDe(ctx), undefined);
-  if (await ctx.arquivos.existe(CAMINHO_DA_FICHA)) {
+  const existente = await lerSeExiste(ctx.arquivos, CAMINHO_DA_FICHA);
+  if (existente !== undefined) {
     try {
-      const antiga = JSON.parse(await ctx.arquivos.read(CAMINHO_DA_FICHA)) as Partial<FichaDoProjeto>;
+      const antiga = JSON.parse(existente) as Partial<FichaDoProjeto>;
       nova = {
         ...nova,
         features: antiga.features ?? nova.features,
@@ -84,14 +82,15 @@ export async function gerarFicha(ctx: Contexto, o: { readonly dryRun: boolean })
 }
 
 export async function conferirFichaDoProjeto(ctx: Contexto): Promise<ResultadoDoComando> {
-  if (!(await ctx.arquivos.existe(CAMINHO_DA_FICHA))) {
+  const texto = await lerSeExiste(ctx.arquivos, CAMINHO_DA_FICHA);
+  if (texto === undefined) {
     return {
       code: 1,
       output: [],
       erros: [`${CAMINHO_DA_FICHA} não existe. Na pasta do projeto, rode "ez-ai profile" para gerar a ficha.`],
     };
   }
-  const { erros, pendentes } = conferirFicha(await ctx.arquivos.read(CAMINHO_DA_FICHA));
+  const { erros, pendentes } = conferirFicha(texto);
   if (erros.length > 0) return { code: 1, output: [], erros: erros.map((e) => `${CAMINHO_DA_FICHA}: ${e}`) };
   if (pendentes.length > 0) {
     return {

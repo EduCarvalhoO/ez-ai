@@ -7,6 +7,8 @@ import { consumoDoTranscript } from '../core/perfil/consumo-transcript.js';
 import { escaparInvisiveis, problemaNoCaminhoDoProjeto } from '../core/seguranca/caminhos.js';
 
 const LIMITE_DO_TRANSCRIPT = 64 * 1024 * 1024;
+/** Destino fixo: o comando nunca grava em arquivo de enforcement, log, pacote nem hook (modelo de ameaças T2, T4). */
+const DESTINO_PERMITIDO = /^\.harness\/usage\/[A-Za-z0-9._-]{1,64}\.json$/;
 
 export async function gravarConsumoDoTranscript(
   ctx: Contexto,
@@ -23,14 +25,26 @@ export async function gravarConsumoDoTranscript(
   const destino = saida ?? `.harness/usage/${nome}.json`;
   const problema = problemaNoCaminhoDoProjeto(destino);
   if (problema) return { code: 1, output: [], erros: [`--output: ${escaparInvisiveis(problema)}`] };
+  if (!DESTINO_PERMITIDO.test(destino)) {
+    return {
+      code: 1,
+      output: [],
+      erros: ['--output: só vale .harness/usage/<nome>.json (nome com letras, números, ponto, hífen e sublinhado).'],
+    };
+  }
   let texto: string;
   try {
     const arquivo = await open(transcript, 'r');
     try {
-      if ((await arquivo.stat()).size > LIMITE_DO_TRANSCRIPT) {
+      if (!(await arquivo.stat()).isFile())
+        return { code: 1, output: [], erros: ['o transcript precisa ser um arquivo comum.'] };
+      // Leitura limitada: no máximo LIMITE + 1 bytes, mesmo que o arquivo cresça durante a leitura.
+      const buffer = Buffer.alloc(LIMITE_DO_TRANSCRIPT + 1);
+      const { bytesRead } = await arquivo.read(buffer, 0, buffer.length, 0);
+      if (bytesRead > LIMITE_DO_TRANSCRIPT) {
         return { code: 1, output: [], erros: ['transcript passa de 64 MB; recuse ou corte o arquivo.'] };
       }
-      texto = await arquivo.readFile('utf8');
+      texto = buffer.toString('utf8', 0, bytesRead);
     } finally {
       await arquivo.close();
     }
