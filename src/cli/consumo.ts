@@ -1,7 +1,6 @@
 // Comando `usage`: lê um transcript do Claude Code (fora do projeto, por isso fica na camada da CLI e não no núcleo) e
 // grava o JSON de consumo medido dentro do projeto. Um só handle: o tamanho e o conteúdo vêm do mesmo arquivo aberto.
-import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { createReadStream, fstat } from 'node:fs';
 import { basename } from 'node:path';
 import type { Contexto, ResultadoDoComando } from '../core/index.js';
 import { consumoDoTranscript } from '../core/perfil/consumo-transcript.js';
@@ -10,6 +9,38 @@ import { escaparInvisiveis, problemaNoCaminhoDoProjeto } from '../core/seguranca
 const LIMITE_DO_TRANSCRIPT = 64 * 1024 * 1024;
 /** Destino fixo: o comando nunca grava em arquivo de enforcement, log, pacote nem hook (modelo de ameaças T2, T4). */
 const DESTINO_PERMITIDO = /^\.harness\/usage\/[A-Za-z0-9._-]{1,64}\.json$/;
+
+/** Um só descritor: confere que é arquivo comum e lê no máximo LIMITE + 1 bytes, mesmo que o arquivo cresça. */
+function lerTranscript(caminho: string): Promise<{ texto: string } | { erro: string }> {
+  return new Promise((resolver) => {
+    const falha = (erro: string) => resolver({ erro });
+    const fluxo = createReadStream(caminho, {
+      flags: 'r',
+      start: 0,
+      end: LIMITE_DO_TRANSCRIPT,
+    });
+    const pedacos: Buffer[] = [];
+    let total = 0;
+    fluxo.on('open', (fd) => {
+      fstat(fd, (e, info) => {
+        if (e || !info.isFile()) {
+          fluxo.destroy();
+          falha('o transcript precisa ser um arquivo comum.');
+        }
+      });
+    });
+    fluxo.on('data', (p) => {
+      const b = typeof p === 'string' ? Buffer.from(p) : p;
+      total += b.length;
+      pedacos.push(b);
+    });
+    fluxo.on('error', () => falha(`não consegui ler "${escaparInvisiveis(caminho)}".`));
+    fluxo.on('end', () => {
+      if (total > LIMITE_DO_TRANSCRIPT) return falha('transcript passa de 64 MB; recuse ou corte o arquivo.');
+      resolver({ texto: Buffer.concat(pedacos, total).toString('utf8') });
+    });
+  });
+}
 
 export async function gravarConsumoDoTranscript(
   ctx: Contexto,
@@ -33,25 +64,9 @@ export async function gravarConsumoDoTranscript(
       erros: ['--output: só vale .harness/usage/<nome>.json (nome com letras, números, ponto, hífen e sublinhado).'],
     };
   }
-  let texto: string;
-  try {
-    const arquivo = await open(transcript, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-    try {
-      if (!(await arquivo.stat()).isFile())
-        return { code: 1, output: [], erros: ['o transcript precisa ser um arquivo comum.'] };
-      // Leitura limitada: no máximo LIMITE + 1 bytes, mesmo que o arquivo cresça durante a leitura.
-      const buffer = Buffer.alloc(LIMITE_DO_TRANSCRIPT + 1);
-      const { bytesRead } = await arquivo.read(buffer, 0, buffer.length, 0);
-      if (bytesRead > LIMITE_DO_TRANSCRIPT) {
-        return { code: 1, output: [], erros: ['transcript passa de 64 MB; recuse ou corte o arquivo.'] };
-      }
-      texto = buffer.toString('utf8', 0, bytesRead);
-    } finally {
-      await arquivo.close();
-    }
-  } catch {
-    return { code: 1, output: [], erros: [`não consegui ler "${escaparInvisiveis(transcript)}".`] };
-  }
+  const lido = await lerTranscript(transcript);
+  if ('erro' in lido) return { code: 1, output: [], erros: [lido.erro] };
+  const texto = lido.texto;
   const consumo = consumoDoTranscript(texto);
   if (consumo.inputTokens + consumo.outputTokens + consumo.cacheReadTokens + consumo.cacheWriteTokens === 0) {
     return {
