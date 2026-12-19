@@ -32,6 +32,7 @@ import {
   pastaDoPacote,
   pastaLocalDoPacote,
   type ResultadoDoComando,
+  passoAPasso,
 } from './base.js';
 import { type CacheDaOrganizacao, carregarPoliticas, conteudoAnterior, explicarDecisao } from './politicas.js';
 import {
@@ -452,7 +453,7 @@ async function preparar(
       const conf = pendentesDeAprovacao(exigidas, [...(t?.ownApprovals ?? []), ...nomeadas]);
       if (conf.pendentes.length > 0) {
         erros.push(
-          `${e(p.name)}: aprovação própria pendente. Rode de novo com ${conf.pendentes.map((x) => `--approve ${e(x.id)}`).join(' ')}`,
+          `${e(p.name)}: aprovação própria pendente. Rode de novo com ${conf.pendentes.map((x) => `--approve ${e(x.id)}`).join(' ')}\n${passoAPasso(ctx.arquivos.raiz, [`ez-ai plan --details (confira o que cada item permite)`, `ez-ai apply ${conf.pendentes.map((x) => `--approve ${e(x.id)}`).join(' ')}`], 'a aprovação gravada no lockfile e o pacote instalado; aprovação é só de pessoa, não de agente')}`,
         );
         continue;
       }
@@ -461,7 +462,7 @@ async function preparar(
         const aumentos = diferencaDePermissoes(t, lido.manifesto);
         if (aumentos.length > 0 && !opcoes.acceptPermissions) {
           erros.push(
-            `${e(p.name)}: a versão nova pede permissão a mais (${aumentos.map((a) => e(JSON.stringify(a))).join('; ')}); confira e rode de novo com --accept-permissions.`,
+            `${e(p.name)}: a versão nova pede permissão a mais (${aumentos.map((a) => e(JSON.stringify(a))).join('; ')}); confira e rode de novo com --accept-permissions.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai plan --details (leia a diferença de permissões)', 'ez-ai update --accept-permissions'], 'a versão nova instalada e a diferença de permissões registrada no log de auditoria')}`,
           );
           continue;
         }
@@ -485,7 +486,7 @@ async function preparar(
         copiar = [...instalado.arquivos.keys()].filter((c) => lido.arquivos.get(c) !== instalado.arquivos.get(c));
         if (!opcoes.force) {
           erros.push(
-            `${e(p.name)}: arquivos instalados foram editados à mão (${copiar.length} diferem do pacote). Customização vai em ${pastaLocalDoPacote(p.name)}; use --force para guardar uma cópia lá e sobrescrever.`,
+            `${e(p.name)}: arquivos instalados foram editados à mão (${copiar.length} diferem do pacote). Customização vai em ${pastaLocalDoPacote(p.name)}; use --force para guardar uma cópia lá e sobrescrever.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai plan (veja quais arquivos serão sobrescritos)', 'ez-ai update --force'], 'a cópia das suas edições em .harness/local/.../previous/ e o pacote reinstalado')}`,
           );
           continue;
         }

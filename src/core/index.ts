@@ -214,3 +214,11 @@ export {
   type ModoDeWorkflow,
   sugerirModo,
 } from './workflow/modos.js';
+export {
+  CAMINHO_DA_POLICY_DE_MCP,
+  decidirChamadaDeMcp,
+  explicarDecisaoDeMcp,
+  globCasa,
+  normalizarValor,
+  validarPolicyDeMcp,
+} from './policy/mcp-parametros.js';
