@@ -28,3 +28,5 @@ O pacote `educarvalhoo/workflow-feature` v0.5.0 e o catálogo `educarvalhoo/ez-a
 **Republicação do ADR-0042 (feita em 2026-12-19):** pacote v0.5.1 e catálogo v1.0.1 assinados com os nomes novos (`harness-package.json`, `harness-package.sigstore.json`, campos em inglês). O workflow do pacote fixa o commit do ez-ai usado para calcular o hash (`hash-package`). Instalados pelo GitHub com `minTrust: "verified"`.
 
 **Publicação do 0.6.0 (feita em 2026-12-19):** `workflow-feature` v0.6.0 (skill `linguagem-natural`) assinado pelo GitHub Actions, com o commit do ez-ai fixado no merge da Sprint 23. Instalado num projeto limpo com `minTrust: "verified"` (`ez-ai list` mostrou `confiança: verified`).
+
+**Publicação do 0.7.0 (feita em 2026-12-19):** `workflow-feature` v0.7.0 (modos leve, médio e complexo, [ADR-0043](../adr/0043-tres-modos-de-workflow-leve-medio-e-complexo.md)) assinado pelo GitHub Actions, com o commit do ez-ai fixado no merge da Sprint 24 (`e8a9ceb`). Instalado num projeto limpo com a origem permitida: `ez-ai list` mostrou `confiança: verified`.
