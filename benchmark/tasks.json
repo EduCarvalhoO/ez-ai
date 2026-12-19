@@ -33,5 +33,31 @@
       "a documentação do doctor lista a verificação nova"
     ],
     "expectedSteps": ["E1", "E2", "G0", "G1", "E3", "G2", "E4", "E5", "G3"]
+  },
+  {
+    "id": "workflow-history",
+    "title": "Comando workflow history",
+    "request": "Crie o subcomando `ez-ai workflow history <item>` que lista, em ordem, os eventos de etapa do item (etapa, resultado, agente, modo, instante), com ferramenta equivalente no MCP do ez-ai, testes, texto de uso e documentação.",
+    "criteria": [
+      "o comando lista os eventos do item em ordem e recusa item sem eventos com mensagem guiada",
+      "a ferramenta MCP ez_historico devolve o mesmo texto da CLI",
+      "há testes do comando e da ferramenta MCP",
+      "o texto de uso da CLI e a documentação mencionam o comando",
+      "todos os checks do projeto passam"
+    ],
+    "expectedSteps": ["E1", "E2", "G0", "G1", "E3", "G2", "E4", "E5", "G3"]
+  },
+  {
+    "id": "cost-por-item",
+    "title": "Filtro por item no comando cost",
+    "request": "Faça `ez-ai cost --item <item>` somar só os eventos do item informado, mantendo o comportamento atual sem a flag, com testes, texto de uso e documentação.",
+    "criteria": [
+      "com --item o total considera só o item informado",
+      "sem --item nada muda",
+      "item inexistente dá mensagem clara",
+      "há testes dos três casos",
+      "o texto de uso e a documentação mencionam a flag"
+    ],
+    "expectedSteps": ["E1", "G1", "E3", "G2", "E4", "G3"]
   }
 ]

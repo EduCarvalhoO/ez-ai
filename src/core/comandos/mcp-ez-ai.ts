@@ -11,7 +11,14 @@ import { relatarCusto } from './custo.js';
 import { diagnosticar, listar, planejar, validar } from './leitura.js';
 import { conferirFichaDoProjeto, gerarFicha } from './perfil.js';
 import { escanear } from './scan.js';
-import { motivoDeSoPessoa, registrarEtapa, retomarWorkflow, statusDoWorkflow, verificarDocumento } from './workflow.js';
+import {
+  motivoDeSoPessoa,
+  registrarEtapa,
+  retomarWorkflow,
+  statusDoWorkflow,
+  sugerirModoDoWorkflow,
+  verificarDocumento,
+} from './workflow.js';
 
 /** Etapas que só uma pessoa decide (G1 e G3): o MCP as recusa antes de chegar ao motor. */
 export const ETAPAS_SO_HUMANAS: readonly string[] = ['G1', 'G3'];
@@ -37,6 +44,12 @@ export const FERRAMENTAS_DO_EZ_AI = [
     inputSchema: objeto({ item: texto }, ['item']),
   },
   {
+    name: 'ez_sugerir_modo',
+    description:
+      'Analisa o pedido e sugere o modo do workflow (light, medium ou complex) com o porquê. Não grava nada; a pessoa decide o modo. Equivale a "ez-ai workflow suggest".',
+    inputSchema: objeto({ request: texto }, ['request']),
+  },
+  {
     name: 'ez_retomar',
     description: 'Lista itens abertos ou parados do workflow. Equivale a "ez-ai workflow resume".',
     inputSchema: objeto({}),
@@ -54,6 +67,8 @@ export const FERRAMENTAS_DO_EZ_AI = [
         usage: texto,
         document: texto,
         evidence: texto,
+        mode: { enum: ['light', 'medium', 'complex'] },
+        suggestedMode: { enum: ['light', 'medium', 'complex'] },
       },
       ['item', 'step', 'result', 'agent'],
     ),
@@ -110,6 +125,8 @@ export const FERRAMENTAS_DO_EZ_AI = [
 const AJUDA = [
   'Pedido em português -> ferramenta (mesmo efeito do comando da CLI):',
   '- "como está a tarefa X?" / "em que etapa estamos?" -> ez_status { item: X }',
+  '- "qual modo usar?" / antes de começar uma tarefa -> ez_sugerir_modo { request: pedido }; mostre a sugestão e o porquê, a pessoa decide, e o modo vai em ez_etapa (mode) no primeiro passo do item',
+
   '- "execute a tarefa X" / "avance a etapa" -> ez_status para ver as etapas aceitas, faça o trabalho da etapa e registre com ez_etapa',
   '- "retome de onde parou" -> ez_retomar',
   '- "essa ficha está completa?" -> ez_documento',
@@ -137,6 +154,10 @@ export async function chamarFerramentaDoEzAi(ctxOriginal: Contexto, nome: string
       const item = cadeia(a.item);
       return item ? comoTexto(await statusDoWorkflow(ctx, item)) : recusa('"item" é obrigatório.');
     }
+    case 'ez_sugerir_modo': {
+      const pedido = cadeia(a.request);
+      return pedido ? comoTexto(sugerirModoDoWorkflow(pedido)) : recusa('"request" é obrigatório.');
+    }
     case 'ez_retomar':
       return comoTexto(await retomarWorkflow(ctx));
     case 'ez_etapa': {
@@ -161,6 +182,8 @@ export async function chamarFerramentaDoEzAi(ctxOriginal: Contexto, nome: string
           ...(cadeia(a.usage) ? { consumoArquivo: cadeia(a.usage) as string } : {}),
           ...(cadeia(a.document) ? { document: cadeia(a.document) as string } : {}),
           ...(cadeia(a.evidence) ? { evidence: cadeia(a.evidence) as string } : {}),
+          ...(cadeia(a.mode) ? { mode: cadeia(a.mode) as string } : {}),
+          ...(cadeia(a.suggestedMode) ? { suggestedMode: cadeia(a.suggestedMode) as string } : {}),
         }),
       );
     }

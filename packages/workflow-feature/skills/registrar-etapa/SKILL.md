@@ -11,6 +11,7 @@ Ao terminar uma etapa (E0 a E5) ou conferir um gate (G0 a G3), registre:
 ez-ai workflow step <item> <etapa> <resultado> --agent <id> [--usage consumo.json] [--document <arquivo>] [--evidence <arquivo>]
 ```
 
+- Primeiro passo do item: acrescente `--mode <light|medium|complex>` (escolha da pessoa) e `--suggested-mode <modo>` (o que você sugeriu com `ez-ai workflow suggest`). Só vale no primeiro evento.
 - `item`: o nome da ficha, em minúsculas (por exemplo `f6-workflow-mvp`).
 - `result`: `requested`, `executed` (etapa feita), `verified` (gate aprovado), `failed` (gate reprovado) ou `skipped` (pulado; não conta como aprovado).
 - `consumo.json`: objeto com `source` (`measured-by-environment`, `estimated` ou `unavailable`) e, se houver, `model`, `inputTokens`, `outputTokens`, `costMicroUsd` com `costSource`. Nunca invente número: sem medida, omita o arquivo.

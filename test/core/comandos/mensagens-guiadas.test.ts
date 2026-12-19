@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import { listar } from '../../../src/core/index.js';
+import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../../helpers/memoria.js';
+
+describe('mensagens guiadas no resto da CLI', () => {
+  it('sem init, a recusa diz a pasta, o comando e o resultado esperado', async () => {
+    const r = await listar({
+      arquivos: arquivosEmMemoria({}),
+      git: gitEmMemoria({}),
+      relogio: relogioFixo(),
+      identity: identidadeFixa(),
+      harness: '0.0.0',
+      tipoDeAtor: 'human',
+    });
+    const t = r.erros.join('\n');
+    expect(r.code).toBe(1);
+    expect(t).toMatch(/Passo a passo, no terminal, dentro da pasta do projeto \(\/memoria\)/);
+    expect(t).toMatch(/1\. Rode: ez-ai init/);
+    expect(t).toMatch(/Esperado:/);
+  });
+});

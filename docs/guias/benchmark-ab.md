@@ -23,6 +23,19 @@ Para medir o ganho do ez-ai: a mesma tarefa feita com o workflow (grupo A) e sem
 5. **Rode cada tarefa duas vezes por grupo, se der**, para ver variação (uma execução só não prova nada).
 6. **Registre** os números em `docs/arquitetura/benchmark-ab-resultado.md` (um doc novo) e rode `node dist/cli/index.js benchmark --export` para o grupo A.
 
+## Rodadas 2 e 3: tarefas maiores e comparação dos modos (Sprint 24)
+Tarefas novas em `benchmark/tasks.json`: `workflow-history` (maior, pede modo médio ou complexo) e `cost-por-item` (média). Mantêm-se duas execuções por grupo e a **revisão independente**: quem revisa não é a sessão que implementou (use uma sessão nova do Claude Code com `/code-review` na pasta do resultado).
+
+Grupos da rodada 2: **A-complexo** (ez-ai, `--mode complex`), **A-médio**, **A-leve** e **B** (sem ez-ai). A tarefa pequena da rodada 1 (`corrigir-mensagem-de-erro`) entra de novo em A-leve e B para confirmar o ganho de tokens.
+
+Rodada 3: repita só as duas tarefas novas nos dois melhores grupos da rodada 2.
+
+Passo a passo para cada execução (PowerShell, na pasta da cópia limpa do repositório no commit anotado):
+1. `node dist/cli/index.js workflow suggest "<pedido da tarefa>"` — esperado: o modo sugerido e o porquê; anote se você concordou.
+2. Peça a tarefa ao agente e registre o primeiro passo com o modo do grupo: `node dist/cli/index.js workflow step <item> E1 requested --agent <id> --mode <light|medium|complex> --suggested-mode <sugerido>` — esperado: `registrado: E1 requested` e o modo na linha de status.
+3. No fim, `node dist/cli/index.js usage <transcript.jsonl>` — esperado: tokens da sessão; anote na tabela.
+4. Depois de todas as execuções, `node dist/cli/index.js benchmark --export` — esperado: o relatório por tarefa e modo.
+
 ## Como ler o resultado
 O ez-ai ganha se, com a mesma qualidade (critérios e testes), gastar menos retrabalho e menos intervenção, ou entregar mais critérios atendidos. Gastar mais tokens com resultado igual é um custo, e entra no relatório como tal. Poucas execuções valem como indício, não como prova.
 
