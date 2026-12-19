@@ -154,3 +154,26 @@ describe('learn: aprendizado com revisão humana', () => {
     expect(await c.arquivos.existe('docs/gotchas.md')).toBe(false);
   });
 });
+
+describe('instrução guiada na recusa e classe de modelo (passos 10 e 11)', () => {
+  it('recusa fora de ordem diz qual etapa falta, a pasta e o comando', async () => {
+    const { registrarEtapa } = await import('../../../src/core/index.js');
+    const c = ctx({ '.harness/config.json': '{}' });
+    const r = await registrarEtapa(c, { item: 'x', step: 'G1', result: 'verified', agent: 'a' });
+    expect(r.code).toBe(1);
+    const t = r.erros.join('\n');
+    expect(t).toContain('falta registrar E0 ou E1 antes de G1');
+    expect(t).toContain('ez-ai workflow step x E0');
+    expect(t).toContain('dentro da pasta do projeto');
+  });
+
+  it('status mostra a classe de modelo sugerida e o projeto pode sobrescrever', async () => {
+    const { statusDoWorkflow } = await import('../../../src/core/index.js');
+    const c = ctx({});
+    expect((await statusDoWorkflow(c, 'x')).output.join('\n')).toContain('E0=standard, E1=strong');
+    const d = ctx({ '.harness/workflow.json': JSON.stringify({ models: { E1: 'light' } }) });
+    expect((await statusDoWorkflow(d, 'x')).output.join('\n')).toContain('E1=light');
+    const ruim = ctx({ '.harness/workflow.json': JSON.stringify({ models: { E1: 'gigante' } }) });
+    expect((await statusDoWorkflow(ruim, 'x')).erros.join('\n')).toContain('classe-de-modelo');
+  });
+});

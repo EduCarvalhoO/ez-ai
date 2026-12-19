@@ -33,7 +33,25 @@ export interface ConfiguracaoDoWorkflow {
   readonly outputs?: Readonly<Partial<Record<Etapa, SaidaExigida>>>;
   /** Item sem evento há mais que isto aparece como parado em `workflow resume` (padrão 120). */
   readonly stalledMinutes?: number;
+  /** Classe de modelo sugerida por etapa (Sprint 23, passo 10); sobrescreve `CLASSE_DE_MODELO_PADRAO`. */
+  readonly models?: Readonly<Partial<Record<Etapa, ClasseDeModelo>>>;
 }
+
+export const CLASSES_DE_MODELO = ['light', 'standard', 'strong'] as const;
+export type ClasseDeModelo = (typeof CLASSES_DE_MODELO)[number];
+
+/** Padrão do projeto: modelo mais capaz onde há decisão ou revisão; mais leve no que é mecânico. O harness não fixa fornecedor nem modelo. */
+export const CLASSE_DE_MODELO_PADRAO: Readonly<Partial<Record<Etapa, ClasseDeModelo>>> = {
+  E0: 'standard',
+  E1: 'strong',
+  E2: 'strong',
+  E3: 'standard',
+  E4: 'strong',
+  E5: 'light',
+};
+
+export const classeDeModelo = (etapa: Etapa, cfg: ConfiguracaoDoWorkflow): ClasseDeModelo | undefined =>
+  cfg.models?.[etapa] ?? CLASSE_DE_MODELO_PADRAO[etapa];
 
 export const WORKFLOW_PADRAO: ConfiguracaoDoWorkflow = {
   disabledSteps: [],

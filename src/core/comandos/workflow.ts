@@ -14,6 +14,7 @@ import {
   type EstadoDoWorkflow,
   type Etapa,
   estadoDoItem,
+  classeDeModelo,
   type ResultadoDaEtapa,
   WORKFLOW_PADRAO,
 } from '../workflow/motor.js';
@@ -33,12 +34,20 @@ async function carregarConfiguracaoDoWorkflow(
   };
 }
 
-function descrever(e: EstadoDoWorkflow): string[] {
+function descrever(e: EstadoDoWorkflow, cfg: ConfiguracaoDoWorkflow = WORKFLOW_PADRAO): string[] {
   const linhas = [
     `item ${escaparInvisiveis(e.item)}: ${e.situacao}`,
     e.permitidas.length > 0 ? `próximas etapas aceitas: ${e.permitidas.join(' ou ')}` : 'nenhuma etapa pendente',
     `ciclos de documentação: ${e.ciclosDeDocumentacao}; ciclos de código: ${e.ciclosDeCodigo}; rodadas humanas: ${e.round}; ajustes do G1: ${e.ajustesDoG1}`,
   ];
+  const classes = e.permitidas.flatMap((p) => {
+    const c = classeDeModelo(p, cfg);
+    return c ? [`${p}=${c}`] : [];
+  });
+  if (classes.length > 0)
+    linhas.push(
+      `classe de modelo sugerida: ${classes.join(', ')} (light, standard ou strong; o ambiente escolhe o modelo)`,
+    );
   if (e.situacao === 'aguarda-decisao-humana') {
     linhas.push('decisão humana pendente: registre E1 (recomendado, volta ao plano) ou E3 (ajuste dentro do plano).');
   }
@@ -59,7 +68,7 @@ export async function statusDoWorkflow(ctx: Contexto, item: string): Promise<Res
   if (!cfg.ok) return falha(...cfg.erros);
   const lido = await lerAuditoria(ctx.arquivos);
   if (!lido.ok) return falha(escaparInvisiveis(lido.mensagem));
-  return { code: 0, output: descrever(estadoDoItem(lido.eventos, item, cfg.cfg)), erros: [] };
+  return { code: 0, output: descrever(estadoDoItem(lido.eventos, item, cfg.cfg), cfg.cfg), erros: [] };
 }
 
 export interface OpcoesDeEtapa {
@@ -104,7 +113,24 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
   if (!lido.ok) return falha(escaparInvisiveis(lido.mensagem));
   const antes = estadoDoItem(lido.eventos, o.item, cfg.cfg);
   const t = avancar(antes, etapa, resultado, cfg.cfg);
-  if (!t.ok) return falha(`${escaparInvisiveis(o.item)}: ${t.reason}`);
+  if (!t.ok) {
+    const item = escaparInvisiveis(o.item);
+    const proximas = antes.permitidas;
+    return falha(
+      `${item}: ${t.reason}`,
+      ...(proximas.length > 0
+        ? [
+            `falta registrar ${proximas.join(' ou ')} antes de ${escaparInvisiveis(o.step)}. Passo a passo, no terminal, dentro da pasta do projeto (${ctx.arquivos.raiz}):`,
+            `  1. Rode: ez-ai workflow step ${item} ${proximas[0]} <requested|executed|verified|failed|skipped> --agent <id>`,
+            '  2. Esperado: uma linha "registrado: ..." e o estado novo; depois repita o comando que foi recusado.',
+            `  3. Para ver o estado a qualquer momento: ez-ai workflow status ${item}`,
+            ...(proximas.some((p) => p === 'G1' || p === 'G3')
+              ? ['  G1 e G3 são aprovação humana: só uma pessoa os registra, no próprio terminal, não um agente.']
+              : []),
+          ]
+        : []),
+    );
+  }
   const exigida = (resultado === 'executed' || resultado === 'verified') && cfg.cfg.outputs?.[etapa];
   if (exigida) {
     const recusa = await conferirSaida(ctx, etapa, exigida, o);
@@ -140,7 +166,7 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
   }
   await gravarEstado(ctx, false).catch(() => undefined);
   const depois = estadoDoItem(await lerAuditoria(ctx.arquivos).then((r) => (r.ok ? r.eventos : [])), o.item, cfg.cfg);
-  return { code: 0, output: [`registrado: ${etapa} ${resultado}`, ...descrever(depois)], erros: [] };
+  return { code: 0, output: [`registrado: ${etapa} ${resultado}`, ...descrever(depois, cfg.cfg)], erros: [] };
 }
 
 /** Lê um arquivo do projeto numa só operação (sem checar antes), com mensagem clara quando falha. */
