@@ -23,6 +23,8 @@ import {
   catalogarMemoria,
   conferirFichaDoProjeto,
   curarTraces,
+  decidirProposta,
+  proporAprendizado,
   gravarEstado,
   gerarFicha,
   importar,
@@ -274,6 +276,12 @@ function executar(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComando> {
       return a.posicionais[0] === 'repair' && a.posicionais.length === 1
         ? repararLog(ctx, { dryRun: a.dryRun })
         : Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai audit repair [--dry-run]'] });
+    case 'learn':
+      return a.posicionais[0] === 'accept' || a.posicionais[0] === 'reject'
+        ? decidirProposta(ctx, a.posicionais[0], a.posicionais[1])
+        : a.posicionais.length === 0
+          ? proporAprendizado(ctx, { dryRun: a.dryRun })
+          : Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai learn [accept|reject <id>]'] });
     case 'curate':
       return curarTraces(ctx, { dryRun: a.dryRun });
     case 'state':

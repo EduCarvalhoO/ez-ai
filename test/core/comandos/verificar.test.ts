@@ -113,3 +113,44 @@ describe('curadoria de traces', () => {
     expect(await c.arquivos.existe('.harness/evals/dataset-traces.json')).toBe(false);
   });
 });
+
+describe('learn: aprendizado com revisão humana', () => {
+  async function comGateRecusado(ator: 'human' | 'agent' = 'human') {
+    const { registrarEtapa } = await import('../../../src/core/index.js');
+    const c = { ...ctx({ '.harness/config.json': '{}' }), tipoDeAtor: ator };
+    for (const [step, result] of [
+      ['E1', 'requested'],
+      ['E1', 'executed'],
+      ['E2', 'requested'],
+      ['E2', 'executed'],
+      ['G0', 'failed'],
+    ] as const) {
+      await registrarEtapa(c, { item: 'x', step, result, agent: 'revisor' });
+    }
+    return c;
+  }
+
+  it('propõe sem tocar em docs/, e só pessoa aceita; aceitar acrescenta a linha ao gotchas', async () => {
+    const { proporAprendizado, decidirProposta } = await import('../../../src/core/index.js');
+    const c = await comGateRecusado();
+    const r = await proporAprendizado(c, { dryRun: false });
+    expect(r.output[0]).toContain('1 proposta(s) nova(s)');
+    expect(await c.arquivos.existe('docs/gotchas.md')).toBe(false);
+    const id = JSON.parse(await c.arquivos.read('.harness/learn/proposals.json')).proposals[0].id as string;
+    const deAgente = { ...c, tipoDeAtor: 'agent' as const };
+    expect((await decidirProposta(deAgente, 'accept', id)).code).toBe(1);
+    expect((await decidirProposta(c, 'accept', id)).output[0]).toContain('aceita');
+    expect(await c.arquivos.read('docs/gotchas.md')).toContain('G0 do item "x" foi recusado');
+    expect((await decidirProposta(c, 'accept', id)).erros[0]).toContain('já está accepted');
+    expect((await proporAprendizado(c, { dryRun: false })).output[0]).toContain('0 proposta(s) nova(s)');
+  });
+
+  it('rejeitar não escreve em docs/', async () => {
+    const { proporAprendizado, decidirProposta } = await import('../../../src/core/index.js');
+    const c = await comGateRecusado();
+    await proporAprendizado(c, { dryRun: false });
+    const id = JSON.parse(await c.arquivos.read('.harness/learn/proposals.json')).proposals[0].id as string;
+    expect((await decidirProposta(c, 'reject', id)).output[0]).toBe('rejeitada');
+    expect(await c.arquivos.existe('docs/gotchas.md')).toBe(false);
+  });
+});

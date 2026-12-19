@@ -28,6 +28,7 @@ export const COMANDOS = [
   'usage',
   'state',
   'curate',
+  'learn',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -62,6 +63,7 @@ export const USO = [
   '                                   soma os tokens medidos de um transcript do Claude Code e grava o JSON de consumo para workflow step --usage (padrão: .harness/usage/<nome>.json)',
   '  state                            regenera .harness/state/STATE.md e state.json (visão legível do log: itens, etapa atual, próximas etapas, disjuntor); também é regenerado a cada workflow step; --dry-run só mostra',
   '  curate                           transforma os gates do log de auditoria em casos de avaliação rotulados (aprovado/recusado) em .harness/evals/dataset-traces.json; só metadados; --dry-run só mostra',
+  '  learn [accept|reject <id>]       propõe gotchas a partir dos gates recusados no log (nada entra sem pessoa); accept grava em docs/gotchas.md depois do scan de conteúdo; só a pessoa, nunca um agente; --dry-run só mostra',
   '  audit repair                     sela a corrente quebrada do log de auditoria (guarda os originais em .harness/audit/sealed/) e recomeça do último evento íntegro; só a pessoa, nunca um agente; --dry-run só mostra',
   '  benchmark [--export]                pontua as tarefas de referência pelo log de auditoria (--export grava o dataset)',
   '  --project <pasta>      raiz do projeto (padrão: pasta atual)',
@@ -136,6 +138,7 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   usage: 1,
   state: 0,
   curate: 0,
+  learn: 2,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {

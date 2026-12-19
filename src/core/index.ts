@@ -59,6 +59,7 @@ export {
   indexarBase,
   mapaDaBase,
 } from './comandos/conhecimento.js';
+export { decidirProposta, proporAprendizado } from './comandos/aprendizado.js';
 export { curarTraces } from './comandos/curadoria.js';
 export { relatarCusto } from './comandos/custo.js';
 export type { OpcoesDeAdd, OpcoesDeInstalacao, OpcoesDeRemove } from './comandos/escrita.js';
