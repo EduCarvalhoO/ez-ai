@@ -96,6 +96,7 @@ export {
   registrarEtapa,
   retomarWorkflow,
   statusDoWorkflow,
+  sugerirModoDoWorkflow,
   verificarDocumento,
 } from './comandos/workflow.js';
 export type { FatosDeConfianca, NivelDeConfianca } from './configuracao/confianca.js';
@@ -205,3 +206,11 @@ export type {
   SaidaExigida,
 } from './workflow/protecao.js';
 export { causaDeParada, PROTECAO_PADRAO, repeticaoNaTrilha } from './workflow/protecao.js';
+export {
+  aplicarModo,
+  DEFINICAO_DOS_MODOS,
+  ehModo,
+  MODO_PADRAO,
+  type ModoDeWorkflow,
+  sugerirModo,
+} from './workflow/modos.js';

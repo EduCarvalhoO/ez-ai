@@ -11,6 +11,7 @@ import type {
   ETAPAS,
   FONTES_DE_CONSUMO,
   FONTES_DO_CUSTO,
+  MODOS_DE_WORKFLOW,
   NIVEIS_DE_EVIDENCIA,
   RESULTADOS,
   TIPOS_DE_ATOR,
@@ -50,6 +51,8 @@ export interface DadosDeEtapa {
   readonly item: string;
   readonly step: (typeof ETAPAS)[number];
   readonly agent: string;
+  readonly mode?: (typeof MODOS_DE_WORKFLOW)[number];
+  readonly suggestedMode?: (typeof MODOS_DE_WORKFLOW)[number];
   readonly cycle: number;
   readonly round: number;
   readonly start: string;

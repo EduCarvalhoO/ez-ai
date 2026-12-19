@@ -12,6 +12,18 @@ Toda feature percorre as etapas abaixo, nesta ordem. Quem confere cada gate est�
 | E4 Code review | Relatório do revisor | — |
 | E5 Entrega (opcional) | Docs, PR e registro de encerramento | G3 Entrega (humano aprova) |
 
+## Modos: leve, médio e complexo
+
+Antes do primeiro passo de um item, analise o pedido e rode `ez-ai workflow suggest "<pedido>"` (ou a ferramenta `ez_sugerir_modo`). Mostre à pessoa o modo sugerido **e o porquê**, e deixe **ela decidir**; nunca escolha sozinho.
+
+| Modo | Etapas | Subagentes |
+|---|---|---|
+| `light` | E1 (ficha curta), G1, E3, G2, E4, G3; sem E0, E2 e E5 | nenhum; revisor só se a pessoa pedir |
+| `medium` | E1, G1, E3, G2, E4, E5, G3; sem E0 e E2 | um revisor independente na E4 |
+| `complex` (padrão sem escolha) | todas | arquiteto, implementador, revisor e segurança se sensível |
+
+Registre a escolha no primeiro passo: `ez-ai workflow step <item> E1 requested --agent <id> --mode <modo> --suggested-mode <sugerido>`. O modo vale só para o item e não muda depois (para mudar, abra item novo). Gates G1, G2 e G3 e a revisão E4 valem nos três; área sensível pede `complex`.
+
 ## Regras
 
 - Registre cada etapa e cada gate com `ez-ai workflow step` (veja a skill `registrar-etapa`). O estado do item sai do log de auditoria; ninguém declara a etapa "de cabeça".

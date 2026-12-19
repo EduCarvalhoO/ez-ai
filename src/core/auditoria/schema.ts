@@ -60,6 +60,8 @@ export const COMANDOS_DA_CLI = [
 /** Nível de enforcement da evidência (ADR-0016): o log local nunca passa de `so-pedido` sozinho. */
 export const NIVEIS_DE_EVIDENCIA = ['environment', 'external-validator', 'requested-only'] as const;
 export const ETAPAS = ['E0', 'E1', 'E2', 'E3', 'E4', 'E5', 'G0', 'G1', 'G2', 'G3'] as const;
+/** Modos do workflow (ADR-0043): leve, médio e complexo. */
+export const MODOS_DE_WORKFLOW = ['light', 'medium', 'complex'] as const;
 export const FONTES_DE_CONSUMO = ['measured-by-environment', 'estimated', 'unavailable'] as const;
 export const FONTES_DO_CUSTO = ['reported-by-environment', 'estimated'] as const;
 
@@ -192,6 +194,10 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
       item: IDENTIFICADOR,
       step: { enum: ETAPAS },
       agent: IDENTIFICADOR,
+      /** Modo escolhido pela pessoa; só no primeiro evento do item (ADR-0043). */
+      mode: { enum: MODOS_DE_WORKFLOW },
+      /** Modo que o agente sugeriu, para medir quando a pessoa divergiu. */
+      suggestedMode: { enum: MODOS_DE_WORKFLOW },
       cycle: { type: 'integer', minimum: 0, maximum: 99 },
       round: { type: 'integer', minimum: 0, maximum: 99 },
       start: INSTANTE,

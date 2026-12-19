@@ -73,6 +73,7 @@
 | [adr/0040-catalogo-endurecido-piso-do-scan-e-origens-oficiais.md](adr/0040-catalogo-endurecido-piso-do-scan-e-origens-oficiais.md) | ADR-0040: dívidas do catálogo (tag vista, `minVersion`, ID do repositório, bytes brutos), piso do scan na policy (categoria `content`) e lista de origens oficiais |
 | [adr/0041-log-travado-gravacao-atomica-e-reparo.md](adr/0041-log-travado-gravacao-atomica-e-reparo.md) | ADR-0041: trava do log de auditoria, gravação atômica, `ez-ai audit repair`, UTF-8 estrito, segredo fora do índice, `--approve` recusado a agente |
 | [adr/0042-interface-em-ingles-antes-da-v1.md](adr/0042-interface-em-ingles-antes-da-v1.md) | ADR-0042: contratos públicos em inglês (CLI, schemas, enums, arquivos), `apply` com troca de pasta, reparo do log completo |
+| [adr/0043-tres-modos-de-workflow-leve-medio-e-complexo.md](adr/0043-tres-modos-de-workflow-leve-medio-e-complexo.md) | ADR-0043: modos leve, médio e complexo; o agente sugere com o porquê e a pessoa decide; o modo fica no primeiro evento do item |
 | [guias/catalogo-de-pacotes.md](guias/catalogo-de-pacotes.md) | Catálogo de pacotes: fixar na configuração, pesquisar com `search`, publicar e assinar o `catalogo.json` |
 | [guias/visao-geral-do-ez-ai.md](guias/visao-geral-do-ez-ai.md) | Visão geral: memória, regras, gates de aprovação, qualidade e segurança, diferença para agentes genéricos e limites conhecidos |
 | [guias/quickstart.md](guias/quickstart.md) | Quickstart: instalar o ez-ai num projeto em 5 minutos, com sessão completa de workflow |

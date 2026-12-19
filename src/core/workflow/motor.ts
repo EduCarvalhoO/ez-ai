@@ -13,6 +13,7 @@ import {
   type SaidaExigida,
   somarNaJanela,
 } from './protecao.js';
+import { aplicarModo, ehModo, MODO_PADRAO, type ModoDeWorkflow } from './modos.js';
 
 export type Etapa = (typeof ETAPAS)[number];
 export type ResultadoDaEtapa = (typeof RESULTADOS)[number];
@@ -62,6 +63,8 @@ export type Situacao = 'em-andamento' | 'aguarda-decisao-humana' | 'concluido';
 
 export interface EstadoDoWorkflow {
   readonly item: string;
+  /** Modo escolhido pela pessoa no primeiro evento do item; sem ele vale o complexo (ADR-0043). */
+  readonly modo: ModoDeWorkflow;
   readonly situacao: Situacao;
   /** Etapas cujo evento pode vir agora. Um evento de outra etapa é recusado. */
   readonly permitidas: readonly Etapa[];
@@ -94,6 +97,7 @@ const EXIGE_VERIFICADO: readonly Etapa[] = ['E4', ...GATES];
 export function estadoInicial(item: string, cfg: ConfiguracaoDoWorkflow = WORKFLOW_PADRAO): EstadoDoWorkflow {
   return {
     item,
+    modo: MODO_PADRAO,
     situacao: 'em-andamento',
     permitidas: cfg.disabledSteps.includes('E0') ? ['E1'] : ['E0', 'E1'],
     ciclosDeDocumentacao: 0,
@@ -212,17 +216,30 @@ export function estadoDoItem(
   item: string,
   cfg: ConfiguracaoDoWorkflow = WORKFLOW_PADRAO,
 ): EstadoDoWorkflow {
-  let estado = estadoInicial(item, cfg);
+  const modo = modoDoItem(eventos, item);
+  const efetiva = aplicarModo(cfg, modo);
+  let estado: EstadoDoWorkflow = { ...estadoInicial(item, efetiva), modo };
   for (const e of eventos) {
     if (e.type !== 'step') continue;
     const d = e.data as Json;
     if (d.item !== item) continue;
-    const t = aplicarEvento(estado, d.step as Etapa, e.result, medidaDoEvento(d), cfg);
+    const t = aplicarEvento(estado, d.step as Etapa, e.result, medidaDoEvento(d), efetiva);
     estado = t.ok
       ? t.estado
       : { ...estado, desvios: [...estado.desvios, `seq ${e.seq}: ${d.step as string} ${e.result}: ${t.reason}`] };
   }
   return estado;
+}
+
+/** Modo do item: o `mode` do primeiro evento de etapa dele (os seguintes não o mudam). */
+export function modoDoItem(eventos: readonly EventoDeAuditoria[], item: string): ModoDeWorkflow {
+  for (const e of eventos) {
+    if (e.type !== 'step') continue;
+    const d = e.data as Json;
+    if (d.item !== item) continue;
+    return ehModo(d.mode) ? d.mode : MODO_PADRAO;
+  }
+  return MODO_PADRAO;
 }
 
 /**

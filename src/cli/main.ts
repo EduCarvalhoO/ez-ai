@@ -44,6 +44,7 @@ import {
   retomarWorkflow,
   servirMcp,
   statusDoWorkflow,
+  sugerirModoDoWorkflow,
   validar,
   validarNoServidor,
   verificarDocumento,
@@ -167,7 +168,8 @@ const USO_DO_WORKFLOW = [
   'uso: ez-ai workflow status <item>',
   '     ez-ai workflow docs <arquivo>',
   '     ez-ai workflow resume',
-  '     ez-ai workflow step <item> <E0..E5|G0..G3> <solicitado|executado|verificado|falhou|ignorado> --agent <id> [--usage <arquivo.json>] [--document <arquivo>] [--evidence <arquivo>]',
+  '     ez-ai workflow suggest "<pedido>"',
+  '     ez-ai workflow step <item> <E0..E5|G0..G3> <solicitado|executado|verificado|falhou|ignorado> --agent <id> [--usage <arquivo.json>] [--document <arquivo>] [--evidence <arquivo>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
 ];
 
 function executarWorkflow(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComando> {
@@ -175,6 +177,8 @@ function executarWorkflow(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComa
   if (sub === 'status' && item !== undefined && a.posicionais.length === 2) return statusDoWorkflow(ctx, item);
   if (sub === 'docs' && item !== undefined && a.posicionais.length === 2) return verificarDocumento(ctx, item);
   if (sub === 'resume' && a.posicionais.length === 1) return retomarWorkflow(ctx);
+  if (sub === 'suggest' && a.posicionais.length >= 2)
+    return Promise.resolve(sugerirModoDoWorkflow(a.posicionais.slice(1).join(' ')));
   if (sub === 'step' && item !== undefined && etapa !== undefined && resultado !== undefined && a.agent) {
     return registrarEtapa(ctx, {
       item,
@@ -184,6 +188,8 @@ function executarWorkflow(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComa
       ...(a.usage ? { consumoArquivo: a.usage } : {}),
       ...(a.document ? { document: a.document } : {}),
       ...(a.evidence ? { evidence: a.evidence } : {}),
+      ...(a.mode ? { mode: a.mode } : {}),
+      ...(a.suggestedMode ? { suggestedMode: a.suggestedMode } : {}),
     });
   }
   return Promise.resolve({ code: 1, output: [], erros: USO_DO_WORKFLOW });
