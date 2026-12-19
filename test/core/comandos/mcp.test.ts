@@ -28,7 +28,7 @@ const chamar = (c: Contexto, name: string, args: object, id = 1) =>
   }>;
 
 describe('servidor MCP da base de conhecimento', () => {
-  it('responde initialize, ping e lista as três ferramentas; notificação não tem resposta', async () => {
+  it('responde initialize, ping e lista as ferramentas; notificação não tem resposta', async () => {
     const c = ctx(ARQUIVOS);
     const init = (await responderMcp(c, '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}')) as {
       result: { capabilities: { tools: object } };
@@ -37,7 +37,7 @@ describe('servidor MCP da base de conhecimento', () => {
     const lista = (await responderMcp(c, '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')) as {
       result: { tools: { name: string }[] };
     };
-    expect(lista.result.tools.map((t) => t.name)).toEqual(['search', 'open', 'map']);
+    expect(lista.result.tools.map((t) => t.name)).toEqual(['search', 'open', 'catalog', 'map']);
     expect(await responderMcp(c, '{"jsonrpc":"2.0","id":3,"method":"ping"}')).toMatchObject({ id: 3, result: {} });
     expect(await responderMcp(c, '{"jsonrpc":"2.0","method":"notifications/initialized"}')).toBeUndefined();
   });

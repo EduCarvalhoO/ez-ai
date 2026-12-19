@@ -6,6 +6,8 @@ import { adapterAgentsMd } from '../adapters/agents-md/index.js';
 import { adapterClaudeCode } from '../adapters/claude-code/index.js';
 import { adapterCopilot } from '../adapters/copilot/index.js';
 import type { Contexto } from '../core/index.js';
+import { verificar } from '../core/comandos/verificar.js';
+import { gravarConsumoDoTranscript } from './consumo.js';
 import {
   adicionar,
   aplicar,
@@ -18,6 +20,13 @@ import {
   exportarTelemetria,
   gerarPerguntasModelo,
   hashDoPacote,
+  catalogarMemoria,
+  conferirFichaDoProjeto,
+  curarTraces,
+  decidirProposta,
+  proporAprendizado,
+  gravarEstado,
+  gerarFicha,
   importar,
   indexarBase,
   init,
@@ -138,6 +147,10 @@ export async function main(
       const linhas = deps.linhasDeEntrada ?? (() => createInterface({ input: process.stdin, crlfDelay: Infinity }));
       await servirMcp(ctx, linhas(), saidas.stdout);
       resultado = { code: 0, output: [], erros: [] };
+    } else if (lido.command === 'mcp' && lido.posicionais[0] === 'serve' && lido.posicionais.length === 1) {
+      const linhas = deps.linhasDeEntrada ?? (() => createInterface({ input: process.stdin, crlfDelay: Infinity }));
+      await servirMcp(ctx, linhas(), saidas.stdout, 'ez-ai');
+      resultado = { code: 0, output: [], erros: [] };
     } else {
       resultado = await executar(lido, ctx);
     }
@@ -180,6 +193,7 @@ const USO_DO_CONHECIMENTO = [
   'uso: ez-ai knowledge index',
   '     ez-ai knowledge search <query> [--limit <n>]',
   '     ez-ai knowledge map [folder]',
+  '     ez-ai knowledge catalog [--kind <tipo>]',
   '     ez-ai knowledge evaluate [--export]',
   '     ez-ai knowledge questions [--dry-run]',
   '     ez-ai knowledge serve',
@@ -190,6 +204,7 @@ function executarConhecimento(a: Argumentos, ctx: Contexto): Promise<ResultadoDo
   if (sub === 'index' && arg === undefined) return indexarBase(ctx);
   if (sub === 'search' && arg !== undefined) return buscarNaBase(ctx, arg, a.limit);
   if (sub === 'map') return mapaDaBase(ctx, arg);
+  if (sub === 'catalog' && arg === undefined) return catalogarMemoria(ctx, a.kind);
   if (sub === 'evaluate' && arg === undefined) return avaliarBase(ctx, { export: a.export });
   if (sub === 'questions' && arg === undefined) return gerarPerguntasModelo(ctx, { dryRun: a.dryRun });
   return Promise.resolve({ code: 1, output: [], erros: USO_DO_CONHECIMENTO });
@@ -261,6 +276,24 @@ function executar(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComando> {
       return a.posicionais[0] === 'repair' && a.posicionais.length === 1
         ? repararLog(ctx, { dryRun: a.dryRun })
         : Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai audit repair [--dry-run]'] });
+    case 'learn':
+      return a.posicionais[0] === 'accept' || a.posicionais[0] === 'reject'
+        ? decidirProposta(ctx, a.posicionais[0], a.posicionais[1])
+        : a.posicionais.length === 0
+          ? proporAprendizado(ctx, { dryRun: a.dryRun })
+          : Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai learn [accept|reject <id>]'] });
+    case 'curate':
+      return curarTraces(ctx, { dryRun: a.dryRun });
+    case 'state':
+      return gravarEstado(ctx, a.dryRun);
+    case 'verify':
+      return verificar(ctx, a.posicionais[0]);
+    case 'usage':
+      return gravarConsumoDoTranscript(ctx, a.posicionais[0], a.output, a.dryRun);
+    case 'profile':
+      return a.posicionais[0] === 'check' ? conferirFichaDoProjeto(ctx) : gerarFicha(ctx, { dryRun: a.dryRun });
+    case 'mcp':
+      return Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai mcp serve'] });
     case 'import':
       return importar(ctx, {
         dryRun: a.dryRun,

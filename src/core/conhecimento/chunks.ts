@@ -1,6 +1,8 @@
 // Chunks da base de conhecimento (spec base-de-conhecimento.md, ADR-0032). Puro: recebe o texto de um arquivo e
 // devolve pedaços com posição exata (arquivo:linha). Markdown é cortado por título; código e texto, por janela de linhas.
 
+import { simbolosDoTrecho } from './simbolos.js';
+
 export type TipoDeFonte = 'markdown' | 'code' | 'texto';
 
 export interface Chunk {
@@ -92,7 +94,11 @@ export function cortarEmChunks(fonte: string, arquivo: string, texto: string, ti
   const linhas = texto.split(/\r?\n/);
   if (tipo === 'markdown') return cortarMarkdown(fonte, arquivo, linhas);
   return janelas(linhas, 0, linhas.length)
-    .map((j) => montar(fonte, arquivo, arquivo, linhas, j))
+    .map((j) => {
+      // Código: os símbolos declarados no trecho entram no contexto (arquivo > simbolo > ...): viram títulos do mapa C0 e texto do índice.
+      const simbolos = tipo === 'code' ? simbolosDoTrecho(arquivo, linhas.slice(j.start, j.end)) : [];
+      return montar(fonte, arquivo, [arquivo, ...simbolos].join(' > '), linhas, j);
+    })
     .filter((c): c is Chunk => c !== undefined);
 }
 

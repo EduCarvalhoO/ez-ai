@@ -1,0 +1,200 @@
+// Ferramentas MCP do ez-ai para uso em linguagem natural na IDE (roadmap, Sprint 23, opção 1).
+// Cada ferramenta só chama o MESMO comando da CLI: nenhuma regra de gate nasce aqui. O ator é sempre `agent`, então
+// aprovações humanas continuam impossíveis por este caminho. Comandos que instalam, removem ou enviam dados
+// (add, remove, apply, update, export, import, audit repair), as aprovações G1/G3 e a decisão humana depois de uma escala ficam só na CLI.
+
+import { escaparInvisiveis } from '../seguranca/caminhos.js';
+import { avaliarComponentes } from './qualidade.js';
+import { relatarBenchmark } from './benchmark.js';
+import type { Contexto, ResultadoDoComando } from './base.js';
+import { relatarCusto } from './custo.js';
+import { diagnosticar, listar, planejar, validar } from './leitura.js';
+import { conferirFichaDoProjeto, gerarFicha } from './perfil.js';
+import { escanear } from './scan.js';
+import { motivoDeSoPessoa, registrarEtapa, retomarWorkflow, statusDoWorkflow, verificarDocumento } from './workflow.js';
+
+/** Etapas que só uma pessoa decide (G1 e G3): o MCP as recusa antes de chegar ao motor. */
+export const ETAPAS_SO_HUMANAS: readonly string[] = ['G1', 'G3'];
+
+const texto = { type: 'string' } as const;
+const objeto = (properties: Record<string, unknown>, required: string[] = []) => ({
+  type: 'object',
+  properties,
+  ...(required.length > 0 ? { required } : {}),
+});
+
+export const FERRAMENTAS_DO_EZ_AI = [
+  {
+    name: 'ez_ajuda',
+    description:
+      'Mostra como pedidos em português viram comandos do ez-ai (ex.: "execute a tarefa X" = ez_etapa/ez_status). Chame quando não souber qual ferramenta usar.',
+    inputSchema: objeto({}),
+  },
+  {
+    name: 'ez_status',
+    description:
+      'Estado do item no workflow (etapa atual, próximas etapas aceitas, ciclos). Equivale a "ez-ai workflow status <item>".',
+    inputSchema: objeto({ item: texto }, ['item']),
+  },
+  {
+    name: 'ez_retomar',
+    description: 'Lista itens abertos ou parados do workflow. Equivale a "ez-ai workflow resume".',
+    inputSchema: objeto({}),
+  },
+  {
+    name: 'ez_etapa',
+    description:
+      'Registra o resultado de uma etapa do workflow (E0..E5, G0, G2). Os portões G1 e G3 são só da pessoa e são recusados. Equivale a "ez-ai workflow step".',
+    inputSchema: objeto(
+      {
+        item: texto,
+        step: texto,
+        result: { enum: ['requested', 'executed', 'verified', 'failed', 'skipped'] },
+        agent: texto,
+        usage: texto,
+        document: texto,
+        evidence: texto,
+      },
+      ['item', 'step', 'result', 'agent'],
+    ),
+  },
+  {
+    name: 'ez_documento',
+    description: 'Confere a completude de uma ficha, spec ou ADR. Equivale a "ez-ai workflow docs <arquivo>".',
+    inputSchema: objeto({ file: texto }, ['file']),
+  },
+  {
+    name: 'ez_plano',
+    description: 'Mostra o que o apply faria, sem gravar. Equivale a "ez-ai plan".',
+    inputSchema: objeto({}),
+  },
+  {
+    name: 'ez_diagnostico',
+    description: 'Diagnóstico do projeto. Equivale a "ez-ai doctor".',
+    inputSchema: objeto({}),
+  },
+  {
+    name: 'ez_validar',
+    description: 'Valida configuração, lockfile e policy. Equivale a "ez-ai validate".',
+    inputSchema: objeto({}),
+  },
+  {
+    name: 'ez_listar',
+    description: 'Lista pacotes e componentes instalados. Equivale a "ez-ai list".',
+    inputSchema: objeto({}),
+  },
+  { name: 'ez_custo', description: 'Tokens e custo por agente. Equivale a "ez-ai cost".', inputSchema: objeto({}) },
+  {
+    name: 'ez_benchmark',
+    description: 'Pontua as tarefas de referência. Equivale a "ez-ai benchmark".',
+    inputSchema: objeto({}),
+  },
+  {
+    name: 'ez_qualidade',
+    description: 'Confere agentes, skills e scripts contra o checklist. Equivale a "ez-ai quality".',
+    inputSchema: objeto({ target: texto }),
+  },
+  {
+    name: 'ez_perfil',
+    description:
+      'Ficha do projeto (stacks, comandos de teste/lint/build, módulos): mode "generate" grava .harness/project-profile.json, "check" confere. Equivale a "ez-ai profile [check]".',
+    inputSchema: objeto({ mode: { enum: ['generate', 'check'] } }),
+  },
+  {
+    name: 'ez_scan',
+    description: 'Varre o conteúdo de pacotes atrás de risco. Equivale a "ez-ai scan".',
+    inputSchema: objeto({ target: texto }),
+  },
+] as const;
+
+const AJUDA = [
+  'Pedido em português -> ferramenta (mesmo efeito do comando da CLI):',
+  '- "como está a tarefa X?" / "em que etapa estamos?" -> ez_status { item: X }',
+  '- "execute a tarefa X" / "avance a etapa" -> ez_status para ver as etapas aceitas, faça o trabalho da etapa e registre com ez_etapa',
+  '- "retome de onde parou" -> ez_retomar',
+  '- "essa ficha está completa?" -> ez_documento',
+  '- "o que vai mudar se eu aplicar?" -> ez_plano',
+  '- "quanto gastamos?" -> ez_custo',
+  'Só na CLI (exigem pessoa): add, remove, apply, update, export, import, audit repair e as aprovações G1 e G3.',
+  'Os portões continuam valendo: a ferramenta recusa o que o comando recusaria.',
+];
+
+const cadeia = (v: unknown): string | undefined => (typeof v === 'string' && v.length > 0 ? v : undefined);
+
+function comoTexto(r: ResultadoDoComando) {
+  const linhas = [...r.output, ...r.erros].map((l) => escaparInvisiveis(l));
+  return { content: [{ type: 'text', text: linhas.join('\n') }], ...(r.code !== 0 ? { isError: true } : {}) };
+}
+const recusa = (m: string) => comoTexto({ code: 1, output: [], erros: [m] });
+
+/** Chama o comando da CLI equivalente. `undefined` quando o nome não é desta lista. */
+export async function chamarFerramentaDoEzAi(ctxOriginal: Contexto, nome: string, a: Record<string, unknown>) {
+  const ctx: Contexto = { ...ctxOriginal, tipoDeAtor: 'agent' };
+  switch (nome) {
+    case 'ez_ajuda':
+      return comoTexto({ code: 0, output: AJUDA, erros: [] });
+    case 'ez_status': {
+      const item = cadeia(a.item);
+      return item ? comoTexto(await statusDoWorkflow(ctx, item)) : recusa('"item" é obrigatório.');
+    }
+    case 'ez_retomar':
+      return comoTexto(await retomarWorkflow(ctx));
+    case 'ez_etapa': {
+      const [item, step, result, agent] = [a.item, a.step, a.result, a.agent].map(cadeia);
+      if (!item || !step || !result || !agent) return recusa('"item", "step", "result" e "agent" são obrigatórios.');
+      if (ETAPAS_SO_HUMANAS.includes(step)) {
+        return recusa(
+          `${step} é aprovação humana: rode "ez-ai workflow step ${item} ${step} ... " na CLI, como pessoa.`,
+        );
+      }
+      const soPessoa = await motivoDeSoPessoa(ctx, item);
+      if (soPessoa)
+        return recusa(
+          `${soPessoa}. Rode na CLI, como pessoa: ez-ai workflow step ${item} <etapa> <resultado> --agent <id>`,
+        );
+      return comoTexto(
+        await registrarEtapa(ctx, {
+          item,
+          step,
+          result,
+          agent,
+          ...(cadeia(a.usage) ? { consumoArquivo: cadeia(a.usage) as string } : {}),
+          ...(cadeia(a.document) ? { document: cadeia(a.document) as string } : {}),
+          ...(cadeia(a.evidence) ? { evidence: cadeia(a.evidence) as string } : {}),
+        }),
+      );
+    }
+    case 'ez_documento': {
+      const f = cadeia(a.file);
+      return f ? comoTexto(await verificarDocumento(ctx, f)) : recusa('"file" é obrigatório.');
+    }
+    case 'ez_plano':
+      return comoTexto(await planejar(ctx, {}));
+    case 'ez_diagnostico':
+      return comoTexto(await diagnosticar(ctx));
+    case 'ez_validar':
+      return comoTexto(await validar(ctx, {}));
+    case 'ez_listar':
+      return comoTexto(await listar(ctx));
+    case 'ez_custo':
+      return comoTexto(await relatarCusto(ctx));
+    case 'ez_benchmark':
+      return comoTexto(await relatarBenchmark(ctx, { export: false }));
+    case 'ez_qualidade':
+      return comoTexto(
+        await avaliarComponentes(ctx, {
+          ...(cadeia(a.target) ? { alvo: cadeia(a.target) as string } : {}),
+          strict: false,
+          json: false,
+        }),
+      );
+    case 'ez_perfil':
+      return comoTexto(
+        a.mode === 'check' ? await conferirFichaDoProjeto(ctx) : await gerarFicha(ctx, { dryRun: false }),
+      );
+    case 'ez_scan':
+      return comoTexto(await escanear(ctx, cadeia(a.target) ? { alvo: cadeia(a.target) as string } : {}));
+    default:
+      return undefined;
+  }
+}

@@ -4,13 +4,20 @@
 import { ETAPAS } from '../auditoria/schema.js';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
-import { type ConfiguracaoDoWorkflow, ETAPAS_DESLIGAVEIS, type EtapaDesligavel, WORKFLOW_PADRAO } from './motor.js';
+import {
+  CLASSES_DE_MODELO,
+  type ClasseDeModelo,
+  type ConfiguracaoDoWorkflow,
+  ETAPAS_DESLIGAVEIS,
+  type EtapaDesligavel,
+  WORKFLOW_PADRAO,
+} from './motor.js';
 import { type OrcamentoDoWorkflow, PROTECAO_PADRAO, type ProtecaoContraLaco, type SaidaExigida } from './protecao.js';
 
 export const CAMINHO_DO_WORKFLOW = '.harness/workflow.json';
 const LIMITE_MAXIMO_DE_CICLOS = 5;
 type Json = Record<string, unknown>;
-const CAMPOS = ['disabledSteps', 'cycleLimit', 'budget', 'protection', 'outputs', 'stalledMinutes'];
+const CAMPOS = ['disabledSteps', 'cycleLimit', 'budget', 'protection', 'outputs', 'stalledMinutes', 'models'];
 
 const ehObjeto = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -107,6 +114,19 @@ function lerSaidas(v: unknown, erros: ErroDeContrato[]): Record<string, SaidaExi
   return saidas;
 }
 
+function lerModelos(v: unknown, erros: ErroDeContrato[]): Record<string, ClasseDeModelo> | undefined {
+  const o = lerObjetoFechado(v, '/models', ETAPAS, erros);
+  if (o === undefined) return undefined;
+  const saida: Record<string, ClasseDeModelo> = {};
+  for (const [etapa, classe] of Object.entries(o)) {
+    if (!(ETAPAS as readonly string[]).includes(etapa)) continue;
+    if (!(CLASSES_DE_MODELO as readonly unknown[]).includes(classe)) {
+      erros.push(erro(`/models/${etapa}`, 'classe-de-modelo', `use ${CLASSES_DE_MODELO.join(', ')}`));
+    } else saida[etapa] = classe as ClasseDeModelo;
+  }
+  return saida;
+}
+
 export function validarConfiguracaoDoWorkflow(texto: string): Resultado<ConfiguracaoDoWorkflow> {
   const lido = lerJsonSeguro(texto, { bytes: 4096, profundidade: 4 });
   if (!lido.ok) return lido;
@@ -154,6 +174,7 @@ export function validarConfiguracaoDoWorkflow(texto: string): Resultado<Configur
   const orcamento = lerOrcamento(raiz.budget, erros);
   const protecao = lerProtecao(raiz.protection, erros);
   const saidas = lerSaidas(raiz.outputs, erros);
+  const modelos = lerModelos(raiz.models, erros);
   const parado = lerInteiro(raiz.stalledMinutes, '/stalledMinutes', erros, 5, 10080);
   if (erros.length > 0) return { ok: false, erros };
   return {
@@ -165,6 +186,7 @@ export function validarConfiguracaoDoWorkflow(texto: string): Resultado<Configur
       ...(protecao !== undefined ? { protection: protecao } : {}),
       ...(saidas !== undefined ? { outputs: saidas } : {}),
       ...(parado !== undefined ? { stalledMinutes: parado } : {}),
+      ...(modelos !== undefined ? { models: modelos } : {}),
     },
   };
 }
