@@ -1,0 +1,61 @@
+{
+  "policyVersion": 0,
+  "rules": [
+    {
+      "id": "soc2-cc6-1-leitura-sensivel",
+      "effect": "deny",
+      "category": "read",
+      "mark": "sensitive",
+      "reason": "CC6.1 (acesso logico): pacote nao le segredos nem credenciais"
+    },
+    {
+      "id": "soc2-cc6-1-segredos",
+      "effect": "require-approval",
+      "category": "secrets",
+      "patterns": ["*"],
+      "reason": "CC6.1 (acesso logico): variavel secreta exige aprovacao propria"
+    },
+    {
+      "id": "soc2-cc6-6-rede",
+      "effect": "require-approval",
+      "category": "network",
+      "patterns": ["*"],
+      "reason": "CC6.6 (fronteira do sistema): acesso de rede exige aprovacao propria"
+    },
+    {
+      "id": "soc2-cc6-8-conteudo-malicioso",
+      "effect": "deny",
+      "category": "content",
+      "patterns": ["medium"],
+      "reason": "CC6.8 (software malicioso ou nao autorizado): pacote com achado de scan medio ou pior nao entra"
+    },
+    {
+      "id": "soc2-cc8-1-escrita-executavel",
+      "effect": "deny",
+      "category": "write",
+      "mark": "executable",
+      "reason": "CC8.1 (mudanca autorizada): pacote nao altera arquivo executavel ou de build"
+    },
+    {
+      "id": "soc2-cc8-1-execucao",
+      "effect": "require-approval",
+      "category": "execute",
+      "patterns": ["*"],
+      "reason": "CC8.1 (mudanca autorizada): execucao de programa exige aprovacao propria"
+    },
+    {
+      "id": "soc2-cc9-2-hook",
+      "effect": "require-approval",
+      "category": "type",
+      "patterns": ["hook"],
+      "reason": "CC9.2 (risco de fornecedor): hook de terceiro exige aprovacao propria"
+    },
+    {
+      "id": "soc2-cc9-2-mcp",
+      "effect": "require-approval",
+      "category": "type",
+      "patterns": ["mcp"],
+      "reason": "CC9.2 (risco de fornecedor): servidor MCP de terceiro exige aprovacao propria"
+    }
+  ]
+}

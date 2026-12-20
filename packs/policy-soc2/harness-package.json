@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 0,
+  "name": "educarvalhoo/policy-soc2",
+  "version": "0.1.0",
+  "description": "Regras de policy que apoiam criterios do SOC 2 (CC6, CC8 e CC9)",
+  "license": "FSL-1.1-ALv2",
+  "repository": "https://github.com/educarvalhoo/ez-ai",
+  "components": [
+    {
+      "id": "soc2",
+      "type": "policy",
+      "file": "policy.json"
+    }
+  ]
+}
