@@ -42,11 +42,31 @@ export { validarEvento } from './auditoria/evento.js';
 export type { ResumoDeEvidencias, VerificacaoResumida } from './auditoria/evidencias.js';
 export { resumirEvidencias } from './auditoria/evidencias.js';
 export type { ContextoDeAuditoria, PedidoDeEvento } from './auditoria/registro.js';
-export { BYTES_POR_ARQUIVO_DO_LOG, lerAuditoria, PASTA_DA_AUDITORIA, registrarEvento } from './auditoria/registro.js';
+export type { AncoraDoLog } from './auditoria/ancora.js';
+export { validarAncora } from './auditoria/ancora.js';
+export {
+  BYTES_POR_ARQUIVO_DO_LOG,
+  CAMINHO_DA_ANCORA,
+  lerAuditoria,
+  PASTA_DA_AUDITORIA,
+  registrarEvento,
+} from './auditoria/registro.js';
+export type { Hub, ManifestoDoPacote } from './hub/hub.js';
+export { CAMINHO_DO_HUB, GITATTRIBUTES_DO_HUB, validarHub, validarManifestoDoPacote } from './hub/hub.js';
 export { LIMITES_DA_AUDITORIA, SCHEMA_DO_EVENTO } from './auditoria/schema.js';
 export { pareceSegredo, redigirSegredos } from './auditoria/segredos.js';
 export { hashDoPacote } from './comandos/assinatura.js';
 export { repararLog } from './comandos/auditoria.js';
+export type { ContextoDoHub, OpcoesDaEvidenciaDoHub, OpcoesDoHubNoRepositorio } from './comandos/hub.js';
+export {
+  arquivarNoHub,
+  enviarAoHub,
+  evidenciaDoHub,
+  incluirNoHub,
+  iniciarHub,
+  statusDoHub,
+  verificarHub,
+} from './comandos/hub.js';
 export type { Contexto, ResultadoDoComando } from './comandos/base.js';
 export { relatarBenchmark } from './comandos/benchmark.js';
 export type { OpcoesDeSearch } from './comandos/catalogo.js';

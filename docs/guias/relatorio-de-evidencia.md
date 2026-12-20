@@ -1,6 +1,6 @@
 # Relatório de evidência, pacotes por norma e vários repositórios
 
-> Status: Estável · Atualizado: 2026-12-20 · Relacionados: [ADR-0047](../adr/0047-evidencia-conformidade-e-workspace.md), [matriz pública](../matriz-publica.md), [criar pacotes](criar-pacotes.md), [spec de auditoria](../specs/auditoria-e-evidencias.md)
+> Status: Estável · Atualizado: 2026-12-20 · Relacionados: [ADR-0047](../adr/0047-evidencia-conformidade-e-workspace.md), [matriz pública](../matriz-publica.md), [criar pacotes](criar-pacotes.md), [spec de auditoria](../specs/auditoria-e-evidencias.md), [auditoria central da empresa](auditoria-central.md)
 
 ## Objetivo
 Mostrar como gerar e conferir o anexo para auditor, instalar os pacotes de policy por norma, ler o lockfile do APM e trabalhar com escopos que cruzam repositórios.

@@ -1,0 +1,14 @@
+# MODELO para o repositório do HUB de auditoria no GitLab (ADR-0049): copie para .gitlab-ci.yml no hub. Confere todos
+# os pacotes a cada push, em merge request e no agendamento (CI/CD > Schedules, uma vez por dia).
+# Ajuste EZ_AI_VERSAO. Proteja a branch principal: "Allowed to force push" desligado.
+verificar-hub:
+  image: node:24
+  variables:
+    EZ_AI_VERSAO: '0.0.0' # troque pela versão publicada do ez-ai
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+  script:
+    - npm install --ignore-scripts --no-save --prefix /tmp/h "ez-ai@${EZ_AI_VERSAO}"
+    - /tmp/h/node_modules/.bin/ez-ai hub verify

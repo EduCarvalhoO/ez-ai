@@ -1,0 +1,35 @@
+# MODELO para o repositório do HUB de auditoria da empresa (ADR-0049): copie para .github/workflows/verificar-hub.yml no
+# hub. A cada push e uma vez por dia, confere todos os pacotes (hashes e continuidade de cada corrente). Um pacote
+# adulterado, um buraco na corrente ou um repositório não cadastrado deixa o job vermelho.
+# Ajuste EZ_AI_VERSAO (versão fixa do pacote ez-ai). Proteja a branch principal: sem force push e sem apagar.
+name: Verificar hub de auditoria
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 6 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      # O ez-ai vem do npm em versão fixa, nunca de dentro do hub.
+      - name: Instala o ez-ai em versão fixa (sem scripts)
+        env:
+          EZ_AI_VERSAO: '0.0.0' # troque pela versão publicada do ez-ai
+        run: npm install --ignore-scripts --no-save --prefix "$RUNNER_TEMP/h" "ez-ai@$EZ_AI_VERSAO"
+      - name: Confere o hub
+        run: '"$RUNNER_TEMP/h/node_modules/.bin/ez-ai" hub verify'
