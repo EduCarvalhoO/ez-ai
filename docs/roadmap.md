@@ -329,6 +329,16 @@ Decisão: corrigir num PR só tudo o que o code review geral achou ([ADR-0048](a
 2. **Médios.** **Entregue:** `workflow.json` e `mcp-policy.json` exigem review; o log só acrescenta (`O_APPEND`), gira em 4 MB e confere só a cauda ao gravar; uma leitura do log por etapa e mapa C0 guardado no MCP; git lê os blobs num processo só, com o tamanho conferido antes.
 3. **Baixos e limpeza.** **Entregue:** prazo nas chamadas ao GitHub, link pulado no `knowledge index`, git sem `GIT_*` herdado, FIFO recusado, pasta-mãe reconferida, trava renovada, scan com continuações, helpers contra duplicação.
 
+### Sprint 31: auditoria central da empresa (Eduardo, 2026-12-20)
+
+Decisão: hub de auditoria num repositório Git da empresa, aprovado no G1 ([ADR-0049](adr/0049-hub-de-auditoria-da-empresa.md), [guia](guias/auditoria-central.md)). É a decisão D4 da análise de 2026-11-11.
+
+1. **Hub e envio.** **Entregue:** `ez-ai hub init|add|status|verify` e `ez-ai audit ship` (pacote novo por envio, pasta própria por máquina, recusa log truncado ou reescrito depois do envio).
+2. **Evidência da empresa.** **Entregue:** `ez-ai hub evidence` (uma pasta por corrente e resumo da empresa com manifesto) e `ez-ai evidence verify` reconhecendo a pasta da empresa.
+3. **Esconder dos diffs.** **Entregue:** `.gitattributes` do hub com `-text`, `linguist-generated` e `gitlab-generated`. No repositório de código não foi preciso: o log nunca entra no Git de lá.
+4. **Arquivar meses fechados.** **Entregue:** `ez-ai audit archive` com âncora local (`.harness/audit/anchor.json`); só meses fechados, enviados e sem item de workflow aberto.
+5. **Pendente:** envio automático, destino S3 ou servidor, assinatura do pacote, painel por cima do hub, identidade atestada pelo provedor (OIDC). Manual em PDF ganha a seção do hub (thread de lançamento).
+
 ### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
 
 - 2026-12-19: o próprio repositório não usava o ez-ai (sem `.harness/`); `ez-ai init` resolveu e o item `sprint-23` passou a ter etapas registradas.
