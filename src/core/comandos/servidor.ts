@@ -12,6 +12,8 @@ import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { conferirNoServidor } from '../servidor/conferir.js';
 import { CAMINHO_DA_POLICY_DE_MCP } from '../policy/mcp-parametros.js';
 import { afrouxamentosDoWorkflow } from '../workflow/afrouxamento.js';
+import { CAMINHO_DAS_CHAVES } from '../aprovacao/chave-externa.js';
+import { CAMINHO_DO_DESTINO_DO_HUB } from '../hub/destino.js';
 import { CAMINHO_DO_WORKFLOW, validarConfiguracaoDoWorkflow } from '../workflow/configuracao.js';
 import { WORKFLOW_PADRAO } from '../workflow/motor.js';
 import {
@@ -38,6 +40,9 @@ export const ARQUIVOS_DE_ENFORCEMENT = [
   '.github/CODEOWNERS',
   CAMINHO_DO_WORKFLOW,
   CAMINHO_DA_POLICY_DE_MCP,
+  // ADR-0051: para onde a auditoria vai e quais chaves aprovam G1/G3; mudar qualquer um exige review.
+  CAMINHO_DO_DESTINO_DO_HUB,
+  CAMINHO_DAS_CHAVES,
 ] as const;
 
 /** Uma leitura só (AGENTS.md: sem checar e depois usar); ausente = `undefined`. */

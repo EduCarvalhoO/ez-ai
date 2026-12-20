@@ -202,7 +202,21 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
        * Canal da aprovação humana de G1/G3: clique na IDE (MCP elicitation, ADR-0045) ou terminal interativo com
        * confirmação digitada (ADR-0048). Ausente = evento anterior à Sprint 30.
        */
-      channel: { enum: ['mcp-elicitation', 'cli-tty'] },
+      channel: { enum: ['mcp-elicitation', 'cli-tty', 'webauthn'] },
+      /** Assinatura WebAuthn do gate (ADR-0051): conferível offline com `.harness/approver-keys.json`. */
+      keyApproval: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['keyId', 'owner', 'credentialId', 'authenticatorData', 'clientDataJSON', 'signature'],
+        properties: {
+          keyId: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,63}$' },
+          owner: { type: 'string', minLength: 3, maxLength: 320 },
+          credentialId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,1400}$' },
+          authenticatorData: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,4000}$' },
+          clientDataJSON: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,4000}$' },
+          signature: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,4000}$' },
+        },
+      },
       cycle: { type: 'integer', minimum: 0, maximum: 99 },
       round: { type: 'integer', minimum: 0, maximum: 99 },
       start: INSTANTE,

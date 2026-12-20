@@ -1,6 +1,6 @@
 # Auditoria central da empresa (hub de auditoria)
 
-> Status: Estável · Atualizado: 2026-12-20 · Relacionados: [ADR-0049](../adr/0049-hub-de-auditoria-da-empresa.md), [relatório de evidência](relatorio-de-evidencia.md), [spec de auditoria](../specs/auditoria-e-evidencias.md)
+> Status: Estável · Atualizado: 2026-12-20 · Relacionados: [ADR-0049](../adr/0049-hub-de-auditoria-da-empresa.md), [relatório de evidência](relatorio-de-evidencia.md), [spec de auditoria](../specs/auditoria-e-evidencias.md), [recursos para empresas](recursos-para-empresas.md) (servidor, S3, envio automático, painel)
 
 ## Objetivo
 Juntar num lugar só, na infraestrutura da empresa, o log de auditoria de todos os repositórios e de todos os devs, gerar um único pacote de evidência para o auditor e tirar da máquina os meses já guardados.

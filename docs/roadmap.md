@@ -349,6 +349,16 @@ Decisão: G1 aprovado pelo Eduardo, num PR só ([ADR-0050](adr/0050-pacotes-da-e
 4. **Acrescentados pelo Eduardo.** **Entregue:** `evidence --sign` e `evidence verify --key`; `workflow.json` comparado pelo significado (só afrouxar exige review).
 5. **Pendente:** publicar `workflow-feature` v0.10.0 assinado; packs OWASP, ISO 27001 e SOC 2 no catálogo oficial; seção do manual PDF; GitLab e Azure DevOps sob demanda.
 
+### Sprint 33: recursos para empresas (Eduardo, 2026-12-20)
+
+Decisão: G1 aprovado pelo Eduardo, que autorizou seguir e fazer o merge sem esperar ([ADR-0051](adr/0051-recursos-para-empresas-hub-remoto-painel-oidc-e-chave-externa.md), [guia](guias/recursos-para-empresas.md)).
+
+1. **Envio automático e hub remoto.** **Entregue:** `.harness/audit-hub.json` (git, servidor, S3/MinIO), `auto: after-gate`, `ez-ai hub serve` (só acrescenta, confere a corrente, recibo com identidade atestada).
+2. **Painel.** **Entregue:** `ez-ai hub dashboard` e `/dashboard` no servidor (pessoas, G1/G3 por canal, bloqueios, custo, integridade).
+3. **Login corporativo.** **Entregue:** `ez-ai login` (OIDC por dispositivo); o servidor confere o id_token pelo JWKS.
+4. **Chave fora do computador.** **Entregue:** `approver enroll`, `workflow step --with-key`, `audit approvals`, `approval.requireKey` (WebAuthn: chave física ou celular).
+5. **Pendente:** teste manual com navegador e chave real; app OIDC num provedor real; seção do manual PDF; login OIDC no painel.
+
 ### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
 
 - 2026-12-19: o próprio repositório não usava o ez-ai (sem `.harness/`); `ez-ai init` resolveu e o item `sprint-23` passou a ter etapas registradas.

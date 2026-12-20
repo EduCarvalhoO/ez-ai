@@ -39,18 +39,26 @@ import {
 import { serializarLockfile } from './escrita.js';
 import { PADRAO_DE_DATA, regrasAtivas } from './evidencia.js';
 import { carregarConfiguracaoDoWorkflow } from './workflow.js';
+import { montarPainel } from '../hub/painel.js';
+import { type ChavesDeAprovadores, conferirGatesAssinados, validarChaves } from '../aprovacao/chave-externa.js';
+import { CAMINHO_DO_DESTINO_DO_HUB, type ConfiguracaoDoDestino, validarDestino } from '../hub/destino.js';
 
 /** O que os comandos do hub precisam: os arquivos do clone do hub, o relógio e a versão do ez-ai. */
 export interface ContextoDoHub {
   readonly arquivos: SistemaDeArquivos;
   readonly relogio: Relogio;
   readonly harness: string;
+  /**
+   * Texto do arquivo de chaves confiável vindo de fora do hub (`--keys`, por exemplo o `approver-keys.json` da branch
+   * protegida do repositório de código, lido pelo CI). Tem precedência sobre o `approver-keys.json` do hub (ADR-0051).
+   */
+  readonly chavesConfiaveis?: string;
 }
 
 const erro = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 const t = escaparInvisiveis;
 
-async function carregarHub(
+export async function carregarHub(
   arquivos: SistemaDeArquivos,
 ): Promise<{ ok: true; hub: Hub } | { ok: false; erros: string[] }> {
   const texto = await lerSeExiste(arquivos, CAMINHO_DO_HUB);
@@ -144,18 +152,50 @@ export async function incluirNoHub(
 /** Teto de pacotes lidos numa conferência do hub (B4): acima disso, divida o hub por período ou por área. */
 export const MAXIMO_DE_PACOTES_POR_CONFERENCIA = 100_000;
 
-interface Conferencia {
+export interface Conferencia {
   readonly linhas: string[];
   readonly problemas: string[];
   readonly avisos: string[];
   readonly correntes: Awaited<ReturnType<typeof lerCorrente>>[];
+  /** Gates assinados com chave externa, por `repo/corrente/seq`: `true` = confere com o approver-keys.json do hub. */
+  readonly gatesAssinados: Map<string, boolean>;
 }
 
-async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferencia> {
+/** Chaves dos aprovadores guardadas no hub (ADR-0051): a âncora fora da máquina do dev para conferir G1/G3 assinados. */
+export const CAMINHO_DAS_CHAVES_DO_HUB = 'approver-keys.json';
+
+export async function carregarChavesDoHub(
+  arquivos: SistemaDeArquivos,
+): Promise<{ ok: true; chaves?: ChavesDeAprovadores } | { ok: false; erro: string }> {
+  const texto = await lerSeExiste(arquivos, CAMINHO_DAS_CHAVES_DO_HUB);
+  if (texto === undefined) return { ok: true };
+  return lerChaves(texto, `${CAMINHO_DAS_CHAVES_DO_HUB} do hub`);
+}
+
+function lerChaves(
+  texto: string,
+  rotulo: string,
+): { ok: true; chaves: ChavesDeAprovadores } | { ok: false; erro: string } {
+  const r = validarChaves(texto);
+  return r.ok
+    ? { ok: true, chaves: r.valor }
+    : { ok: false, erro: `${rotulo} é inválido: ${r.erros[0]?.mensagem ?? ''}` };
+}
+
+export async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferencia> {
   const linhas: string[] = [`Hub "${t(hub.name)}": ${hub.repositories.length} repositório(s) cadastrado(s)`];
   const problemas: string[] = [];
   const avisos: string[] = [];
   const correntes: Conferencia['correntes'] = [];
+  const gatesAssinados = new Map<string, boolean>();
+  const chaves =
+    h.chavesConfiaveis !== undefined ? lerChaves(h.chavesConfiaveis, '--keys') : await carregarChavesDoHub(h.arquivos);
+  if (!chaves.ok) problemas.push(chaves.erro);
+  if (h.chavesConfiaveis === undefined && chaves.ok && chaves.chaves !== undefined)
+    avisos.push(
+      'chaves de aprovador lidas da raiz do hub: proteja approver-keys.json (CODEOWNERS ou política do bucket) ou use --keys com o arquivo aprovado no repositório de código',
+    );
+  let semChaves = 0;
   let pacotes = 0;
   for (const nome of await repositoriosNaoCadastrados(h.arquivos, hub)) {
     problemas.push(`repos/${t(nome)}: repositório não cadastrado em ${CAMINHO_DO_HUB}`);
@@ -171,10 +211,20 @@ async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferencia> {
       const c = await lerCorrente(h.arquivos, repo.name, chain);
       correntes.push(c);
       problemas.push(...c.problemas.map(t));
+      const eventos = c.pacotes.flatMap((p) => [...p.eventos]);
+      if (chaves.ok && chaves.chaves) {
+        for (const g of conferirGatesAssinados(eventos, chaves.chaves)) {
+          gatesAssinados.set(`${repo.name}/${chain}/${g.seq}`, g.ok);
+          if (!g.ok)
+            problemas.push(
+              `${t(repo.name)}/${chain} seq ${g.seq}: ${t(g.item)} ${g.step} assinado com chave que não confere com ${CAMINHO_DAS_CHAVES_DO_HUB} do hub (${t(g.motivo ?? '')})`,
+            );
+        }
+      } else semChaves += eventos.filter((e) => (e.data as { channel?: string }).channel === 'webauthn').length;
       pacotes += c.pacotes.length;
       if (pacotes > MAXIMO_DE_PACOTES_POR_CONFERENCIA) {
         problemas.push(`o hub passa de ${MAXIMO_DE_PACOTES_POR_CONFERENCIA} pacotes; conferência interrompida`);
-        return { linhas, problemas, avisos, correntes };
+        return { linhas, problemas, avisos, correntes, gatesAssinados };
       }
       // Uma corrente é de uma máquina: remetente que muda no meio pode ser âncora forjada para continuar a corrente
       // de outra pessoa (M1). Aviso, não erro: o e-mail do Git também muda por motivo legítimo.
@@ -191,7 +241,12 @@ async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferencia> {
       );
     }
   }
-  return { linhas, problemas, avisos, correntes };
+  // Falha fechada: gate que diz ter chave externa sem chave confiável para conferir não passa como conferido.
+  if (semChaves > 0)
+    problemas.push(
+      `${semChaves} gate(s) assinado(s) com chave externa sem chaves confiáveis para conferir: ponha no hub o ${CAMINHO_DAS_CHAVES_DO_HUB} aprovado (protegido por review) ou passe --keys`,
+    );
+  return { linhas, problemas, avisos, correntes, gatesAssinados };
 }
 
 export async function statusDoHub(h: ContextoDoHub): Promise<ResultadoDoComando> {
@@ -542,4 +597,47 @@ export async function arquivarNoHub(
     ],
     erros: [],
   };
+}
+
+/** `hub dashboard`: grava o painel da empresa (HTML único, sem JavaScript) a partir do hub, mesmo que ele não confira. */
+export async function painelDoHub(
+  h: ContextoDoHub,
+  o: { readonly output?: string; readonly dryRun: boolean },
+): Promise<ResultadoDoComando> {
+  const hub = await carregarHub(h.arquivos);
+  if (!hub.ok) return erro(...hub.erros);
+  const c = await conferirHub(h, hub.hub);
+  const agora = h.relogio.agora().toISOString();
+  const { html, resumo } = montarPainel({
+    hub: hub.hub,
+    correntes: c.correntes,
+    problemas: c.problemas,
+    avisos: c.avisos,
+    geradoEm: agora,
+    harness: h.harness,
+    gatesAssinados: c.gatesAssinados,
+  });
+  const destino = o.output ?? `dashboard/painel-${agora.slice(0, 10)}.html`;
+  const linha = `${resumo.eventos} evento(s), ${resumo.pessoas} pessoa(s), ${resumo.gates.total} decisão(ões) G1/G3, custo medido ${resumo.custoMicroUsd} micro-US$`;
+  if (o.dryRun) return { code: 0, output: [`dry-run: gravaria ${t(destino)} (${linha}).`], erros: [] };
+  if (!(await h.arquivos.criarExclusivo(destino, html)))
+    return erro(`${t(destino)} já existe; escolha outro nome com --output (nada é sobrescrito).`);
+  return {
+    code: c.problemas.length === 0 ? 0 : 1,
+    output: [`Painel gravado em ${t(destino)} (${linha}). Abra no navegador; não precisa de internet.`],
+    erros:
+      c.problemas.length === 0
+        ? c.avisos
+        : ['o hub NÃO confere; o painel mostra os problemas no topo:', ...c.problemas.map((p) => `  - ${p}`)],
+  };
+}
+
+/** Lê `.harness/audit-hub.json` do repositório de código; `valor` ausente = arquivo não existe (use --hub). */
+export async function carregarDestinoDoHub(
+  arquivos: SistemaDeArquivos,
+): Promise<{ ok: true; valor?: ConfiguracaoDoDestino } | { ok: false; erros: string[] }> {
+  const texto = await lerSeExiste(arquivos, CAMINHO_DO_DESTINO_DO_HUB);
+  if (texto === undefined) return { ok: true };
+  const r = validarDestino(texto);
+  return r.ok ? { ok: true, valor: r.valor } : { ok: false, erros: formatarErros(CAMINHO_DO_DESTINO_DO_HUB, r.erros) };
 }

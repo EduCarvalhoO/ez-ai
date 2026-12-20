@@ -438,7 +438,39 @@
           "enum": ["light", "medium", "complex"]
         },
         "channel": {
-          "enum": ["mcp-elicitation", "cli-tty"]
+          "enum": ["mcp-elicitation", "cli-tty", "webauthn"]
+        },
+        "keyApproval": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["keyId", "owner", "credentialId", "authenticatorData", "clientDataJSON", "signature"],
+          "properties": {
+            "keyId": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "owner": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 320
+            },
+            "credentialId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,1400}$"
+            },
+            "authenticatorData": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,4000}$"
+            },
+            "clientDataJSON": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,4000}$"
+            },
+            "signature": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,4000}$"
+            }
+          }
         },
         "cycle": {
           "type": "integer",

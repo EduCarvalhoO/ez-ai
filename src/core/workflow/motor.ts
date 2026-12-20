@@ -39,6 +39,8 @@ export interface ConfiguracaoDoWorkflow {
   readonly models?: Readonly<Partial<Record<Etapa, ClasseDeModelo>>>;
   /** Spec-Driven Development (ADR-0046): nota mínima da spec por modo, rodadas de clarificação e obrigatoriedade. */
   readonly spec?: ConfiguracaoDeSpec;
+  /** G1/G3 só com assinatura de chave externa (WebAuthn, ADR-0051). */
+  readonly approval?: { readonly requireKey: boolean };
 }
 
 export const CLASSES_DE_MODELO = ['light', 'standard', 'strong'] as const;

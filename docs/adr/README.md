@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-> Status: Vivo · Atualizado: 2026-10-25 · Relacionados: [índice](../indice.md)
+> Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [índice](../indice.md)
 >
 > Formato e regras: [padrão de documentação](../guias/padrao-de-documentacao.md#4-convenções). Template: [adr.md](../_templates/adr.md).
 
@@ -56,6 +56,7 @@
 | [0048](0048-endurecimento-pos-code-review.md) | Endurecimento pós code review: último push pelo ruleset, G1/G3 só com terminal e confirmação, log que só acrescenta | Aceito |
 | [0049](0049-hub-de-auditoria-da-empresa.md) | Hub de auditoria da empresa num repositório Git, envio por dev, evidência da empresa e arquivamento com âncora | Aceito |
 | [0050](0050-pacotes-da-empresa-hosts-e-raizes-de-confianca.md) | Pacotes da empresa: hosts confiáveis, raízes de confiança, assinatura por chave, comando `package` e afrouxamento do workflow | Aceito |
+| [0051](0051-recursos-para-empresas-hub-remoto-painel-oidc-e-chave-externa.md) | Recursos para empresas: hub remoto (servidor e S3), envio automático, painel, login OIDC e aprovação com chave externa | Aceito |
 
 ## Decisões em aberto
 
