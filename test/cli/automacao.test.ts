@@ -7,10 +7,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { lerArgumentos } from '../../src/cli/args.js';
 import { type Dependencias, main } from '../../src/cli/main.js';
 import { lembretes } from '../../src/cli/sessao.js';
+import { fragmentoDeHook } from '../../src/core/adaptadores/configuracao.js';
 import {
   atualizarOficiais,
-  configurarProjeto,
   type Contexto,
+  configurarProjeto,
   incluirNoHub,
   iniciarHub,
   init,
@@ -22,7 +23,6 @@ import {
   validarDestino,
   verificarHub,
 } from '../../src/core/index.js';
-import { fragmentoDeHook } from '../../src/core/adaptadores/configuracao.js';
 import { type ExecutorDoHub, limparPacotesIncompletos, publicarNoHub } from '../../src/plataforma/index.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../helpers/memoria.js';
 
@@ -190,7 +190,7 @@ describe('push automático do hub em Git', () => {
     symlinkSync(fora, join(raiz, 'link-hub'), process.platform === 'win32' ? 'junction' : 'dir');
     expect(await cloneDentroDoProjeto(join(raiz, 'link-hub'), raiz, git)).toBe(true);
     const { cloneForaDoProjeto } = await import('../../src/plataforma/index.js');
-    expect(await cloneForaDoProjeto(join(fora, '.'), raiz, git)).toBe(realpathSync(fora));
+    expect(await cloneForaDoProjeto(join(fora, '.'), raiz, git)).toBe(realpathSync.native(fora));
   });
 
   it('tira só pacote incompleto e nunca commitado (Git de verdade)', async () => {
