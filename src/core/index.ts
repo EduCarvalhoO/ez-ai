@@ -181,7 +181,14 @@ export type {
 } from './portas/index.js';
 export { intervaloDe, lerVersao, resolverVersao } from './resolucao/semver.js';
 export { escaparInvisiveis, exigirCaminhoDoProjeto, problemaNoCaminhoDoProjeto } from './seguranca/caminhos.js';
-export type { CheckRun, DadosDoPr, EntradaDoServidor, ResultadoDoServidor, ReviewDoPr } from './servidor/conferir.js';
+export type {
+  CheckRun,
+  DadosDoPr,
+  EntradaDoServidor,
+  ProtecaoDaBase,
+  ResultadoDoServidor,
+  ReviewDoPr,
+} from './servidor/conferir.js';
 export { aprovadoresValidos, conferirNoServidor, minimoDeAprovadores } from './servidor/conferir.js';
 export type { ConsumoDoAgente } from './telemetria/consumo.js';
 export { formatarUsd, resumirConsumoPorAgente } from './telemetria/consumo.js';

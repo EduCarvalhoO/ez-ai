@@ -38,7 +38,12 @@ const provedor = (pr?: DadosDoPr, checks: { name: string; conclusao: string | nu
   data: async () => pr,
   checkRuns: async () => checks.map((c) => ({ ...c, sha: HEAD })),
 });
-const PR = (reviews: DadosDoPr['reviews']): DadosDoPr => ({ shaDaHead: HEAD, autor: 'agent', reviews });
+const PR = (reviews: DadosDoPr['reviews']): DadosDoPr => ({
+  shaDaHead: HEAD,
+  autor: 'agent',
+  reviews,
+  protecaoDaBase: { ultimoPushPrecisaDeAprovacao: true, descartaAprovacoesAntigas: true },
+});
 const OPCOES = { requireEvidence: false, checksExigidos: [] as string[] };
 
 describe('validate --server', () => {

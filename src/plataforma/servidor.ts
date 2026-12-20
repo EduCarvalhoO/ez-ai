@@ -2,7 +2,7 @@
 // Só leitura. O token vem do ambiente (nunca de argumento) e só vai para api.github.com; nada é logado.
 
 import type { LeitorDaBase, ProvedorDoPr } from '../core/portas/index.js';
-import type { CheckRun, DadosDoPr, ReviewDoPr } from '../core/servidor/conferir.js';
+import type { CheckRun, DadosDoPr, ProtecaoDaBase, ReviewDoPr } from '../core/servidor/conferir.js';
 import { type ExecutorDeGit, executorDoSistema } from './git.js';
 
 const REF = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
@@ -12,6 +12,7 @@ const SHA = /^[0-9a-f]{40}$/;
 const TIME = /^@[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const API = 'https://api.github.com';
 const PAGINAS = 5;
+const PRAZO_EM_MS = 30_000;
 
 /** Lê arquivos da ref base (ex.: `origin/develop`). Ref que não resolve lança: o job falha fechado. */
 export function criarLeitorDaBase(ref: string, cwd: string, executar: ExecutorDeGit = executorDoSistema): LeitorDaBase {
@@ -38,7 +39,7 @@ export function criarLeitorDaBase(ref: string, cwd: string, executar: ExecutorDe
 
 export type Buscar = (
   url: string,
-  init: { headers: Record<string, string> },
+  init: { headers: Record<string, string>; signal?: AbortSignal; redirect?: 'error' },
 ) => Promise<{
   ok: boolean;
   status: number;
@@ -68,7 +69,12 @@ export function criarProvedorDoPr(o: OpcoesDoProvedor): ProvedorDoPr {
     'X-GitHub-Api-Version': '2022-11-28',
   };
   const pegar = async (caminho: string): Promise<unknown> => {
-    const r = await buscar(`${API}${caminho}`, { headers: cabecalhos });
+    // Prazo e sem redirecionamento (B1): o job não fica pendurado nem segue a API para outro host com o token.
+    const r = await buscar(`${API}${caminho}`, {
+      headers: cabecalhos,
+      signal: AbortSignal.timeout(PRAZO_EM_MS),
+      redirect: 'error',
+    });
     if (!r.ok) throw new Error(`a API do GitHub respondeu ${r.status} em ${caminho.split('?')[0]}.`);
     return r.json();
   };
@@ -82,6 +88,29 @@ export function criarProvedorDoPr(o: OpcoesDoProvedor): ProvedorDoPr {
       if (lista.length < 100) return todos;
     }
     throw new Error(`mais de ${PAGINAS * 100} itens em ${caminho.split('?')[0]}; o job recusa (falha fechada).`);
+  };
+  /** Regras ativas da branch base (rulesets). Falha de leitura vira `undefined`: o núcleo falha fechado. */
+  const lerProtecao = async (ref: string): Promise<ProtecaoDaBase | undefined> => {
+    if (!REF.test(ref) || ref.includes('..')) return undefined;
+    let regras: unknown[];
+    try {
+      regras = await paginas(`/repos/${o.repository}/rules/branches/${encodeURIComponent(ref)}`);
+    } catch {
+      return undefined;
+    }
+    const pedidos = regras
+      .map(obj)
+      .filter((r) => r.type === 'pull_request')
+      .map((r) => obj(r.parameters));
+    return {
+      ultimoPushPrecisaDeAprovacao: pedidos.some(
+        (p) =>
+          p.require_last_push_approval === true &&
+          typeof p.required_approving_review_count === 'number' &&
+          p.required_approving_review_count >= 1,
+      ),
+      descartaAprovacoesAntigas: pedidos.some((p) => p.dismiss_stale_reviews_on_push === true),
+    };
   };
   return {
     async data(times = []): Promise<DadosDoPr | undefined> {
@@ -117,8 +146,17 @@ export function criarProvedorDoPr(o: OpcoesDoProvedor): ProvedorDoPr {
       // A API lista no máximo 250 commits do PR; com 250 ou mais o último é incerto, então falha fechada.
       const commits = await paginas(`${base}/commits`);
       if (commits.length >= 250) throw new Error('PR com 250 commits ou mais; o job não sabe quem fez o último push.');
-      const ultimo = obj(commits[commits.length - 1]);
-      const ultimosPushes = [texto(obj(ultimo.author).login), texto(obj(ultimo.committer).login)].filter(Boolean);
+      // Autor e committer de TODOS os commits ficam fora dos aprovadores (ADR-0048). Isso não basta, porque o login sai
+      // do e-mail do Git, que se forja: a garantia real é a regra do ruleset lida em `protecaoDaBase`.
+      const ultimosPushes = [
+        ...new Set(
+          commits.flatMap((c) => [texto(obj(obj(c).author).login), texto(obj(obj(c).committer).login)]).filter(Boolean),
+        ),
+      ];
+      const commitsNaoVerificados = commits.filter(
+        (c) => obj(obj(obj(c).commit).verification).verified !== true,
+      ).length;
+      const protecaoDaBase = await lerProtecao(texto(obj(pr.base).ref));
       const equipes: Record<string, string[]> = {};
       for (const t of times) {
         if (!TIME.test(t)) continue;
@@ -134,6 +172,8 @@ export function criarProvedorDoPr(o: OpcoesDoProvedor): ProvedorDoPr {
         shaDaHead,
         autor: texto(obj(pr.user).login),
         ultimosPushes,
+        commitsNaoVerificados,
+        ...(protecaoDaBase ? { protecaoDaBase } : {}),
         reviews,
         equipes,
       };
