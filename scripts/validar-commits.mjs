@@ -22,10 +22,14 @@ const LINHA_DE_CORTE = /^# -+ >8 -+$/;
 const CONTROLE = /[\u0000-\u001f\u007f-\u009f]/g;
 // Trailer de coautoria da LLM (ADR-0046): "Co-Authored-By: <modelo> <email>". Aviso por padrão; erro com --exigir-coautor.
 const COAUTOR = /^Co-Authored-By:\s+\S.*<[^<>\s]+@[^<>\s]+>\s*$/im;
+// Referência à spec (ADR-0046): "Spec: <item>/AC-n". Só feat e fix precisam citá-la, e só com --exigir-spec (opt-in).
+const REFERENCIA_SPEC = /^Spec:\s+[a-z0-9][a-z0-9._-]*\/AC-\d+(?:\s*,\s*AC-\d+)*\s*$/im;
+const MSG_SPEC = 'feat/fix sem a linha "Spec: <item>/AC-n" no corpo (ADR-0046)';
 const USO =
   'Uso: node scripts/validar-commits.mjs [intervalo]  (padrão: origin/develop..HEAD)\n' +
   '     node scripts/validar-commits.mjs --arquivo <caminho-da-mensagem>\n' +
-  '     acrescente --exigir-coautor para recusar commit sem o trailer "Co-Authored-By: <LLM> <email>"\n';
+  '     acrescente --exigir-coautor para recusar commit sem o trailer "Co-Authored-By: <LLM> <email>"\n' +
+  '     acrescente --exigir-spec para recusar feat/fix sem a linha "Spec: <item>/AC-n" (ADR-0046)\n';
 
 /**
  * Remove caracteres de controle de um texto antes de imprimi-lo.
@@ -43,6 +47,18 @@ export function semControle(texto) {
  */
 export function temCoautor(mensagem) {
   return COAUTOR.test(linhasUteis(mensagem).join('\n'));
+}
+
+/**
+ * Diz se a mensagem exige e não traz a referência `Spec: <item>/AC-n`: só commits `feat` e `fix` precisam dela.
+ * @param {string} mensagem
+ * @returns {boolean}
+ */
+export function faltaReferenciaDeSpec(mensagem) {
+  const linhas = linhasUteis(mensagem);
+  const tipo = CABECALHO.exec(linhas[0] ?? '')?.groups?.tipo;
+  if (tipo !== 'feat' && tipo !== 'fix') return false;
+  return !REFERENCIA_SPEC.test(linhas.join('\n'));
 }
 
 /**
@@ -131,7 +147,8 @@ function relatar(rotulo, mensagem, erros) {
  */
 export async function executar(argsBrutos) {
   const exigir = argsBrutos.includes('--exigir-coautor');
-  const args = argsBrutos.filter((a) => a !== '--exigir-coautor');
+  const exigirSpec = argsBrutos.includes('--exigir-spec');
+  const args = argsBrutos.filter((a) => a !== '--exigir-coautor' && a !== '--exigir-spec');
   if (args.includes('--help')) {
     process.stdout.write(USO);
     return 0;
@@ -160,6 +177,10 @@ export async function executar(argsBrutos) {
         return 1;
       }
       process.stderr.write(`aviso: ${aviso}\n`);
+    }
+    if (valida && !ignorada && exigirSpec && faltaReferenciaDeSpec(mensagem)) {
+      relatar('Mensagem de commit inválida', mensagem, [MSG_SPEC]);
+      return 1;
     }
     if (valida) return 0;
     relatar('Mensagem de commit inválida', mensagem, erros);
@@ -190,6 +211,11 @@ export async function executar(argsBrutos) {
     if (valida && !ignorada && exigir && !temCoautor(mensagem)) {
       invalidos++;
       relatar(`Commit ${hash.slice(0, 7)}`, mensagem, ['falta o trailer "Co-Authored-By: <LLM> <email>" (ADR-0046)']);
+      continue;
+    }
+    if (valida && !ignorada && exigirSpec && faltaReferenciaDeSpec(mensagem)) {
+      invalidos++;
+      relatar(`Commit ${hash.slice(0, 7)}`, mensagem, [MSG_SPEC]);
       continue;
     }
     if (valida) continue;

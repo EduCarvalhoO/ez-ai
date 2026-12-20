@@ -43,7 +43,7 @@ Configuração em `.harness/workflow.json`: `"spec": { "minScore": { "light": 60
 Registrar `G1 verified` é recusado se `specs/<item>/spec.md` existe com nota abaixo do mínimo do modo, ou se `spec.required` é verdadeiro e a spec não existe. Sem spec e sem `required`, o G1 segue como antes (compatibilidade).
 
 ### Rastreabilidade
-`ez-ai workflow trace <item>` (`ez_rastrear`) falha se um `AC-n` não aparece em `plan.md`, em `tasks.md` ou em algum arquivo de teste **que cite o nome do item** (no caminho ou no texto; `AC-n` de outro item não vale) sob `test/`, `tests/` ou `__tests__/` (nomes `*.test.*`, `*.spec.*`, `*_test.*`, `test_*`), ou se plano ou tarefas citam um `AC-n` que não existe na spec. Commits citam `Spec: <item>/AC-n` no corpo (convenção, sem bloqueio).
+`ez-ai workflow trace <item>` (`ez_rastrear`) falha se um `AC-n` não aparece em `plan.md`, em `tasks.md` ou em algum arquivo de teste **que cite o nome do item** (no caminho ou no texto; `AC-n` de outro item não vale) sob `test/`, `tests/` ou `__tests__/` (nomes `*.test.*`, `*.spec.*`, `*_test.*`, `test_*`), ou se plano ou tarefas citam um `AC-n` que não existe na spec. Commits citam `Spec: <item>/AC-n` no corpo (convenção; `validar-commits --exigir-spec` recusa `feat`/`fix` sem a linha, opt-in).
 
 ### Commits coautorados
 Todo commit feito com LLM termina com `Co-Authored-By: <modelo> <email>`. `scripts/validar-commits.mjs` avisa a falta (hook `commit-msg`) e recusa com `--exigir-coautor`.
