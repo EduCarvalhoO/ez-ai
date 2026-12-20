@@ -36,6 +36,8 @@ Juntar num lugar só, na infraestrutura da empresa, o log de auditoria de todos 
 O `.gitattributes` do hub marca `repos/**` com `-text` (sem troca de fim de linha, que mudaria o hash no Windows) e como gerado (`linguist-generated`, `gitlab-generated`), para os pacotes não poluírem a revisão. Se o hub já tinha `.gitattributes`, o `hub init` avisa e você acrescenta a linha à mão.
 
 ## 2. Enviar o log (cada dev, no fim de cada tarefa ou antes de abrir PR)
+Com a automação da Sprint 34 ligada (`"auto": "always"` e `"push": true` no `.harness/audit-hub.json`, veja [automação do dev](automacao-do-dev.md)), o ez-ai faz este passo sozinho, inclusive o push. O passo a passo abaixo é o manual.
+
 Com o hub clonado ao lado do código (ex.: `D:\WorkSpace\ez-ai-auditoria` e `D:\WorkSpace\api`):
 1. Na pasta do código: `ez-ai audit ship --hub ../ez-ai-auditoria --repo api`
    Esperado: "Enviado ao hub: N evento(s) (seq A-B) da corrente <id>" e o passo a passo do Git.
@@ -46,7 +48,7 @@ Com o hub clonado ao lado do código (ex.: `D:\WorkSpace\ez-ai-auditoria` e `D:\
    git commit -m "chore(audit): api seq A-B"
    git push
    ```
-Rodar de novo sem eventos novos responde "Nada novo". `--dry-run` mostra o que seria enviado. O nome em `--repo` precisa estar cadastrado no hub (`ez-ai hub add`).
+Ou, numa linha só: `ez-ai audit ship --hub ../ez-ai-auditoria --repo api --push` (commit só da pasta da corrente e push). Rodar de novo sem eventos novos responde "Nada novo". `--dry-run` mostra o que seria enviado. O nome em `--repo` precisa estar cadastrado no hub (`ez-ai hub add`).
 
 Se o comando disser que o log local "foi truncado" ou "diverge do hub", **não continue**: alguém apagou ou reescreveu eventos já enviados. O hub tem a versão original.
 
@@ -74,6 +76,7 @@ Depois que o hub recebeu o mês e o push foi feito, na pasta do código:
 Só saem meses fechados, com a corrente inteira no hub (contínua desde o seq 1), o mesmo hash em cada evento e sem etapa de item de workflow aberto. O mês corrente nunca sai. Só a pessoa roda este comando, nunca um agente. A âncora guarda o `seq` e o hash do último evento arquivado; a corrente local continua dela, e os meses arquivados ficam no hub.
 
 ## Recuperar um envio interrompido
+Com o push ligado, o próximo envio faz isto sozinho (só para pacote nunca commitado).
 Se o `audit ship` caiu no meio (ou dois rodaram ao mesmo tempo no mesmo clone), o `hub verify` acusa o pacote incompleto e o próximo `ship` recusa. Se esse pacote **ainda não foi commitado**, ele pode sair com segurança. Na pasta do hub:
 1. `git status` (o pacote incompleto aparece como pasta não rastreada em `repos/<repo>/<corrente>/`).
 2. `git clean -n repos/` (mostra o que seria apagado) e depois `git clean -fd repos/<repo>/<corrente>/<pasta-incompleta>`.
@@ -82,7 +85,7 @@ Esperado: o pacote é recriado inteiro e o `hub verify` volta a conferir. Pacote
 
 ## Gotchas
 - Se o `hub verify` avisar "mais de um remetente" numa corrente, confira no histórico do Git do hub quem enviou cada pacote: pode ser troca de e-mail do Git ou alguém continuando a corrente de outra pessoa com uma âncora forjada.
-- O ez-ai não usa rede: o `git pull` e o `git push` do hub são seus (ou de um script seu).
+- Sem `--push` (ou `"push": true`), o ez-ai não usa rede: o `git pull` e o `git push` do hub são seus.
 - O ator e o `shippedBy` do pacote são o e-mail do Git, autodeclarado. Quem prova quem enviou é o provedor Git do hub (o commit e o push autenticados).
 - O que ainda não foi enviado ao hub continua só na máquina, com o limite T-aud1 do [modelo de ameaças](../arquitetura/modelo-de-ameacas.md). Envie com frequência.
 - Não edite nem apague pacotes no hub: o `hub verify` acusa, e a evidência da empresa deixa de sair.

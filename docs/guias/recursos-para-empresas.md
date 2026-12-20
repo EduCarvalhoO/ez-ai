@@ -23,7 +23,7 @@ Crie `.harness/audit-hub.json` no repositório de código e faça o PR (o job de
 ```
 
 - `repo` é o nome cadastrado no hub (`ez-ai hub add api`).
-- `auto: "after-gate"`: depois de cada G3 aprovado, o ez-ai envia sozinho; se o envio falhar, só avisa. Com `git`, ainda é preciso `git push` no clone do hub.
+- `auto: "after-gate"`: depois de cada G3 aprovado, o ez-ai envia sozinho; se o envio falhar, só avisa. `auto: "always"` (Sprint 34) envia também a cada etapa e no início e fim da sessão. Com `git`, acrescente `"push": true` no `destination` para o ez-ai fazer o commit e o push do clone ([automação do dev](automacao-do-dev.md)).
 - Enviar à mão continua valendo: `ez-ai audit ship` (sem flags, usa este arquivo).
 
 ## 2. Hub num bucket S3 (ou MinIO)
@@ -31,7 +31,7 @@ Crie `.harness/audit-hub.json` no repositório de código e faça o PR (o job de
 2. Suba o cadastro uma vez: crie o hub numa pasta (`ez-ai hub init` e `hub add`, como no guia da auditoria central) e copie `ez-ai-hub.json` para a raiz do prefixo.
 3. Cada dev define `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY` (e `AWS_SESSION_TOKEN`, se temporárias) com permissão só de `GetObject`, `PutObject` e `ListBucket` no prefixo.
 4. MinIO ou outro compatível: acrescente `"endpoint": "https://minio.empresa.com:9000"`.
-5. Para conferir e gerar evidência: `aws s3 sync s3://empresa-auditoria-ia/ez-ai ./hub` e, dentro de `./hub`, `ez-ai hub verify` e `ez-ai hub evidence`.
+5. Para conferir e gerar evidência: na pasta do projeto, `ez-ai hub fetch --output ../hub` (ou `aws s3 sync s3://empresa-auditoria-ia/ez-ai ../hub`) e depois `ez-ai hub verify --project ../hub` e `ez-ai hub evidence --project ../hub`.
 
 ## 3. Servidor próprio do hub
 Numa máquina da empresa, com o clone do hub em `D:\auditoria\ez-ai-auditoria` (ou `/srv/ez-ai-auditoria`):
