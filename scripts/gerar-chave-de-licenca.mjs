@@ -27,7 +27,7 @@ try {
   // 'wx': cria só se não existir (nunca sobrescreve uma chave), numa operação só.
   writeFileSync(caminho, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600, flag: 'wx' });
 } catch (e) {
-  if (!(e instanceof Error) || e.code !== 'EEXIST') throw e;
+  if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'EEXIST') throw e;
   console.error(`${caminho} já existe: não vou sobrescrever uma chave (troque o nome ou apague de propósito).`);
   process.exit(1);
 }
