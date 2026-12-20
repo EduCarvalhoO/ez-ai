@@ -21,7 +21,6 @@ export {
   nomeProjetado,
   projetarComModelo,
 } from './adaptadores/projecao.js';
-export { lerLockfileApm } from './apm/lockfile-apm.js';
 export type {
   IdentidadeAssinante,
   PedidoDeVerificacao,
@@ -46,7 +45,6 @@ export type { ContextoDeAuditoria, PedidoDeEvento } from './auditoria/registro.j
 export { lerAuditoria, PASTA_DA_AUDITORIA, registrarEvento } from './auditoria/registro.js';
 export { LIMITES_DA_AUDITORIA, SCHEMA_DO_EVENTO } from './auditoria/schema.js';
 export { pareceSegredo, redigirSegredos } from './auditoria/segredos.js';
-export { decidirProposta, proporAprendizado } from './comandos/aprendizado.js';
 export { hashDoPacote } from './comandos/assinatura.js';
 export { repararLog } from './comandos/auditoria.js';
 export type { Contexto, ResultadoDoComando } from './comandos/base.js';
@@ -61,6 +59,7 @@ export {
   indexarBase,
   mapaDaBase,
 } from './comandos/conhecimento.js';
+export { decidirProposta, proporAprendizado } from './comandos/aprendizado.js';
 export { curarTraces } from './comandos/curadoria.js';
 export { relatarCusto } from './comandos/custo.js';
 export type { OpcoesDeAdd, OpcoesDeInstalacao, OpcoesDeRemove } from './comandos/escrita.js';
@@ -76,24 +75,21 @@ export {
   serializarConfiguracao,
   serializarLockfile,
 } from './comandos/escrita.js';
-export type { OpcoesDeEvidencia } from './comandos/evidencia.js';
-export { gerarEvidencia, verificarEvidencia } from './comandos/evidencia.js';
 export type { OpcoesDeImport } from './comandos/importar.js';
 export { importar } from './comandos/importar.js';
 export { init } from './comandos/init.js';
 export { diagnosticar, listar, planejar, validar } from './comandos/leitura.js';
-export { matrizPublica } from './comandos/matriz.js';
-export { responderMcp, servirMcp } from './comandos/mcp.js';
 export { conferirFichaDoProjeto, gerarFicha } from './comandos/perfil.js';
+export { responderMcp, servirMcp } from './comandos/mcp.js';
 export type { OpcoesDeQualidade } from './comandos/qualidade.js';
 export { avaliarComponentes } from './comandos/qualidade.js';
 export type { OpcoesDeScan } from './comandos/scan.js';
 export { escanear } from './comandos/scan.js';
 export type { OpcoesDoServidor } from './comandos/servidor.js';
 export { validarNoServidor } from './comandos/servidor.js';
-export { clarificarSpec, rastrearSpec } from './comandos/spec.js';
 export type { OpcoesDeExportacao } from './comandos/telemetria.js';
 export { exportarTelemetria } from './comandos/telemetria.js';
+export { clarificarSpec, rastrearSpec } from './comandos/spec.js';
 export type { OpcoesDeEtapa } from './comandos/workflow.js';
 export {
   gravarEstado,
@@ -104,16 +100,6 @@ export {
   sugerirModoDoWorkflow,
   verificarDocumento,
 } from './comandos/workflow.js';
-export type { ContextoDe, OpcoesDeInclusao } from './comandos/workspace.js';
-export {
-  contextoDoWorkspace,
-  evidenciaDoWorkspace,
-  incluirNoWorkspace,
-  iniciarWorkspace,
-  listarWorkspace,
-  statusDoWorkspace,
-  validarWorkspaceInteiro,
-} from './comandos/workspace.js';
 export type { FatosDeConfianca, NivelDeConfianca } from './configuracao/confianca.js';
 export { atendeConfiancaMinima, NIVEIS_DE_CONFIANCA, nivelDeConfianca } from './configuracao/confianca.js';
 export type {
@@ -155,7 +141,6 @@ export { validarManifesto } from './manifesto/manifesto.js';
 export type { Aumento, ComComponentes, MarcaDeEscrita, MarcaDeLeitura } from './manifesto/permissoes.js';
 export { diferencaDePermissoes, marcarEscrita, marcarLeitura, permissoesDoPacote } from './manifesto/permissoes.js';
 export { LIMITES, LIMITES_AJUSTAVEIS, SCHEMA_DO_MANIFESTO } from './manifesto/schema.js';
-export { gerarMatrizPublica } from './matriz/matriz.js';
 export type { Papeis, Papel } from './papeis/papeis.js';
 export { aprovadoresDosPapeis, CAMINHO_DOS_PAPEIS, papelDe, validarPapeis } from './papeis/papeis.js';
 export { diffDeLinhas, diffDoPacote } from './plano/diff.js';
@@ -177,14 +162,6 @@ export type {
 export { avaliarPacote, garantiaEmExecucao } from './policy/avaliar.js';
 export type { ItemDeclarado } from './policy/casamento.js';
 export { itensDoComponente, programasEfetivos } from './policy/casamento.js';
-export {
-  CAMINHO_DA_POLICY_DE_MCP,
-  decidirChamadaDeMcp,
-  explicarDecisaoDeMcp,
-  globCasa,
-  normalizarValor,
-  validarPolicyDeMcp,
-} from './policy/mcp-parametros.js';
 export { carregarPolicyDoCodigo, POLICY_DO_NUCLEO, REGRAS_DO_NUCLEO } from './policy/nucleo.js';
 export type { CategoriaDePolicy, Efeito, Marca, NivelDePolicy, Policy, Regra } from './policy/policy.js';
 export { NIVEIS, validarPolicy } from './policy/policy.js';
@@ -216,14 +193,6 @@ export { pontuarExecucao, relatorioComparativo, validarTarefas } from './workflo
 export type { ProblemaDeDocumento, TipoDeDocumento } from './workflow/completude.js';
 export { tipoPeloCaminho, verificarCompletude } from './workflow/completude.js';
 export { CAMINHO_DO_WORKFLOW, validarConfiguracaoDoWorkflow } from './workflow/configuracao.js';
-export {
-  aplicarModo,
-  DEFINICAO_DOS_MODOS,
-  ehModo,
-  MODO_PADRAO,
-  type ModoDeWorkflow,
-  sugerirModo,
-} from './workflow/modos.js';
 export type {
   ConfiguracaoDoWorkflow,
   EstadoDoWorkflow,
@@ -238,3 +207,34 @@ export type {
   SaidaExigida,
 } from './workflow/protecao.js';
 export { causaDeParada, PROTECAO_PADRAO, repeticaoNaTrilha } from './workflow/protecao.js';
+export {
+  aplicarModo,
+  DEFINICAO_DOS_MODOS,
+  ehModo,
+  MODO_PADRAO,
+  type ModoDeWorkflow,
+  sugerirModo,
+} from './workflow/modos.js';
+export {
+  CAMINHO_DA_POLICY_DE_MCP,
+  decidirChamadaDeMcp,
+  explicarDecisaoDeMcp,
+  globCasa,
+  normalizarValor,
+  validarPolicyDeMcp,
+} from './policy/mcp-parametros.js';
+export type { OpcoesDeEvidencia } from './comandos/evidencia.js';
+export { gerarEvidencia, verificarEvidencia } from './comandos/evidencia.js';
+export { matrizPublica } from './comandos/matriz.js';
+export type { ContextoDe, OpcoesDeInclusao } from './comandos/workspace.js';
+export {
+  contextoDoWorkspace,
+  evidenciaDoWorkspace,
+  incluirNoWorkspace,
+  iniciarWorkspace,
+  listarWorkspace,
+  statusDoWorkspace,
+  validarWorkspaceInteiro,
+} from './comandos/workspace.js';
+export { lerLockfileApm } from './apm/lockfile-apm.js';
+export { gerarMatrizPublica } from './matriz/matriz.js';

@@ -5,13 +5,13 @@
 // G1/G3 só por `ez_aprovar`, que pede o clique da pessoa ao cliente (elicitation, ADR-0045); o agente nunca grava G1/G3.
 
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
+import { avaliarComponentes } from './qualidade.js';
 import { aprovarPorClique, type SessaoMcp } from './aprovacao-humana.js';
-import type { Contexto, ResultadoDoComando } from './base.js';
 import { relatarBenchmark } from './benchmark.js';
+import type { Contexto, ResultadoDoComando } from './base.js';
 import { relatarCusto } from './custo.js';
 import { diagnosticar, listar, planejar, validar } from './leitura.js';
 import { conferirFichaDoProjeto, gerarFicha } from './perfil.js';
-import { avaliarComponentes } from './qualidade.js';
 import { escanear } from './scan.js';
 import { clarificarSpec, rastrearSpec } from './spec.js';
 import {

@@ -1,11 +1,10 @@
 // Comandos de Spec-Driven Development (ADR-0046): `workflow clarify` (nota da spec e perguntas de clarificação),
 // `workflow trace` (critério → plano → tarefas → testes) e a conferência que o G1 exige. Leem só arquivos do projeto.
-
-import type { EventoDeAuditoria } from '../auditoria/evento.js';
 import { lerAuditoria } from '../auditoria/registro.js';
+import type { EventoDeAuditoria } from '../auditoria/evento.js';
 import { escaparInvisiveis, problemaNoCaminhoDoProjeto } from '../seguranca/caminhos.js';
 import { ehModo, type ModoDeWorkflow } from '../workflow/modos.js';
-import { type ConfiguracaoDoWorkflow, modoDoItem } from '../workflow/motor.js';
+import { modoDoItem, type ConfiguracaoDoWorkflow } from '../workflow/motor.js';
 import { caminhoDaSpec, clarificar, rastrear, SPEC_PADRAO } from '../workflow/spec.js';
 import type { Contexto, ResultadoDoComando } from './base.js';
 import { carregarConfiguracaoDoWorkflow } from './workflow.js';

@@ -6,22 +6,22 @@ import { ETAPAS, RESULTADOS } from '../auditoria/schema.js';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import { escaparInvisiveis, problemaNoCaminhoDoProjeto } from '../seguranca/caminhos.js';
 import { type ProblemaDeDocumento, tipoPeloCaminho, verificarCompletude } from '../workflow/completude.js';
-import { CAMINHO_DO_WORKFLOW, validarConfiguracaoDoWorkflow } from '../workflow/configuracao.js';
 import { CAMINHO_DO_ESTADO_JSON, CAMINHO_DO_ESTADO_MD, estadoEmMarkdown, montarEstado } from '../workflow/estado.js';
-import { aplicarModo, DEFINICAO_DOS_MODOS, ehModo, type ModoDeWorkflow, sugerirModo } from '../workflow/modos.js';
+import { CAMINHO_DO_WORKFLOW, validarConfiguracaoDoWorkflow } from '../workflow/configuracao.js';
 import {
   avancar,
   type ConfiguracaoDoWorkflow,
-  classeDeModelo,
   type EstadoDoWorkflow,
   type Etapa,
   estadoDoItem,
   modoDoItem,
+  classeDeModelo,
   type ResultadoDaEtapa,
   WORKFLOW_PADRAO,
 } from '../workflow/motor.js';
-import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
+import { aplicarModo, DEFINICAO_DOS_MODOS, ehModo, sugerirModo, type ModoDeWorkflow } from '../workflow/modos.js';
 import { conferirSpecDoG1 } from './spec.js';
+import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
 
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 

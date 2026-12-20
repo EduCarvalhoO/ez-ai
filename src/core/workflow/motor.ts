@@ -3,7 +3,6 @@
 // "diz" em que etapa está, o motor refaz o caminho pelos eventos de `etapa`.
 import type { EventoDeAuditoria } from '../auditoria/evento.js';
 import type { ETAPAS, RESULTADOS } from '../auditoria/schema.js';
-import { aplicarModo, ehModo, MODO_PADRAO, type ModoDeWorkflow } from './modos.js';
 import {
   causaDeParada,
   JANELA_VAZIA,
@@ -14,6 +13,7 @@ import {
   type SaidaExigida,
   somarNaJanela,
 } from './protecao.js';
+import { aplicarModo, ehModo, MODO_PADRAO, type ModoDeWorkflow } from './modos.js';
 import type { ConfiguracaoDeSpec } from './spec.js';
 
 export type Etapa = (typeof ETAPAS)[number];

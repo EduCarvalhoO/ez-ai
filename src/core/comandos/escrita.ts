@@ -29,10 +29,10 @@ import {
   PASTA_DOS_PACOTES,
   PASTA_LOCAL,
   type PacoteLido,
-  passoAPasso,
   pastaDoPacote,
   pastaLocalDoPacote,
   type ResultadoDoComando,
+  passoAPasso,
 } from './base.js';
 import { type CacheDaOrganizacao, carregarPoliticas, conteudoAnterior, explicarDecisao } from './politicas.js';
 import {

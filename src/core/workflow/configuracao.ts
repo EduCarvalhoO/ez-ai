@@ -12,8 +12,8 @@ import {
   type EtapaDesligavel,
   WORKFLOW_PADRAO,
 } from './motor.js';
+import { SPEC_PADRAO, type ConfiguracaoDeSpec } from './spec.js';
 import { type OrcamentoDoWorkflow, PROTECAO_PADRAO, type ProtecaoContraLaco, type SaidaExigida } from './protecao.js';
-import { type ConfiguracaoDeSpec, SPEC_PADRAO } from './spec.js';
 
 export const CAMINHO_DO_WORKFLOW = '.harness/workflow.json';
 const LIMITE_MAXIMO_DE_CICLOS = 5;

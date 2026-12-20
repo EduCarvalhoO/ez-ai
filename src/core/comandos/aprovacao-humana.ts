@@ -3,8 +3,8 @@
 // suporte, nada é gravado e a CLI continua sendo o caminho. O texto do diálogo é montado só com dados do log.
 
 import { lerAuditoria } from '../auditoria/registro.js';
-import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { estadoDoItem } from '../workflow/motor.js';
+import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import type { Contexto, ResultadoDoComando } from './base.js';
 import { carregarConfiguracaoDoWorkflow, registrarEtapa } from './workflow.js';
 
