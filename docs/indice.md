@@ -1,6 +1,6 @@
 # Índice da documentação
 
-> Status: Vivo · Atualizado: 2026-11-05 · Relacionados: [padrão de documentação](guias/padrao-de-documentacao.md)
+> Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [padrão de documentação](guias/padrao-de-documentacao.md)
 >
 > Leia este índice primeiro e abra só os documentos de que precisar. Uma linha por documento; ao criar ou mudar um doc, atualize a linha no mesmo PR (a skill `validar-docs` confere).
 
@@ -59,6 +59,7 @@
 | [guias/guia-do-aprovador.md](guias/guia-do-aprovador.md) | Como aprovar PR com aprovação própria: review no SHA da head, dois aprovadores, token de escopo mínimo e chamada do job |
 | [guias/runbook-langfuse.md](guias/runbook-langfuse.md) | Como subir o Langfuse self-host com Docker Compose (`ops/langfuse/`), ligar o `export` e operar |
 | [guias/runbook-assinatura.md](guias/runbook-assinatura.md) | Como publicar pacote assinado, gerar o SBOM do harness e renovar a raiz de confiança do Sigstore |
+| [guias/pacotes-da-empresa.md](guias/pacotes-da-empresa.md) | Como a empresa cria, assina (Sigstore público, privado ou chave), publica e instala pacotes próprios; GHES, espelho e catálogo |
 | [modelos/release-assinada.yml](modelos/release-assinada.yml) | Modelo de workflow de release: assina o hash do pacote (Sigstore) e, para o harness, SBOM + provenance (não ativo) |
 | [modelos/aprovacao.yml](modelos/aprovacao.yml) | Modelo do workflow do job de servidor e do ruleset ([modelos/ruleset.json](modelos/ruleset.json)) para copiar num projeto |
 | [specs/auditoria-e-evidencias.md](specs/auditoria-e-evidencias.md) | Evento de auditoria v0: envelope, tipos, evidência, consumo, encadeamento, aprovação própria e recusa de segredo |
@@ -82,6 +83,7 @@
 | [adr/0047-evidencia-conformidade-e-workspace.md](adr/0047-evidencia-conformidade-e-workspace.md) | ADR-0047: relatório de evidência para auditor, pacotes de policy por norma, matriz pública, leitura do APM e workspace de vários repositórios |
 | [adr/0048-endurecimento-pos-code-review.md](adr/0048-endurecimento-pos-code-review.md) | ADR-0048: endurecimento pós code review: último push pelo ruleset, G1/G3 só com terminal, log que só acrescenta e gira por tamanho |
 | [adr/0049-hub-de-auditoria-da-empresa.md](adr/0049-hub-de-auditoria-da-empresa.md) | ADR-0049: hub de auditoria da empresa num repositório Git, envio por dev (`audit ship`), evidência da empresa e arquivamento com âncora |
+| [adr/0050-pacotes-da-empresa-hosts-e-raizes-de-confianca.md](adr/0050-pacotes-da-empresa-hosts-e-raizes-de-confianca.md) | ADR-0050: hosts confiáveis (GHES, espelho), raízes de confiança (Sigstore privado, chave), `ez-ai package`, evidência assinada e afrouxamento do `workflow.json` |
 | [guias/auditoria-central.md](guias/auditoria-central.md) | Criar e proteger o hub de auditoria da empresa, enviar o log, conferir, gerar a evidência da empresa e arquivar meses |
 | [guias/relatorio-de-evidencia.md](guias/relatorio-de-evidencia.md) | Gerar e conferir o relatório de evidência, pacotes por norma, lockfile do APM e trabalho com vários repositórios |
 | [matriz-publica.md](matriz-publica.md) | Matriz pública do que cada ambiente bloqueia (gerada dos adapters por `npm run matrix`) |

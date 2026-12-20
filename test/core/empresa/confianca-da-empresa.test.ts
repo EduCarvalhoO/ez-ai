@@ -249,3 +249,16 @@ describe('assinatura por chave de ponta a ponta (verificador real)', () => {
     expect(impressaoDaChave(privada)).toBe(impressaoDaChave(publica));
   });
 });
+
+describe('API do GHES no job de servidor', () => {
+  it('só aceita GITHUB_API_URL de host ghes declarado na configuração da base', async () => {
+    const { apiDoGhes } = await import('../../../src/cli/main.js');
+    const comGhes = config({ trustedHosts: [{ host: 'ghe.acme.com', kind: 'ghes' }] });
+    const base = (texto?: string) => ({ read: async () => texto });
+    expect(await apiDoGhes(base(comGhes), undefined)).toBeUndefined();
+    expect(await apiDoGhes(base(comGhes), 'https://api.github.com')).toBeUndefined();
+    expect(await apiDoGhes(base(comGhes), 'https://ghe.acme.com/api/v3')).toBe('https://ghe.acme.com/api/v3');
+    await expect(apiDoGhes(base(config({})), 'https://ghe.acme.com/api/v3')).rejects.toThrow(/ghes/);
+    await expect(apiDoGhes(base(comGhes), 'https://evil.com/api/v3')).rejects.toThrow();
+  });
+});

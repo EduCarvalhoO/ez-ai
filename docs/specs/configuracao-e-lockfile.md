@@ -127,3 +127,11 @@ Vetor de teste fixo em `test/core/lockfile/hash.test.ts`, conferido com `sha256s
 ## Campo opcional `scan` (Sprint 18, ADR-0038)
 
 `"scan": { "blockFrom": "nunca" | "baixa" | "media" | "alta" }`. Sem o campo (ou com `never`) o scan de conteúdo só avisa; com um nível, achado igual ou mais grave recusa `plan`, `apply`, `update` e `validate --ci`. Campo aditivo: `configVersion` continua 0. O ambiente `agents-md` também passa a ser aceito em `environments` (e em `compatibilidade.ambientes` do manifesto).
+
+## Campos opcionais `trustedHosts`, `trustRoots` e `publicSigstore` (Sprint 32, ADR-0050)
+
+- `trustedHosts`: lista de `{ "host", "kind": "ghes" | "mirror", "mirrorOf"? }`. Sem ela, só `github.com`. Toda URL de `allowedSources`, de `packages.*.source` e de `catalog.repository` precisa ter host `github.com` ou declarado. `mirror` exige `mirrorOf` (`github.com` ou um `ghes` declarado); o manifesto do pacote espelhado cita o repositório original.
+- `trustRoots`: lista de `{ "name", "kind": "sigstore" | "key", "file": ".harness/trust/<arquivo>", "owners"? }`. `owners` (`https://<host>/<dono>`) é obrigatório em `key`. Nome `sigstore-public` é reservado.
+- `publicSigstore`: `false` desliga o Sigstore público; exige ao menos uma raiz.
+- `catalog` passa a aceitar `trustRoot` (raiz `key`) no lugar de `repositoryId` + `workflow`.
+- Lockfile: `signature.trustRoot` grava a raiz que conferiu; ausente = Sigstore público. Assinatura por chave fica `identity: "key:<raiz>"`, `issuer: "key"`.

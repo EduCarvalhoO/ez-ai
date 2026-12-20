@@ -135,3 +135,8 @@ Mudança de conteúdo de um arquivo com o mesmo caminho não aparece aqui: o dif
 ## Em aberto
 - Lista de destinos permitidos por tipo de componente (T2) e tradução de eventos e permissões por ambiente: contrato de adapter (F3).
 - Lista de permissão de programas (em vez de bloqueio) para pacotes de nível "comunidade": F7.
+
+## Repositório fora do github.com e `signature.trustRoot` (Sprint 32, ADR-0050)
+
+- `repository` aceita `https://<host>/<login>/<repo>`; se o host vale, quem decide é a configuração do projeto (`trustedHosts`).
+- `signature` tem duas formas: por workflow (`identity` + `issuer`, com `trustRoot` opcional para um Sigstore privado; no GHES o emissor é `https://<host>/_services/token`) ou só por chave (`{ "trustRoot": "<raiz>" }`, sem `identity` nem `issuer`).

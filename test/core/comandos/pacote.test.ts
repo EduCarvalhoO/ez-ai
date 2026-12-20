@@ -140,7 +140,7 @@ describe('package guide e utilitários', () => {
     expect(tipoPeloCaminho('.claude/agents/r.md', false)).toBe('agent');
     expect(tipoPeloCaminho('x/SKILL.md', false)).toBe('skill');
     expect(tipoPeloCaminho('docs/regra.md', false)).toBe('instruction');
-    expect(workflowDeRelease(true)).toContain('EZ_AI_SIGNING_KEY: ${{ secrets.EZ_AI_SIGNING_KEY }}');
+    expect(workflowDeRelease(true)).toContain(`EZ_AI_SIGNING_KEY: \${{ secrets.EZ_AI_SIGNING_KEY }}`);
     expect(workflowDeRelease(true)).not.toContain('id-token');
     expect(workflowDeRelease(false)).toContain('cosign sign-blob');
   });

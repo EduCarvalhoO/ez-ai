@@ -1,6 +1,8 @@
 // Portas do job de servidor (ADR-0028): arquivos da branch base via `git` local e fatos do PR/CI via API do GitHub.
-// Só leitura. O token vem do ambiente (nunca de argumento) e só vai para api.github.com; nada é logado.
+// Só leitura. O token vem do ambiente (nunca de argumento) e só vai para api.github.com ou para a API de um GHES que a
+// configuração da BASE declara (ADR-0050); nada é logado.
 
+import { PADRAO_HOST } from '../core/configuracao/hosts.js';
 import type { LeitorDaBase, ProvedorDoPr } from '../core/portas/index.js';
 import type { CheckRun, DadosDoPr, ProtecaoDaBase, ReviewDoPr } from '../core/servidor/conferir.js';
 import { type ExecutorDeGit, executorDoSistema } from './git.js';
@@ -10,7 +12,7 @@ const CAMINHO = /^[A-Za-z0-9._/-]{1,200}$/;
 const REPOSITORIO = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const SHA = /^[0-9a-f]{40}$/;
 const TIME = /^@[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
-const API = 'https://api.github.com';
+const API_PUBLICA = 'https://api.github.com';
 const PAGINAS = 5;
 const PRAZO_EM_MS = 30_000;
 
@@ -53,7 +55,12 @@ export interface OpcoesDoProvedor {
   readonly sha?: string;
   readonly token: string;
   readonly buscar?: Buscar;
+  /** API de um GitHub Enterprise Server (`https://<host>/api/v3`); ausente = api.github.com. */
+  readonly api?: string;
 }
+
+/** `https://<host>/api/v3` de um GHES; o host já foi conferido contra a configuração da base. */
+export const API_DO_GHES = new RegExp(`^https://(${PADRAO_HOST})/api/v3$`);
 
 const obj = (v: unknown): Record<string, unknown> =>
   typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {};
@@ -62,6 +69,8 @@ const texto = (v: unknown): string => (typeof v === 'string' ? v : '');
 export function criarProvedorDoPr(o: OpcoesDoProvedor): ProvedorDoPr {
   if (!REPOSITORIO.test(o.repository)) throw new Error(`repositório "${o.repository}" recusado.`);
   if (o.token === '') throw new Error('falta o token do GitHub (GITHUB_TOKEN) para o job de servidor.');
+  if (o.api !== undefined && !API_DO_GHES.test(o.api)) throw new Error(`API "${o.api}" recusada.`);
+  const API = o.api ?? API_PUBLICA;
   const buscar: Buscar = o.buscar ?? ((url, init) => fetch(url, init));
   const cabecalhos = {
     Authorization: `Bearer ${o.token}`,

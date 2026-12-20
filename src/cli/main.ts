@@ -6,7 +6,7 @@ import { adapterAgentsMd } from '../adapters/agents-md/index.js';
 import { adapterClaudeCode } from '../adapters/claude-code/index.js';
 import { adapterCopilot } from '../adapters/copilot/index.js';
 import { verificar } from '../core/comandos/verificar.js';
-import type { Contexto, ContextoDe, ContextoDoHub, Relogio, SistemaDeArquivos } from '../core/index.js';
+import type { Contexto, ContextoDe, ContextoDoHub, LeitorDaBase, Relogio, SistemaDeArquivos } from '../core/index.js';
 import {
   adicionar,
   aplicar,
@@ -45,6 +45,7 @@ import {
   listarWorkspace,
   mapaDaBase,
   matrizPublica,
+  validarConfiguracao,
   adicionarAoPacote,
   assinarPacote,
   conferirPacote,
@@ -81,6 +82,7 @@ import {
   criarIdentidade,
   criarIndiceSqlite,
   criarLeitorDaBase,
+  API_DO_GHES,
   criarProvedorDoPr,
   criarVerificadorSigstore,
   relogioDoSistema,
@@ -114,6 +116,25 @@ function opcoesDeInstalacao(a: Argumentos): OpcoesDeInstalacao {
     details: a.details,
     dryRun: a.dryRun,
   };
+}
+
+/**
+ * API do GitHub Enterprise Server para o job de servidor (ADR-0050): só quando `GITHUB_API_URL` (o runner do GHES
+ * define) aponta para um host `ghes` declarado na configuração da BASE. A head não decide para onde o token vai.
+ */
+export async function apiDoGhes(base: LeitorDaBase, url: string | undefined): Promise<string | undefined> {
+  if (url === undefined || url === '' || url === 'https://api.github.com') return undefined;
+  const host = API_DO_GHES.exec(url)?.[1];
+  const texto = await base.read('.harness/config.json');
+  const config = texto === undefined ? undefined : validarConfiguracao(texto);
+  if (
+    host === undefined ||
+    !config?.ok ||
+    !config.valor.trustedHosts.some((h) => h.host === host && h.kind === 'ghes')
+  ) {
+    throw new Error(`GITHUB_API_URL "${url}" não é a API de um host "ghes" declarado na configuração da base.`);
+  }
+  return url;
 }
 
 const USO_DO_PACOTE = [
@@ -424,17 +445,21 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       return listar(ctx);
     case 'validate':
       if (a.server) {
-        return validarNoServidor(ctx, {
-          base: criarLeitorDaBase(a.base ?? '', ctx.arquivos.raiz),
-          pr: criarProvedorDoPr({
-            repository: a.repo ?? '',
-            ...(a.pr !== undefined ? { pr: a.pr } : {}),
-            ...(a.sha ? { sha: a.sha } : {}),
-            token: process.env.GITHUB_TOKEN ?? '',
+        const base = criarLeitorDaBase(a.base ?? '', ctx.arquivos.raiz);
+        return apiDoGhes(base, process.env.GITHUB_API_URL).then((api) =>
+          validarNoServidor(ctx, {
+            base,
+            pr: criarProvedorDoPr({
+              repository: a.repo ?? '',
+              ...(a.pr !== undefined ? { pr: a.pr } : {}),
+              ...(a.sha ? { sha: a.sha } : {}),
+              token: process.env.GITHUB_TOKEN ?? '',
+              ...(api ? { api } : {}),
+            }),
+            requireEvidence: a.requireEvidence,
+            checksExigidos: a.checks,
           }),
-          requireEvidence: a.requireEvidence,
-          checksExigidos: a.checks,
-        });
+        );
       }
       return validar(ctx, { ci: a.ci, requireEvidence: a.requireEvidence });
     case 'plan':
