@@ -339,6 +339,16 @@ Decisão: hub de auditoria num repositório Git da empresa, aprovado no G1 ([ADR
 4. **Arquivar meses fechados.** **Entregue:** `ez-ai audit archive` com âncora local (`.harness/audit/anchor.json`); só meses fechados, enviados e sem item de workflow aberto.
 5. **Pendente:** envio automático, destino S3 ou servidor, assinatura do pacote, painel por cima do hub, identidade atestada pelo provedor (OIDC). Manual em PDF ganha a seção do hub (thread de lançamento).
 
+### Sprint 32: pacotes próprios da empresa (Eduardo, 2026-12-20)
+
+Decisão: G1 aprovado pelo Eduardo, num PR só ([ADR-0050](adr/0050-pacotes-da-empresa-hosts-e-raizes-de-confianca.md), [guia](guias/pacotes-da-empresa.md)). São as decisões D2 e D3 da análise de 2026-11-10.
+
+1. **Ajuda e criação de pacotes.** **Entregue:** `ez-ai package new|add|check|sign|guide`, ferramentas MCP `ez_pacote_*` e as skills `pacotes-da-empresa` e `ajuda-ez-ai` no `workflow-feature` v0.10.0.
+2. **Raiz de confiança configurável (D3).** **Entregue:** `trustRoots` (Sigstore privado ou chave EC/RSA), `publicSigstore: false`, raiz gravada no lockfile, catálogo assinado por chave.
+3. **Host confiável (D2).** **Entregue:** `trustedHosts` (`ghes`, `mirror`), job de servidor com a API do GHES declarada na base.
+4. **Acrescentados pelo Eduardo.** **Entregue:** `evidence --sign` e `evidence verify --key`; `workflow.json` comparado pelo significado (só afrouxar exige review).
+5. **Pendente:** publicar `workflow-feature` v0.10.0 assinado; packs OWASP, ISO 27001 e SOC 2 no catálogo oficial; seção do manual PDF; GitLab e Azure DevOps sob demanda.
+
 ### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
 
 - 2026-12-19: o próprio repositório não usava o ez-ai (sem `.harness/`); `ez-ai init` resolveu e o item `sprint-23` passou a ter etapas registradas.

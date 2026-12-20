@@ -255,7 +255,16 @@ export {
 } from './policy/mcp-parametros.js';
 export type { OpcoesDeEvidencia } from './comandos/evidencia.js';
 export { gerarEvidencia, verificarEvidencia } from './comandos/evidencia.js';
+export { assinarComChave, TIPOS_DE_CHAVE } from './assinatura/chave.js';
 export { matrizPublica } from './comandos/matriz.js';
+export {
+  adicionarAoPacote,
+  assinarPacote,
+  conferirPacote,
+  mostrarGuia,
+  novoPacote,
+  VARIAVEL_DA_CHAVE,
+} from './comandos/pacote.js';
 export type { ContextoDe, OpcoesDeInclusao } from './comandos/workspace.js';
 export {
   contextoDoWorkspace,

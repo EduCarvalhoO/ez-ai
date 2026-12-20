@@ -1,6 +1,7 @@
 // Catálogo de pacotes (ADR-0039): uma lista pesquisável, versionada em Git e assinada, nunca um registry. Este módulo é
 // puro: valida o `catalogo.json` (JSON não confiável) e busca nele. A verificação da assinatura e a leitura do Git
 // ficam no comando (`comandos/catalogo.ts`), que só chama estas funções DEPOIS que a assinatura conferiu.
+import { PADRAO_HOST } from '../configuracao/hosts.js';
 import { createHash } from 'node:crypto';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 
@@ -66,7 +67,8 @@ export type ResultadoDoCatalogo =
   | { readonly ok: false; readonly erro: string };
 
 const NOME = /^([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})$/;
-const REPOSITORIO = /^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+// Repositório em qualquer host bem formado: o `add` ainda exige o host confiável e a origem em `allowedSources`.
+const REPOSITORIO = new RegExp(`^https://${PADRAO_HOST}/([A-Za-z0-9][A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$`);
 const ETIQUETA = /^[a-z0-9][a-z0-9-]*$/;
 // Caracteres de controle e de formatação invisível (bidi, largura zero) nunca entram numa descrição.
 const INVISIVEL = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
@@ -82,7 +84,7 @@ function entradaDe(bruta: unknown, i: number): EntradaDoCatalogo | string {
   if (!n) return `${onde}.nome precisa ser <login>/<pacote>`;
   if (typeof repositorio !== 'string') return `${onde}.repositorio precisa ser texto`;
   const r = REPOSITORIO.exec(repositorio);
-  if (!r) return `${onde}.repositorio precisa ser https://github.com/<login>/<repo>`;
+  if (!r) return `${onde}.repositorio precisa ser https://<host>/<login>/<repo>`;
   if ((r[1] ?? '').toLowerCase() !== (n[1] ?? '').toLowerCase()) {
     return `${onde}: o repositório não é do mesmo dono do nome (ADR-0017)`;
   }

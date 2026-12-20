@@ -347,3 +347,41 @@ describe('search: endurecimento do catálogo (ADR-0040)', () => {
     expect((await procurarPacotes(ctx, { termos: ['revisao'] })).erros.join('')).toContain('mudou de commit');
   });
 });
+
+describe('search com catálogo assinado por chave da empresa (ADR-0050)', () => {
+  const RAIZ = { name: 'ana-chave', kind: 'key', file: '.harness/trust/ana.pub', owners: ['https://github.com/ana'] };
+  const comChave = CONFIG({
+    catalog: { repository: REPO, trustRoot: 'ana-chave' },
+    trustRoots: [RAIZ],
+  });
+
+  it('confere pela raiz de chave, sem pai do commit, e manda o material da raiz ao verificador', async () => {
+    const { ctx, pedidos } = projetoComCatalogo({
+      config: comChave,
+      project: { '.harness/trust/ana.pub': 'PEM-PUBLICA' },
+    });
+    const r = await procurarPacotes(ctx, { termos: ['revisao'] });
+    expect(r.code, r.erros.join('\n')).toBe(0);
+    expect(pedidos[0]?.raiz).toEqual({ kind: 'key', conteudo: 'PEM-PUBLICA' });
+    expect(pedidos[0]?.identity).toBe('key:ana-chave');
+  });
+
+  it('raiz que não cobre o dono do catálogo e arquivo ausente recusam', async () => {
+    const fora = CONFIG({
+      catalog: { repository: REPO, trustRoot: 'ana-chave' },
+      trustRoots: [{ ...RAIZ, owners: ['https://github.com/outra'] }],
+    });
+    const a = projetoComCatalogo({ config: fora, project: { '.harness/trust/ana.pub': 'PEM' } });
+    expect((await procurarPacotes(a.ctx, { termos: ['x'] })).code).toBe(1);
+    const b = projetoComCatalogo({ config: comChave });
+    expect((await procurarPacotes(b.ctx, { termos: ['x'] })).erros.join('\n')).toContain('não existe');
+  });
+
+  it('com o Sigstore público desligado, catálogo por workflow é recusado', async () => {
+    const { ctx } = projetoComCatalogo({
+      config: CONFIG({ publicSigstore: false, trustRoots: [RAIZ] }),
+      project: { '.harness/trust/ana.pub': 'PEM' },
+    });
+    expect((await procurarPacotes(ctx, { termos: ['x'] })).erros.join('\n')).toContain('desligou o Sigstore público');
+  });
+});

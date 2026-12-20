@@ -2,6 +2,7 @@
 // aprovadores, policy do projeto, config e lockfile mudados exigem review de aprovador da BASE; os checks do CI
 // são conferidos na API do provedor em vez do log local (que o agente escreve).
 
+import { assinanteEstavel } from '../assinatura/assinatura.js';
 import { NIVEIS_DE_CONFIANCA } from '../configuracao/confianca.js';
 import { validarConfiguracao } from '../configuracao/configuracao.js';
 import { validarLockfile } from '../lockfile/lockfile.js';
@@ -10,7 +11,9 @@ import type { LeitorDaBase, ProvedorDoPr } from '../portas/index.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { conferirNoServidor } from '../servidor/conferir.js';
 import { CAMINHO_DA_POLICY_DE_MCP } from '../policy/mcp-parametros.js';
-import { CAMINHO_DO_WORKFLOW } from '../workflow/configuracao.js';
+import { afrouxamentosDoWorkflow } from '../workflow/afrouxamento.js';
+import { CAMINHO_DO_WORKFLOW, validarConfiguracaoDoWorkflow } from '../workflow/configuracao.js';
+import { WORKFLOW_PADRAO } from '../workflow/motor.js';
 import {
   CAMINHO_DA_CONFIGURACAO,
   CAMINHO_DO_LOCKFILE,
@@ -27,8 +30,8 @@ export const CAMINHO_DA_POLICY_DO_PROJETO = '.harness/policy.json';
 /**
  * Quem controla o próprio job e os gates: mudar um deles no PR exige review de aprovador (T4, ADR-0028). O workflow
  * (`.harness/workflow.json`) liga e desliga etapas e saídas exigidas; a policy de MCP restringe parâmetros. Qualquer
- * mudança neles conta, inclusive endurecer, porque o job não distingue afrouxar de endurecer nesses arquivos (M1,
- * ADR-0048).
+ * mudança neles conta (M1, ADR-0048), salvo o workflow legível dos dois lados, comparado pelo significado: só afrouxar
+ * exige review (ADR-0050).
  */
 export const ARQUIVOS_DE_ENFORCEMENT = [
   '.github/workflows/aprovacao.yml',
@@ -105,17 +108,59 @@ export async function validarNoServidor(ctx: Contexto, opcoes: OpcoesDoServidor)
     if (cBase.organizationPolicy !== config.valor.organizationPolicy) {
       motivosDaConfig.push('organizationPolicy alterada ou removida em relação à base');
     }
+    // Hosts e raízes de confiança (ADR-0050): acrescentar ou mudar amplia quem pode publicar ou assinar.
+    for (const h of config.valor.trustedHosts) {
+      if (!cBase.trustedHosts.some((b) => JSON.stringify(b) === JSON.stringify(h))) {
+        motivosDaConfig.push(`host confiável acrescentado ou alterado: ${h.host}`);
+      }
+    }
+    for (const r of config.valor.trustRoots) {
+      const antes = cBase.trustRoots.find((b) => b.name === r.name);
+      const conteudo = await lerOuUndefined(ctx, r.file);
+      if (!antes || JSON.stringify(antes) !== JSON.stringify(r) || (await opcoes.base.read(r.file)) !== conteudo) {
+        motivosDaConfig.push(`raiz de confiança acrescentada ou alterada: ${r.name}`);
+      }
+    }
+    if (config.valor.publicSigstore && !cBase.publicSigstore) {
+      motivosDaConfig.push('Sigstore público religado em relação à base');
+    }
+    if (JSON.stringify(config.valor.catalog ?? null) !== JSON.stringify(cBase.catalog ?? null)) {
+      motivosDaConfig.push('catálogo alterado em relação à base');
+    }
   }
   // Assinatura travada na base que some ou muda na head afrouxa a proteção contra downgrade (ADR-0035).
   for (const antes of lBase?.packages ?? []) {
     if (!antes.signature) continue;
     const agora = lock.valor.packages.find((p) => p.name === antes.name);
-    if (agora && agora.signature?.identity.split('@')[0] !== antes.signature.identity.split('@')[0]) {
+    if (agora && (!agora.signature || assinanteEstavel(agora.signature) !== assinanteEstavel(antes.signature))) {
       motivosDaConfig.push(`${antes.name}: assinatura travada na base removida ou trocada`);
     }
   }
   const pr = await opcoes.pr.data(aprovadoresBase.filter((a) => a.startsWith('@')));
   const checkRuns = opcoes.requireEvidence && pr ? await opcoes.pr.checkRuns(pr.shaDaHead) : [];
+  const enforcementHead: Record<string, string | undefined> = Object.fromEntries(
+    await Promise.all(ARQUIVOS_DE_ENFORCEMENT.map(async (c) => [c, await lerOuUndefined(ctx, c)] as const)),
+  );
+  const enforcementBase: Record<string, string | undefined> = Object.fromEntries(
+    await Promise.all(ARQUIVOS_DE_ENFORCEMENT.map(async (c) => [c, await opcoes.base.read(c)] as const)),
+  );
+  // workflow.json pelo significado (ADR-0050): endurecer passa; afrouxar exige review, com o motivo campo a campo.
+  // Se um dos lados não é legível, continua valendo a regra do ADR-0048 (qualquer mudança exige review).
+  const wfHead = enforcementHead[CAMINHO_DO_WORKFLOW];
+  const wfBase = enforcementBase[CAMINHO_DO_WORKFLOW];
+  if (wfHead !== wfBase) {
+    const lerWf = (t: string | undefined) =>
+      t === undefined ? { ok: true as const, valor: WORKFLOW_PADRAO } : validarConfiguracaoDoWorkflow(t);
+    const h = lerWf(wfHead);
+    const b = lerWf(wfBase);
+    if (h.ok && b.ok) {
+      const afrouxou = afrouxamentosDoWorkflow(b.valor, h.valor);
+      for (const motivo of afrouxou) motivosDaConfig.push(`${CAMINHO_DO_WORKFLOW} afrouxado: ${motivo}`);
+      if (afrouxou.length === 0)
+        saida.push(`${CAMINHO_DO_WORKFLOW} mudou sem afrouxar (igual ou mais rígido): não exige review.`);
+      enforcementBase[CAMINHO_DO_WORKFLOW] = wfHead;
+    }
+  }
   const r = conferirNoServidor({
     aprovadoresHead,
     aprovadoresBase,
@@ -123,12 +168,8 @@ export async function validarNoServidor(ctx: Contexto, opcoes: OpcoesDoServidor)
     aprovacoesBase: lBase?.packages.flatMap((p) => p.ownApprovals) ?? [],
     policyHead: await lerOuUndefined(ctx, CAMINHO_DA_POLICY_DO_PROJETO),
     policyBase: await opcoes.base.read(CAMINHO_DA_POLICY_DO_PROJETO),
-    arquivosDeEnforcementHead: Object.fromEntries(
-      await Promise.all(ARQUIVOS_DE_ENFORCEMENT.map(async (c) => [c, await lerOuUndefined(ctx, c)] as const)),
-    ),
-    arquivosDeEnforcementBase: Object.fromEntries(
-      await Promise.all(ARQUIVOS_DE_ENFORCEMENT.map(async (c) => [c, await opcoes.base.read(c)] as const)),
-    ),
+    arquivosDeEnforcementHead: enforcementHead,
+    arquivosDeEnforcementBase: enforcementBase,
     motivosDaConfig,
     baseExiste: cBase !== undefined,
     pr,

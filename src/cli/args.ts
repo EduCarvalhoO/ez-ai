@@ -33,6 +33,7 @@ export const COMANDOS = [
   'workspace',
   'matrix',
   'hub',
+  'package',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -52,6 +53,9 @@ export const USO = [
   '                                        registra etapas e gates, confere a completude de um documento e lista itens abertos ou parados',
   '  knowledge index | search <query> [--limit <n>] | map [folder] | catalog [--kind <tipo>] | evaluate [--export] | questions [--dry-run] | serve',
   '                                        serve = servidor MCP (stdio) com search/open/map; fontes extras em .harness/knowledge.json; mapa C0, índice C1 (node:sqlite) e métricas',
+  '  package new <pasta> --name <login/pacote> --repository <url> [--trust-root <raiz>] [--description <texto>]',
+  '  package add <pasta> <arquivo-ou-pasta-da-skill> [--type <tipo>] [--id <id>] | check <pasta> | sign <pasta> | guide [tópico]',
+  '                                        cria, completa, confere (manifesto, scan, qualidade, assinatura), assina (EZ_AI_SIGNING_KEY) e explica a publicação de um pacote da empresa',
   '  hash-package <pasta>                   imprime o hash do conteúdo de uma pasta de pacote (o texto que o workflow de release assina com Sigstore)',
   '  scan [<login/pacote>|<pasta>] [--block low|medium|high]',
   '                                        varre o conteúdo dos pacotes atrás de Unicode oculto, comando remoto, URL de exfiltração, frontmatter perigoso e injeção de instrução; só avisa, salvo com --block ou "scan.blockFrom" na configuração (offline)',
@@ -72,7 +76,8 @@ export const USO = [
   '  audit repair                     sela a corrente quebrada do log de auditoria (guarda os originais em .harness/audit/sealed/) e recomeça do último evento íntegro; só a pessoa, nunca um agente; --dry-run só mostra',
   '  evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD] [--output <pasta>]',
   '                                   gera a pasta de evidencia para auditor (relatorio JSON e Markdown, trecho do log, manifesto com SHA-256) a partir do log, do lockfile, da policy e do apm.lock.yaml; offline; mapa de controles ISO 27001, SOC 2 e OWASP e RASCUNHO que so apoia, nao garante conformidade',
-  '  evidence verify <pasta> [--expect sha256:<hex>]   confere offline uma pasta de evidencia: hashes, corrente do log e coerencia do relatorio',
+  '  evidence verify <pasta> [--expect sha256:<hex>] [--key <chave-publica.pem>]   confere offline uma pasta de evidencia: hashes, corrente do log, coerencia do relatorio e, com --key, quem emitiu',
+  '  evidence --sign                  assina o manifesto da evidencia com a chave da empresa (variavel EZ_AI_SIGNING_KEY, EC P-256 ou RSA)',
   '  workspace init <nome> | add <repo> <caminho> [--role <papel>] [--description <texto>] | list | status | validate | context | evidence [--from ..] [--to ..]',
   '                                   trabalho que cruza repositorios (ex.: api e mobile): ez-ai-workspace.json lista os repos; cada um mantem o proprio .harness/',
   '  audit ship --hub <clone-do-hub> --repo <nome>',
@@ -135,6 +140,15 @@ export interface Argumentos {
   readonly description?: string;
   /** Clone do hub de auditoria da empresa (`audit ship|archive`, ADR-0049). */
   readonly hub?: string;
+  /** `package new` (ADR-0050): nome, repositório e raiz de chave do pacote; `package add`: tipo e id. */
+  readonly name?: string;
+  /** `evidence --sign`: assina o manifesto com EZ_AI_SIGNING_KEY; `evidence verify --key <pem>`: confere o emissor. */
+  readonly sign: boolean;
+  readonly key?: string;
+  readonly repository?: string;
+  readonly trustRoot?: string;
+  readonly type?: string;
+  readonly id?: string;
 }
 
 /** Quantos argumentos soltos (sem `--`) cada comando aceita; `undefined` = qualquer quantidade. */
@@ -170,6 +184,7 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   workspace: 3,
   matrix: 0,
   hub: 2,
+  package: 3,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -213,6 +228,13 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let papel: string | undefined;
   let descricao: string | undefined;
   let hub: string | undefined;
+  let nomeDoPacote: string | undefined;
+  let assinar = false;
+  let chave: string | undefined;
+  let repositorio: string | undefined;
+  let raiz: string | undefined;
+  let tipoDoComponente: string | undefined;
+  let idDoComponente: string | undefined;
   let estrito = false;
   let json = false;
   const aprovar: string[] = [];
@@ -266,8 +288,19 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--to' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace' || cmd === 'hub'))
       ate = resto[++i];
     else if (a === '--role' && valor !== undefined && cmd === 'workspace') papel = resto[++i];
-    else if (a === '--description' && valor !== undefined && (cmd === 'workspace' || cmd === 'hub'))
+    else if (
+      a === '--description' &&
+      valor !== undefined &&
+      (cmd === 'workspace' || cmd === 'hub' || cmd === 'package')
+    )
       descricao = resto[++i];
+    else if (a === '--sign' && cmd === 'evidence') assinar = true;
+    else if (a === '--key' && valor !== undefined && cmd === 'evidence') chave = resto[++i];
+    else if (a === '--name' && valor !== undefined && cmd === 'package') nomeDoPacote = resto[++i];
+    else if (a === '--repository' && valor !== undefined && cmd === 'package') repositorio = resto[++i];
+    else if (a === '--trust-root' && valor !== undefined && cmd === 'package') raiz = resto[++i];
+    else if (a === '--type' && valor !== undefined && cmd === 'package') tipoDoComponente = resto[++i];
+    else if (a === '--id' && valor !== undefined && cmd === 'package') idDoComponente = resto[++i];
     else if (a === '--strict' && cmd === 'quality') estrito = true;
     else if (a === '--json' && cmd === 'quality') json = true;
     else if (a === '--accept-permissions' && instala) acceptPermissions = true;
@@ -321,6 +354,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     details: detalhes,
     strict: estrito,
     json,
+    sign: assinar,
+    ...(chave ? { key: chave } : {}),
     ...(limite !== undefined ? { limit: limite } : {}),
     ...(tipo ? { kind: tipo } : {}),
     ...(bloquear ? { block: bloquear } : {}),
@@ -328,6 +363,11 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     ...(saida ? { output: saida } : {}),
     ...(de ? { from: de } : {}),
     ...(esperado ? { expect: esperado } : {}),
+    ...(nomeDoPacote ? { name: nomeDoPacote } : {}),
+    ...(repositorio ? { repository: repositorio } : {}),
+    ...(raiz ? { trustRoot: raiz } : {}),
+    ...(tipoDoComponente ? { type: tipoDoComponente } : {}),
+    ...(idDoComponente ? { id: idDoComponente } : {}),
     ...(ate ? { to: ate } : {}),
     ...(papel ? { role: papel } : {}),
     ...(descricao ? { description: descricao } : {}),

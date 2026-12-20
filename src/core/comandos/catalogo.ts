@@ -14,13 +14,15 @@ import {
   lerCatalogoVisto,
   textoDoCatalogoVisto,
 } from '../catalogo/catalogo.js';
+import { EMISSOR_DO_GITHUB, HOST_PUBLICO, partesDaUrl } from '../configuracao/hosts.js';
 import { canonizarRepositorio } from '../configuracao/origem.js';
+import { raizCobre } from '../configuracao/raizes.js';
 import { compararTags, resolverVersao } from '../resolucao/semver.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
+import { carregarConfianca } from './assinatura.js';
 import { type Contexto, carregarConfiguracao, type ResultadoDoComando } from './base.js';
 
 const e = escaparInvisiveis;
-const EMISSOR = 'https://token.actions.githubusercontent.com';
 const LIMITE_PADRAO = 10;
 const LIMITE_MAXIMO = 50;
 
@@ -38,10 +40,29 @@ export async function procurarPacotes(ctx: Contexto, o: OpcoesDeSearch): Promise
   const cat = config.valor.catalog;
   if (!cat) {
     return falha(
-      'o projeto não fixou um catálogo. Acrescente em .harness/config.json: "catalog": { "repository": "https://github.com/<owner>/<repo>", "workflow": "<arquivo>.yml" } e a origem em "allowedSources".',
+      'o projeto não fixou um catálogo. Acrescente em .harness/config.json: "catalog": { "repository": "https://github.com/<owner>/<repo>", "repositoryId": "<id>", "workflow": "<arquivo>.yml" } (ou "trustRoot" com a chave da empresa). Ajuda: ez-ai package guide.',
     );
   }
   const repositorio = canonizarRepositorio(cat.repository);
+  // Assinado por chave da empresa (ADR-0050) ou por workflow do GitHub público (ADR-0040): o projeto fixa qual.
+  let raizDaChave: string | undefined;
+  if (cat.trustRoot !== undefined) {
+    const confianca = await carregarConfianca(ctx, config.valor);
+    if (!confianca.ok) return falha(...confianca.erros);
+    const raiz = confianca.valor.raizes.find((r) => r.name === cat.trustRoot && r.kind === 'key');
+    if (!raiz || !raizCobre(raiz, repositorio)) {
+      return falha(`a raiz "${e(cat.trustRoot)}" do catálogo não existe ou não cobre ${e(repositorio)}.`);
+    }
+    raizDaChave = raiz.conteudo;
+  } else if (cat.workflow === undefined || cat.repositoryId === undefined) {
+    return falha('o catálogo precisa de "repositoryId" e "workflow" (assinatura por workflow) ou de "trustRoot".');
+  } else if (!config.valor.publicSigstore) {
+    return falha('o projeto desligou o Sigstore público; assine o catálogo com uma raiz de chave ("trustRoot").');
+  } else if (partesDaUrl(repositorio)?.host !== HOST_PUBLICO) {
+    return falha(
+      'catálogo fora do github.com precisa de "trustRoot" (chave da empresa): o Sigstore público não o assina.',
+    );
+  }
   // A origem do catálogo vale por si, pela configuração `catalogo`: NÃO precisa (nem deve) estar em "allowedSources",
   // que é a lista de onde se instalam pacotes. Misturar as duas daria a um catálogo o poder de origem de pacote.
   if (!ctx.verificador)
@@ -80,7 +101,8 @@ export async function procurarPacotes(ctx: Contexto, o: OpcoesDeSearch): Promise
       return falha(`a tag ${e(tag)} do catálogo mudou de commit desde a última vez; recusado.`);
     }
     // O bundle só pode ser gravado depois da assinatura: o certificado cita o commit anterior, pai do commit da tag.
-    commitAssinado = await ctx.git.paiDoCommit(repositorio, commit);
+    // Na assinatura por chave não há certificado com commit: o bundle prende só o conteúdo do catálogo.
+    commitAssinado = raizDaChave === undefined ? await ctx.git.paiDoCommit(repositorio, commit) : commit;
     // Só `catalogo.json` e o bundle, em bytes brutos: nada mais da árvore do repositório entra na máquina.
     lidos = await ctx.git.lerArquivosDe(
       repositorio,
@@ -105,18 +127,27 @@ export async function procurarPacotes(ctx: Contexto, o: OpcoesDeSearch): Promise
   // O hash cobre os bytes exatos do Git: nenhuma decodificação ou normalização entre o que foi assinado e o que se confere.
   const hash = hashDoCatalogo(bytes);
   // A identidade esperada é montada aqui, a partir do que o PROJETO fixou e da tag lida; nada vem do catálogo.
-  const identidade = `${repositorio}/.github/workflows/${cat.workflow}@refs/tags/${tag}`;
-  if (!identidadeDoRepositorio(identidade, repositorio)) return falha('workflow do catálogo inválido na configuração.');
+  const identidade =
+    raizDaChave === undefined
+      ? `${repositorio}/.github/workflows/${cat.workflow}@refs/tags/${tag}`
+      : `key:${cat.trustRoot}`;
+  if (raizDaChave === undefined && !identidadeDoRepositorio(identidade, repositorio)) {
+    return falha('workflow do catálogo inválido na configuração.');
+  }
   let conferido: Awaited<ReturnType<NonNullable<Contexto['verificador']>['verificar']>>;
   try {
-    conferido = await ctx.verificador.verificar({
-      bundle,
-      artefato: hash,
-      identity: identidade,
-      issuer: EMISSOR,
-      idDoRepositorio: cat.repositoryId,
-      commit: commitAssinado,
-    });
+    conferido = await ctx.verificador.verificar(
+      raizDaChave === undefined
+        ? {
+            bundle,
+            artefato: hash,
+            identity: identidade,
+            issuer: EMISSOR_DO_GITHUB,
+            ...(cat.repositoryId !== undefined ? { idDoRepositorio: cat.repositoryId } : {}),
+            commit: commitAssinado,
+          }
+        : { bundle, artefato: hash, identity: identidade, issuer: 'key', raiz: { kind: 'key', conteudo: raizDaChave } },
+    );
   } catch (erro: unknown) {
     conferido = { ok: false, reason: erro instanceof Error ? erro.message : String(erro) };
   }

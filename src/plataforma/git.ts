@@ -6,10 +6,15 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { PADRAO_HOST } from '../core/configuracao/hosts.js';
 import type { Git } from '../core/portas/index.js';
 import { escaparInvisiveis } from '../core/seguranca/caminhos.js';
 
-const REPOSITORIO = /^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/;
+// O host vem do núcleo, que só chega aqui com github.com ou um host de `trustedHosts` (ADR-0050). Aqui só a forma:
+// https, nome DNS sem porta, usuário nem IP literal.
+const REPOSITORIO = new RegExp(
+  `^https://${PADRAO_HOST}/[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}$`,
+);
 const TAG = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 // Caminho de arquivo na raiz do repositório, sem diretório e sem começar por `-` (nunca vira opção do git).
@@ -74,7 +79,7 @@ export const executorDoSistema: ExecutorDeGit = async (argumentos, cwd, binario,
 
 function exigirRepositorio(repositorio: string): void {
   if (!REPOSITORIO.test(repositorio)) {
-    throw new Error(`origem "${escaparInvisiveis(repositorio)}" recusada: só https://github.com/<login>/<repo>.`);
+    throw new Error(`origem "${escaparInvisiveis(repositorio)}" recusada: só https://<host>/<login>/<repo>.`);
   }
 }
 

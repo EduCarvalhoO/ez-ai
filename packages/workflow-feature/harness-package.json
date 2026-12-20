@@ -1,12 +1,12 @@
 {
   "manifestVersion": 0,
   "name": "educarvalhoo/workflow-feature",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Workflow de feature com gates: ficha, revisão da documentação, execução, revisão de código e entrega",
   "license": "FSL-1.1-ALv2",
   "repository": "https://github.com/educarvalhoo/workflow-feature",
   "signature": {
-    "identity": "https://github.com/educarvalhoo/workflow-feature/.github/workflows/release-assinada.yml@refs/tags/v0.9.0",
+    "identity": "https://github.com/educarvalhoo/workflow-feature/.github/workflows/release-assinada.yml@refs/tags/v0.10.0",
     "issuer": "https://token.actions.githubusercontent.com"
   },
   "components": [
@@ -16,6 +16,8 @@
     { "id": "depuracao-estruturada", "type": "skill", "file": "skills/depuracao-estruturada/SKILL.md" },
     { "id": "gotchas-do-projeto", "type": "skill", "file": "skills/gotchas-do-projeto/SKILL.md" },
     { "id": "linguagem-natural", "type": "skill", "file": "skills/linguagem-natural/SKILL.md" },
+    { "id": "pacotes-da-empresa", "type": "skill", "file": "skills/pacotes-da-empresa/SKILL.md" },
+    { "id": "ajuda-ez-ai", "type": "skill", "file": "skills/ajuda-ez-ai/SKILL.md" },
     { "id": "cartografo", "type": "agent", "file": "agentes/cartografo.md" },
     { "id": "arquiteto", "type": "agent", "file": "agentes/arquiteto.md" },
     { "id": "implementador", "type": "agent", "file": "agentes/implementador.md" },
