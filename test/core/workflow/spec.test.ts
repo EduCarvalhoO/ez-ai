@@ -138,15 +138,27 @@ describe('rastreabilidade (AC-5)', () => {
       'specs/f/plan.md': plano,
       'specs/f/tasks.md': tarefas,
     };
-    const falta = await rastrearSpec(ctx({ ...base, 'test/r.test.ts': "it('AC-1 grava', () => {})" }), 'f');
+    const falta = await rastrearSpec(ctx({ ...base, 'test/r.test.ts': "// item f\nit('AC-1 grava', () => {})" }), 'f');
     expect(falta.code).toBe(1);
     expect(falta.erros.join('\n')).toMatch(/sem teste.*AC-2/);
     const tudo = await rastrearSpec(
-      ctx({ ...base, 'test/r.test.ts': "it('AC-1 grava', () => {}); it('AC-2 recusa', () => {})" }),
+      ctx({ ...base, 'test/r.test.ts': "// item f\nit('AC-1 grava', () => {}); it('AC-2 recusa', () => {})" }),
       'f',
     );
     expect(tudo.code).toBe(0);
     const semArquivos = await rastrearSpec(ctx({ 'specs/f/spec.md': BOA }), 'f');
     expect(semArquivos.erros.join('\n')).toMatch(/faltam arquivos da spec/);
+  });
+
+  it('AC-5 teste que só cita AC-n de outro item não conta (sprint 27)', async () => {
+    const base = { 'specs/exportar/spec.md': BOA, 'specs/exportar/plan.md': plano, 'specs/exportar/tasks.md': tarefas };
+    const outro = "// item sprint-26-sdd\nit('AC-1 x', () => {}); it('AC-2 y', () => {})";
+    const r = await rastrearSpec(ctx({ ...base, 'test/outro.test.ts': outro }), 'exportar');
+    expect(r.code).toBe(1);
+    expect(r.erros.join('\n')).toMatch(/sem teste do item.*AC-1, AC-2/);
+    const porNome = await rastrearSpec(ctx({ ...base, 'test/exportar.test.ts': outro }), 'exportar');
+    expect(porNome.code).toBe(0);
+    const parecido = await rastrearSpec(ctx({ ...base, 'test/z.test.ts': outro + '\n// exportar-csv' }), 'exportar');
+    expect(parecido.code).toBe(1);
   });
 });
