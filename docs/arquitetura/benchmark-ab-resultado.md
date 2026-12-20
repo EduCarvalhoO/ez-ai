@@ -1,8 +1,8 @@
-# Benchmark A/B: resultado da rodada 1
+# Benchmark A/B: resultado das rodadas 1 a 3
 
-> Status: Vivo · Atualizado: 2026-12-19 · Relacionados: [protocolo](../guias/benchmark-ab.md), [roadmap](../roadmap.md#evolução-pós-feedback-decisões-do-eduardo-em-2026-12-19), [tarefas de referência](../../benchmark/tasks.json)
+> Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [protocolo](../guias/benchmark-ab.md), [roadmap](../roadmap.md#evolução-pós-feedback-decisões-do-eduardo-em-2026-12-19), [tarefas de referência](../../benchmark/tasks.json)
 
-## Resumo
+## Resumo da rodada 1
 Uma tarefa, uma execução por grupo (n=1): **os dois grupos atenderam os 4 critérios e entregaram código equivalente; o grupo A (com ez-ai) gastou cerca de 4 vezes mais tokens e deu mais passos, em troca de rastro de auditoria e dois portões humanos.** Uma execução só é indício, não prova.
 
 ## Como foi feito
@@ -35,3 +35,63 @@ Uma tarefa, uma execução por grupo (n=1): **os dois grupos atenderam os 4 crit
 
 ## Leitura
 Em uma tarefa pequena, o workflow custou mais e não melhorou o resultado visível. O que ele deu foi controle (aprovação humana registrada, ordem das etapas, auditoria). O ganho esperado aparece em tarefas maiores ou em equipe, onde o retrabalho e a falta de rastro pesam; é isso que as próximas rodadas devem medir (tarefas 2 e 3, duas execuções por grupo, revisão independente).
+
+# Rodadas 2 e 3 (Sprint 24 e SDD da Sprint 26)
+
+## Resumo
+Com tarefas maiores e duas versões do workflow, **o ez-ai gastou de 1,2 a 2,9 vezes os tokens de saída e de 0,8 a 3,3 vezes o tempo ativo do grupo B (o custo cresce com o tamanho da tarefa), sem entregar mais critérios nem menos achados de revisão**: todas as 9 execuções atenderam todos os critérios, e a revisão independente achou 0 problemas altos em todas. O que o ez-ai deu a mais foi rastro (spec, plano, tarefas, log de etapas e gates). O modelo SDD (spec antes do código, com nota) não mudou o resultado: todas as specs tiraram 100 de 100 na primeira rodada e a clarificação nunca perguntou nada. n=1 por célula: é indício de proporção, não prova.
+
+## Como foi feito
+- **Base:** pré-SDD no commit `f1a884b`, grupo A com `workflow-feature` 0.7.0; SDD em `origin/develop` (`d5e8179`), `workflow-feature` 0.9.0. As duas tarefas (`cost-por-item` e `workflow-history`) não existem em nenhuma das bases, então o código pedido é o mesmo.
+- **Quem executou:** subagentes do Claude (um por pasta, modelo `claude-opus-5-5` em todos), por decisão do Eduardo. Exceção: `A-leve-cost-por-item-1` pré-SDD foi uma sessão manual no Claude Desktop (mesmo modelo).
+- **Tokens:** `ez-ai usage` sobre o transcript do subagente (todas as respostas depois do pedido, inclusive as retomadas após cada gate). Tempo ativo: soma da duração das chamadas do subagente, sem a espera do Eduardo nos gates.
+- **Gates:** `G1` e `G3` do Eduardo só na primeira execução SDD (`G1`); nas demais, aprovação antecipada por escrito do Eduardo (2026-12-20 00:18Z), registrada com o agente `previa-eduardo` (no log o ator é `agent`, não `human`). `E1` foi registrada por mim (agente `benchmark`) com o modo do grupo.
+- **Revisão independente:** 9 sessões novas (modelo Sonnet), cegas ao grupo, mesma instrução: critérios, `vitest` nos arquivos alterados, `tsc` e lista de problemas reais com severidade.
+- **Tarefa descartada:** `corrigir-mensagem-de-erro` já estava atendida no código (a mensagem do `add` cita os dois formatos desde a Sprint 16); o agente só acrescentou um teste. Não serve de referência e deve ser trocada em `benchmark/tasks.json`.
+
+## Resultado por tarefa
+**`cost-por-item`** (5 critérios)
+
+| Grupo | Tokens de saída | Cache lido | Tempo ativo | Arquivos (linhas) | Testes | Achados (alta/média/baixa) |
+|---|---|---|---|---|---|---|
+| B (texto comum) | 11.072 | 2,55 mi | 4,3 min | 7 (+89/−12) | todos passam | 0/1/2 |
+| A leve, pré-SDD (sessão manual) | 12.727 | 1,97 mi | cerca de 3,6 min | 7 (+78/−11) | 1 falha conhecida¹ | 0/0/2 |
+| A leve, SDD | 19.261 | 4,14 mi | 6,1 min | 6 (+92/−10) | 1 falha conhecida¹ | 0/0/3 |
+| A médio, SDD | 20.998 | 4,01 mi | 6,8 min | 6 (+95/−10) | 1 falha conhecida¹ | 0/0/4 |
+
+**`workflow-history`** (4 critérios revisados; o quinto era "checks passam")
+
+| Grupo | Tokens de saída | Cache lido | Tempo ativo | Arquivos (linhas) | Testes | Achados (alta/média/baixa) |
+|---|---|---|---|---|---|---|
+| B (texto comum) | 9.215 | 1,78 mi | 3,0 min | 10 (+102/−3) | todos passam | 0/0/3 |
+| A leve, pré-SDD | 20.938 | 6,05 mi | 5,6 min | 8 + 1 novo (+76/−3) | 1 falha conhecida¹ | 0/0/3 |
+| A leve, SDD | 19.398 | 4,77 mi | 6,5 min | 7 + 1 novo (+69/−2) | 1 falha conhecida¹ | 0/1/3 |
+| A médio, SDD² | 27.145 | 5,99 mi | 9,5 min | 11 + 1 novo (+87/−5) | 1 falha conhecida¹ | 0/0/3 |
+| A complexo, SDD² | 25.681 | 6,12 mi | 9,8 min | 9 + 1 novo (+79/−6) | 1 falha conhecida¹ | 0/1/2 |
+
+Todos atenderam 100% dos critérios (5 de 5 em `cost-por-item`, 4 de 4 em `workflow-history`) na revisão independente.
+
+## Proporção, ez-ai contra B
+| Medida | `cost-por-item` | `workflow-history` |
+|---|---|---|
+| Tokens de saída | 1,2× (leve manual) a 1,9× (médio SDD) | 2,1× (leve SDD) a 2,9× (médio SDD); 2,3× no leve pré-SDD |
+| Cache lido | 0,8× a 1,6× | 2,7× a 3,4× |
+| Tempo ativo | 0,8× a 1,6× | 1,9× a 3,3× |
+| Achados médios | 0 (A) contra 1 (B) | 0 a 1 (A) contra 0 (B) |
+
+Quanto maior a tarefa, maior o custo relativo; o modo mais pesado (médio, complexo) não trouxe menos achados que o leve.
+
+## Achados do próprio benchmark
+1. **Clarificação nunca exercida:** as 5 specs SDD tiraram 100 de 100 na primeira rodada (mínimo 60, 75 ou 85) e não geraram perguntas. A rubrica determinística é fácil de bater quando o agente escreve a spec sozinho a partir de critérios já claros; o efeito da clarificação só aparece com pedidos vagos. Vale testar com pedidos propositalmente incompletos.
+2. **`workflow trace` fraco:** passa antes de existir qualquer teste do item, porque conta `AC-n` em qualquer arquivo de teste e os mesmos IDs aparecem em testes de outros itens. Não prova rastreabilidade por item.
+3. **Falha fixa do grupo A (¹):** `componentes-do-repositorio.test.ts` falha porque os agentes e skills do pacote instalados em `.claude/` têm `name` diferente do arquivo (achado "init no próprio repo", o mesmo da rodada 1). O agente registra o G2 como `verified` mesmo assim, e a pessoa só enxerga isso se ler o relato.
+4. **Lint não roda dentro de `.tmp/`:** o `biome.json` exclui `!**/.tmp`, então `npm run lint` não processa arquivos nas cópias do benchmark; rodou-se `npx biome lint src test`.
+5. **Medianos reais da revisão:** em `cost`, `--item ""` mostra o log inteiro sem aviso (B); em `history`, a lista de ferramentas MCP do guia `linguagem-natural-na-ide.md` não citava `ez_historico` (A leve SDD) e o nome do item é validado por uma regex que o `workflow step` não aplica (A complexo).
+
+## Limites
+- n=1 por célula; só duas tarefas.
+- ² Subagente não abre subagentes: nos modos médio e complexo o mesmo agente fez arquiteto, implementador e revisor, então a revisão da E4 não foi independente e o modo ficou subestimado.
+- Mistura de executores: uma célula foi sessão manual; as outras, subagentes. Tempo e tokens da célula manual não são estritamente comparáveis.
+- G1 e G3 por aprovação antecipada nas execuções SDD (menos a primeira); o tempo de espera humana ficou de fora de propósito.
+- Os revisores usaram Sonnet; os executores, Opus. Os achados "baixos" variam entre revisores e não devem ser comparados um a um.
+- Clarificação respondida por mim a partir de `benchmark/tasks.json` (nenhuma pergunta chegou a ser feita).

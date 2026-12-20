@@ -50,7 +50,7 @@
 | [arquitetura/modelo-de-ameacas.md](arquitetura/modelo-de-ameacas.md) | Ameaças STRIDE com severidade, controle, fase e teste previsto; riscos residuais aceitos |
 | [arquitetura/validacao-e-simulacao-sprint-16.md](arquitetura/validacao-e-simulacao-sprint-16.md) | Validação da estrutura e simulação de uso da CLI: atritos, correções feitas e próximos passos priorizados |
 | [arquitetura/matriz-de-capacidades.md](arquitetura/matriz-de-capacidades.md) | O que Claude Code e Copilot suportam (agentes, skills, hooks, MCP, permissões), com fonte, data e lacunas de enforcement |
-| [arquitetura/benchmark-ab-resultado.md](arquitetura/benchmark-ab-resultado.md) | Resultado da rodada 1 do benchmark A/B (com e sem ez-ai): tabela, limites e leitura |
+| [arquitetura/benchmark-ab-resultado.md](arquitetura/benchmark-ab-resultado.md) | Resultado do benchmark A/B (com e sem ez-ai), rodadas 1 a 3: tabelas por tarefa, proporção, achados e limites |
 | [guias/padrao-de-documentacao.md](guias/padrao-de-documentacao.md) | Caminhos, estrutura, fluxo e checklist de documentação |
 | [guias/padrao-de-agentes-e-skills.md](guias/padrao-de-agentes-e-skills.md) | Onde e como criar agentes, skills e rules; checklist de qualidade (`ez-ai quality`) e padrão de scripts; inventário (inclui os agentes `painel` e `professor`) |
 | [guias/time-de-agentes.md](guias/time-de-agentes.md) | Papéis, fluxo com gates, handoffs, definição de pronto e encerramento (agente `painel`) e decisões didáticas (agente `professor`) |
