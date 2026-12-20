@@ -32,7 +32,7 @@ import {
   guardarToken,
   iniciarServidorDoHub,
   lerToken,
-  cloneDentroDoProjeto,
+  cloneForaDoProjeto,
   limparPacotesIncompletos,
   loginPorDispositivo,
   pastaDosTokens,
@@ -146,11 +146,14 @@ export async function enviarEPublicar(
 ): Promise<ResultadoDoComando> {
   if (h.clone && h.push && !o.dryRun) {
     // Clone dentro da pasta de trabalho: o agente escreveria o .git/config dele (programas que o git executa).
-    if (await cloneDentroDoProjeto(h.clone, ctx.arquivos.raiz, deps.gitDoHub ?? executorDoHub)) {
+    const real = await cloneForaDoProjeto(h.clone, ctx.arquivos.raiz, deps.gitDoHub ?? executorDoHub);
+    if (real === undefined) {
       return falha(
         `o clone do hub (${h.clone}) está dentro do projeto; para o push automático, deixe-o ao lado (ex.: "../ez-ai-auditoria").`,
       );
     }
+    // Daqui em diante o git roda no caminho real, resolvido uma vez: um link trocado no meio não muda o repositório.
+    h = { ...h, clone: real };
     // Dois gatilhos ao mesmo tempo (fim de sessão e etapa) não podem limpar o pacote que o outro está gravando.
     const trava = await travar(ctx, deps);
     if (trava === undefined)
@@ -170,9 +173,19 @@ function destinoEmLoopback(cfg: ConfiguracaoDoDestino): boolean {
   const url = d.kind === 'server' ? d.url : d.kind === 's3' ? d.endpoint : undefined;
   if (url === undefined) return false;
   try {
-    const host = new URL(url).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    const host = new URL(url).hostname
+      .replace(/^\[|\]$/g, '')
+      .replace(/\.$/, '')
+      .toLowerCase();
     return (
-      host === 'localhost' || host.endsWith('.localhost') || host === '::1' || /^127\./.test(host) || host === '0.0.0.0'
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host === '::1' ||
+      host === '::' ||
+      host.startsWith('::ffff:7f') ||
+      host.startsWith('::ffff:127.') ||
+      /^127\./.test(host) ||
+      host === '0.0.0.0'
     );
   } catch {
     return true;

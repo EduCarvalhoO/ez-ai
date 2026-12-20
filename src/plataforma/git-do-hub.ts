@@ -196,27 +196,50 @@ export async function limparPacotesIncompletos(
   return tirados;
 }
 
+const semCaixa = (p: string): string =>
+  process.platform === 'win32' || process.platform === 'darwin' ? p.toLowerCase() : p;
+
 /** Caminho real, comparável: sem symlink e, no Windows e no macOS (sistemas que não diferenciam caixa), em minúsculas. */
 async function caminhoReal(p: string): Promise<string> {
-  const real = await realpath(p).catch(() => resolve(p));
-  return process.platform === 'win32' || process.platform === 'darwin' ? real.toLowerCase() : real;
+  return semCaixa(await realpath(p).catch(() => resolve(p)));
 }
 
-async function dentroDe(alvo: string, raiz: string): Promise<boolean> {
-  const rel = relative(await caminhoReal(raiz), await caminhoReal(alvo));
+function relativoDentro(rel: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
+async function dentroDe(alvo: string, raiz: string): Promise<boolean> {
+  return relativoDentro(relative(await caminhoReal(raiz), await caminhoReal(alvo)));
+}
+
 /**
- * O clone do hub (ou o `.git` dele) está dentro do projeto? Lá o agente escreveria o `.git/config` e os
- * `.gitattributes` (programas que o git executa no add, commit e push). Confere pelo caminho real, não pelo texto.
+ * Onde o git do hub vai rodar: o caminho real do clone, resolvido uma vez (as chamadas seguintes usam este caminho, sem
+ * link no meio que o agente possa trocar). Recusa (`undefined`) se o clone, pelo texto ou pelo caminho real, ou o
+ * `.git` dele (gitdir e commondir) ficam dentro do projeto: lá o agente escreveria o `.git/config` e os
+ * `.gitattributes` (programas que o git executa no add, commit e push).
  */
+export async function cloneForaDoProjeto(
+  clone: string,
+  raizDoProjeto: string,
+  git: ExecutorDoHub = executorDoHub,
+): Promise<string | undefined> {
+  if (relativoDentro(relative(semCaixa(resolve(raizDoProjeto)), semCaixa(resolve(clone))))) return undefined;
+  if (await dentroDe(clone, raizDoProjeto)) return undefined;
+  const real = await realpath(clone).catch(() => resolve(clone));
+  for (const pedido of ['--absolute-git-dir', '--git-common-dir']) {
+    const r = await git(['rev-parse', pedido], real);
+    if (r.code !== 0) continue;
+    const dir = resolve(real, r.stdout.trim());
+    if (await dentroDe(dir, raizDoProjeto)) return undefined;
+  }
+  return real;
+}
+
+/** `true` se o clone do hub fica dentro do projeto (veja `cloneForaDoProjeto`). */
 export async function cloneDentroDoProjeto(
   clone: string,
   raizDoProjeto: string,
   git: ExecutorDoHub = executorDoHub,
 ): Promise<boolean> {
-  if (await dentroDe(clone, raizDoProjeto)) return true;
-  const gitDir = await git(['rev-parse', '--absolute-git-dir'], clone);
-  return gitDir.code === 0 && (await dentroDe(gitDir.stdout.trim(), raizDoProjeto));
+  return (await cloneForaDoProjeto(clone, raizDoProjeto, git)) === undefined;
 }

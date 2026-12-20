@@ -1,6 +1,6 @@
 // Sprint 34 (ADR-0052): o ez-ai faz sozinho os passos que o dev fazia à mão.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -186,6 +186,11 @@ describe('push automático do hub em Git', () => {
     expect(await cloneDentroDoProjeto(fora, raiz, git)).toBe(false);
     const gitDentro: ExecutorDoHub = async () => ({ code: 0, stdout: `${join(raiz, 'hub', '.git')}\n`, stderr: '' });
     expect(await cloneDentroDoProjeto(fora, raiz, gitDentro)).toBe(true);
+    // Link DENTRO do projeto apontando para um clone de fora: recusado pelo texto (o agente trocaria o link).
+    symlinkSync(fora, join(raiz, 'link-hub'), process.platform === 'win32' ? 'junction' : 'dir');
+    expect(await cloneDentroDoProjeto(join(raiz, 'link-hub'), raiz, git)).toBe(true);
+    const { cloneForaDoProjeto } = await import('../../src/plataforma/index.js');
+    expect(await cloneForaDoProjeto(join(fora, '.'), raiz, git)).toBe(realpathSync(fora));
   });
 
   it('tira só pacote incompleto e nunca commitado (Git de verdade)', async () => {
