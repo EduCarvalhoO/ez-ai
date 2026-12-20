@@ -3,6 +3,7 @@
 // argumentos em array e caminhos depois de `--`. Também tira um pacote incompleto que nunca foi commitado (queda no
 // meio do envio), o mesmo passo que o guia mandava fazer à mão com `git clean`.
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { realpath, rm, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
@@ -48,7 +49,12 @@ export const executorDoHub: ExecutorDoHub = (argumentos, cwd) =>
         resolver({
           code: codigo,
           stdout: String(stdout),
-          stderr: semGit ? 'git não encontrado no PATH; instale o Git.' : String(stderr),
+          // ENOENT também vem de pasta de trabalho que não existe (o processo nem sobe).
+          stderr: semGit
+            ? existsSync(cwd)
+              ? 'git não encontrado no PATH; instale o Git.'
+              : `a pasta ${cwd} não existe`
+            : String(stderr),
         });
       },
     );

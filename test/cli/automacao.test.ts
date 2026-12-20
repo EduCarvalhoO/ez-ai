@@ -180,7 +180,7 @@ describe('push automático do hub em Git', () => {
     const fora = mkdtempSync(join(tmpdir(), 'ez-fora-'));
     temporarias.push(raiz, fora);
     mkdirSync(join(raiz, 'hub'));
-    symlinkSync(join(raiz, 'hub'), join(fora, 'atalho'), 'dir');
+    symlinkSync(join(raiz, 'hub'), join(fora, 'atalho'), process.platform === 'win32' ? 'junction' : 'dir');
     const git: ExecutorDoHub = async () => ({ code: 1, stdout: '', stderr: '' });
     expect(await cloneDentroDoProjeto(join(fora, 'atalho'), raiz, git)).toBe(true);
     expect(await cloneDentroDoProjeto(fora, raiz, git)).toBe(false);
