@@ -2,8 +2,8 @@
 // do G3, login OIDC, chaves de aprovador e servidor do hub. Só compõe: as decisões ficam no núcleo.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { mkdir, open, rm, stat, writeFile } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 import {
   aprovarComChave,
   arquivarNoHub,
@@ -143,6 +143,53 @@ export async function enviarEPublicar(
   o: { readonly dryRun: boolean; readonly arquivar?: boolean },
   deps: DependenciasDaEmpresa,
 ): Promise<ResultadoDoComando> {
+  if (h.clone && h.push && !o.dryRun) {
+    // Clone dentro da pasta de trabalho: o agente escreveria o .git/config dele (programas que o git executa).
+    const raiz = resolve(ctx.arquivos.raiz);
+    if (h.clone === raiz || h.clone.startsWith(`${raiz}${sep}`)) {
+      return falha(
+        `o clone do hub (${h.clone}) está dentro do projeto; para o push automático, deixe-o ao lado (ex.: "../ez-ai-auditoria").`,
+      );
+    }
+    // Dois gatilhos ao mesmo tempo (fim de sessão e etapa) não podem limpar o pacote que o outro está gravando.
+    const trava = await travar(ctx, deps);
+    if (trava === undefined)
+      return { code: 0, output: ['outro envio deste projeto está em andamento; nada feito agora.'], erros: [] };
+    try {
+      return await enviarEPublicarSemTrava(ctx, h, o, deps);
+    } finally {
+      await trava();
+    }
+  }
+  return enviarEPublicarSemTrava(ctx, h, o, deps);
+}
+
+/** Trava exclusiva por projeto em ~/.ez-ai/sync/<id>.lock; trava com mais de 10 minutos é de um envio que morreu. */
+async function travar(ctx: Contexto, deps: DependenciasDaEmpresa): Promise<(() => Promise<void>) | undefined> {
+  if (deps.pastaDoEstado === null) return async () => undefined;
+  const pasta = deps.pastaDoEstado ?? pastaDosTokens();
+  const caminho = `${arquivoDoEstado(ctx.arquivos.raiz, pasta)}.lock`;
+  await mkdir(join(pasta, 'sync'), { recursive: true, mode: 0o700 });
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    try {
+      const fd = await open(caminho, 'wx', 0o600);
+      await fd.close();
+      return () => rm(caminho, { force: true });
+    } catch {
+      const info = await stat(caminho).catch(() => undefined);
+      if (info && Date.now() - info.mtimeMs > 10 * 60 * 1000) await rm(caminho, { force: true });
+      else return undefined;
+    }
+  }
+  return undefined;
+}
+
+async function enviarEPublicarSemTrava(
+  ctx: Contexto,
+  h: HubAberto,
+  o: { readonly dryRun: boolean; readonly arquivar?: boolean },
+  deps: DependenciasDaEmpresa,
+): Promise<ResultadoDoComando> {
   const git = deps.gitDoHub ?? executorDoHub;
   const linhas: string[] = [];
   const erros: string[] = [];
@@ -167,10 +214,18 @@ export async function enviarEPublicar(
     linhas.push(...envio.resultado.output);
   }
   erros.push(...envio.resultado.erros);
+  // Arquivar tira dados da máquina: só quando quem roda é a pessoa (no terminal). O agente pode editar o
+  // audit-hub.json e o clone e forjar a confirmação; nos hooks e nas etapas do agente, o arquivamento espera.
   if (o.arquivar && confirmado) {
-    const arq = await arquivarNoHub(ctx, h.hub, { repo: h.repo, dryRun: false, automatico: true });
-    linhas.push(...arq.output.filter((l) => !l.startsWith('Atenção: se o push')));
-    erros.push(...arq.erros);
+    if (ctx.tipoDeAtor === 'agent') {
+      linhas.push(
+        'arquivamento automático: fica para quando você rodar "ez-ai audit ship" ou "audit sync" no terminal.',
+      );
+    } else {
+      const arq = await arquivarNoHub(ctx, h.hub, { repo: h.repo, dryRun: false });
+      linhas.push(...arq.output.filter((l) => !l.startsWith('Atenção: se o push')));
+      erros.push(...arq.erros);
+    }
   }
   return { code: erros.some((e) => !e.startsWith('aviso')) && h.push ? 1 : 0, output: linhas, erros };
 }

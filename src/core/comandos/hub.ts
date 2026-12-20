@@ -402,11 +402,6 @@ async function compararComOHub(
 export interface OpcoesDoHubNoRepositorio {
   readonly repo: string;
   readonly dryRun: boolean;
-  /**
-   * Arquivamento automático (`"archive": "after-ship"`, ADR-0052): só depois de um envio que o destino confirmou. Quem
-   * liga é o `.harness/audit-hub.json`, revisado em PR; por isso vale também quando quem roda é um agente.
-   */
-  readonly automatico?: boolean;
 }
 
 /** O que um `audit ship` gravou: a pasta da corrente no hub (a única que o push automático commita) e a faixa. */
@@ -560,7 +555,9 @@ export async function arquivarNoHub(
   o: OpcoesDoHubNoRepositorio,
 ): Promise<ResultadoDoComando> {
   // Tira dados da máquina: decisão da pessoa, como o reparo.
-  if (ctx.tipoDeAtor === 'agent' && o.automatico !== true) return erro(RECUSA_DE_AGENTE);
+  // Vale também para o arquivamento automático (ADR-0052): o agente pode editar o audit-hub.json e o clone do hub na
+  // pasta de trabalho e forjar a "confirmação" do destino.
+  if (ctx.tipoDeAtor === 'agent') return erro(RECUSA_DE_AGENTE);
   const r = await compararComOHub(ctx, hubArquivos, o.repo);
   if (!r.ok) return erro(...r.erros);
   if (r.ultimo === undefined) {

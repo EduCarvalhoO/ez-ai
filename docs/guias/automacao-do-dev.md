@@ -12,7 +12,7 @@ npx ez-ai setup
 ```
 Com pacotes de norma: `npx ez-ai setup --with policy-iso27001,policy-soc2` (também `policy-owasp-agentic`).
 
-Esperado: o setup cria `.harness/config.json`, liga o catálogo oficial e `"autoUpdate": "official"`, registra `educarvalhoo/workflow-feature` com `>=0.1.0 <1.0.0` (a versão mais nova assinada da série 0.x), roda o `apply` e termina em "Pronto.". Não precisa mexer em `allowedSources`: as origens oficiais (workflow-feature, `policy-*` e o catálogo) já vêm liberadas. `ez-ai list` mostra `confiança: official` quando a assinatura confere.
+Esperado: o setup cria `.harness/config.json`, liga o catálogo oficial e `"autoUpdate": "official"`, registra `educarvalhoo/workflow-feature` com `>=0.1.0 <1.0.0` (a versão mais nova assinada da série 0.x), roda o `apply` e termina em "Pronto.". Não precisa mexer em `allowedSources`: as origens oficiais (workflow-feature e `policy-*`) já vêm liberadas, e o catálogo vale pela configuração `catalog`. `ez-ai list` mostra `confiança: official` quando a assinatura confere.
 
 Se o apply pedir aprovação própria ou permissão nova, o setup para e mostra o comando: é decisão da pessoa, no terminal.
 
@@ -31,11 +31,11 @@ No `.harness/audit-hub.json` (PR com review de aprovador):
 ```
 - `"auto": "always"`: envia depois de cada etapa do workflow, no início e no fim de cada sessão (hooks do workflow-feature 0.11.0) e no `ez-ai audit sync`. O que falhar vai de novo no próximo gatilho.
 - `"push": true` (só no git): o ez-ai faz commit **só da pasta da corrente desta máquina** e `git push` do clone, com a credencial Git que você já tem; se outro dev empurrou antes, faz `pull --rebase` e tenta de novo. Hooks do clone nunca rodam.
-- `"archive": "after-ship"` (opcional): depois de um envio confirmado (push conferido no remoto, ou servidor/S3 que aceitou), arquiva sozinho os meses fechados. No git exige `"push": true`.
+- `"archive": "after-ship"` (opcional): depois de um envio confirmado (push conferido no remoto, ou servidor/S3 que aceitou), arquiva os meses fechados. No git exige `"push": true`. Só roda quando você mesmo roda `ez-ai audit ship` ou `audit sync` no terminal: nos hooks e nas etapas do agente, espera.
 - Envio interrompido: com push ligado, o próximo envio tira sozinho o pacote incompleto que nunca foi commitado.
 Para enviar agora, à mão: `ez-ai audit ship` (ou `ez-ai audit ship --hub ../ez-ai-auditoria --repo api --push`).
 
-Pré-requisito do push: o clone do hub com upstream configurado (`git push` funciona nele sem pedir senha no terminal: gerenciador de credenciais ou chave SSH).
+Pré-requisito do push: o clone do hub **fora da pasta do projeto** (ex.: ao lado), com upstream configurado (`git push` funciona nele sem pedir senha no terminal: gerenciador de credenciais ou chave SSH). Se algum arquivo da corrente estiver ignorado pelo Git (`.gitignore` do hub ou global), o push não acontece e o ez-ai avisa.
 
 ## 4. Hooks de sessão
 O workflow-feature 0.11.0 instala dois hooks no `.claude/settings.json` (`sessao-inicio` e `sessao-fim`). Eles acham o ez-ai instalado no projeto (`npm install --save-dev ez-ai`) ou global e:

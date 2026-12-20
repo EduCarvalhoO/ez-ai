@@ -15,6 +15,7 @@ export type Origem =
 
 /**
  * Origens oficiais (ADR-0052, decisão do Eduardo em 2026-12-20): sempre permitidas, sem editar `allowedSources`.
+ * O catálogo oficial não entra: a origem dele vale pela configuração `catalog`, não como pacote.
  * Estar aqui não basta para a confiança `official`: a assinatura do workflow de release ainda é conferida (ADR-0035).
  */
 export const ORIGENS_OFICIAIS: readonly string[] = [
@@ -22,7 +23,6 @@ export const ORIGENS_OFICIAIS: readonly string[] = [
   'https://github.com/educarvalhoo/policy-owasp-agentic',
   'https://github.com/educarvalhoo/policy-iso27001',
   'https://github.com/educarvalhoo/policy-soc2',
-  'https://github.com/educarvalhoo/ez-ai-catalogo',
 ];
 
 const PREFIXO_LOCAL = 'local:';

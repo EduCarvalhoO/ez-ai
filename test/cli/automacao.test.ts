@@ -133,6 +133,13 @@ describe('push automático do hub em Git', () => {
     const { git, chamadas } = gitFalso((a) =>
       a[0] === 'diff' ? { code: 1 } : a[0] === 'rev-parse' ? { code: 0, stdout: 'abc\n' } : { code: 0 },
     );
+    const ignorado = gitFalso((a) =>
+      a[0] === 'status' ? { code: 0, stdout: '!! repos/api/c1/p/events.jsonl\n' } : { code: 0 },
+    );
+    const comIgnorado = await publicarNoHub('/memoria/hub', 'repos/api/c1', 'm', ignorado.git);
+    expect(comIgnorado.confirmado).toBe(false);
+    expect(comIgnorado.erro).toContain('fora do commit');
+    expect(ignorado.chamadas.some((c) => c[0] === 'push')).toBe(false);
     const r = await publicarNoHub('/memoria/hub', 'repos/api/c1', 'chore(audit): api seq 1-3', git);
     expect(r).toMatchObject({ confirmado: true });
     expect(chamadas).toContainEqual(['add', '--', 'repos/api/c1']);
@@ -184,7 +191,8 @@ describe('push automático do hub em Git', () => {
     mkdirSync(join(pasta, 'repos/api/c1/p-5-6'), { recursive: true });
     writeFileSync(join(pasta, 'repos/api/c1/p-5-6/events.jsonl'), '{}');
     writeFileSync(join(pasta, 'repos/api/c1/p-5-6/manifest.json'), '{}');
-    const tirados = await limparPacotesIncompletos(pasta, 'api');
+    expect(await limparPacotesIncompletos(pasta, 'api')).toEqual([]); // recente: outro envio pode estar gravando
+    const tirados = await limparPacotesIncompletos(pasta, 'api', undefined, undefined, 0);
     expect(tirados).toEqual(['repos/api/c1/p-3-4']);
     expect(existsSync(join(pasta, 'repos/api/c1/p-3-4'))).toBe(false);
     expect(existsSync(join(pasta, 'repos/api/c1/p-5-6/manifest.json'))).toBe(true);
@@ -295,10 +303,54 @@ describe('envio automático com auto: always, audit sync e hooks de sessão', ()
   });
 });
 
+describe('arquivamento automático e trava', () => {
+  it('agente nunca arquiva, nem no automático; clone dentro do projeto recusa o push', async () => {
+    const { enviarEPublicar } = await import('../../src/cli/empresa.js');
+    const { c, hub } = await projetoComHub('always');
+    const agente = { ...c, tipoDeAtor: 'agent' as const };
+    await registrarEtapa(c, { item: 'x', step: 'E1', result: 'executed', agent: 'a' });
+    const destino = validarDestino(
+      JSON.stringify({
+        auditHubVersion: 0,
+        repo: 'api',
+        archive: 'after-ship',
+        destination: { kind: 'server', url: 'https://h' },
+      }),
+    );
+    if (!destino.ok) throw new Error('destino');
+    const r = await enviarEPublicar(
+      agente,
+      { ok: true, hub, repo: 'api', destino: destino.valor, push: false },
+      { dryRun: false, arquivar: true },
+      { pastaDoEstado: null },
+    );
+    expect(r.output.join('\n')).toContain('fica para quando você rodar');
+    const dentro = await enviarEPublicar(
+      c,
+      { ok: true, hub, repo: 'api', clone: `${c.arquivos.raiz}/hub`, push: true },
+      { dryRun: false },
+      { pastaDoEstado: null },
+    );
+    expect(dentro.erros[0]).toContain('dentro do projeto');
+    const estado = mkdtempSync(join(tmpdir(), 'ez-trava-'));
+    temporarias.push(estado);
+    const { arquivoDoEstado } = await import('../../src/cli/empresa.js');
+    mkdirSync(join(estado, 'sync'), { recursive: true });
+    writeFileSync(`${arquivoDoEstado(c.arquivos.raiz, estado)}.lock`, '');
+    const travado = await enviarEPublicar(
+      c,
+      { ok: true, hub, repo: 'api', clone: '/fora/hub', push: true },
+      { dryRun: false },
+      { pastaDoEstado: estado },
+    );
+    expect(travado.output[0]).toContain('outro envio deste projeto está em andamento');
+  });
+});
+
 describe('setup e pacotes oficiais (ADR-0052)', () => {
   it('as origens oficiais estão liberadas sem allowedSources', () => {
     expect(ORIGENS_OFICIAIS).toContain(WF);
-    expect(ORIGENS_OFICIAIS).toContain('https://github.com/educarvalhoo/ez-ai-catalogo');
+    expect(ORIGENS_OFICIAIS).not.toContain('https://github.com/educarvalhoo/ez-ai-catalogo');
   });
 
   it('setup faz init, catálogo, autoUpdate, add na versão mais nova e apply', async () => {

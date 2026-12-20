@@ -3,7 +3,7 @@
 // `ez-ai hook <evento>` com a mesma entrada. Sem shell e sem rede própria. Nunca trava a sessão: sai sempre com 0.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { delimiter, isAbsolute, join } from 'node:path';
 
 const AJUDA = `uso: node sessao.mjs session-start|session-end
 Chamado pelo Claude Code no início e no fim da sessão (veja hooks/sessao.md).
@@ -19,7 +19,8 @@ if (evento !== 'session-start' && evento !== 'session-end') process.exit(0);
 const raiz = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const relativo = join('node_modules', 'ez-ai', 'dist', 'cli', 'index.js');
 const candidatos = [join(raiz, relativo)];
-for (const pasta of (process.env.PATH || '').split(delimiter).filter(Boolean)) {
+// Só entradas absolutas do PATH: `.` ou `node_modules/.bin` relativos apontariam para a pasta do projeto.
+for (const pasta of (process.env.PATH || '').split(delimiter).filter((p) => p && isAbsolute(p))) {
   candidatos.push(join(pasta, relativo), join(pasta, '..', 'lib', relativo));
 }
 const cli = candidatos.find((c) => existsSync(c));

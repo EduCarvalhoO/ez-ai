@@ -3,7 +3,7 @@
 // argumentos em array e caminhos depois de `--`. Também tira um pacote incompleto que nunca foi commitado (queda no
 // meio do envio), o mesmo passo que o guia mandava fazer à mão com `git clean`.
 import { execFile } from 'node:child_process';
-import { realpath, rm } from 'node:fs/promises';
+import { realpath, rm, stat } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 
 export interface SaidaDoGit {
@@ -19,6 +19,9 @@ export type ExecutorDoHub = (argumentos: readonly string[], cwd: string) => Prom
 const TRAVAS = [
   '-c',
   'core.hooksPath=/dev/null',
+  // fsmonitor no .git/config do clone rodaria um programa a cada status/add/commit (achado da revisão).
+  '-c',
+  'core.fsmonitor=false',
   '-c',
   'protocol.allow=never',
   '-c',
@@ -107,6 +110,15 @@ export async function publicarNoHub(
     if (commit.code !== 0) return falha(`git commit falhou: ${curto(commit.stderr || commit.stdout)}`);
     linhas.push(`commit no hub: ${mensagem}`);
   }
+  // Arquivo ignorado (.gitignore, info/exclude, excludesFile global) fica fora do commit sem erro: o push sairia
+  // "conferido" sem os eventos. Tudo da pasta da corrente tem de estar rastreado e limpo.
+  const sobra = await git(['status', '--porcelain', '--ignored', '--untracked-files=all', '--', caminho], pasta);
+  if (sobra.code !== 0 || sobra.stdout.trim() !== '') {
+    return falha(
+      `há arquivo da corrente fora do commit (ignorado pelo Git ou alterado): ${curto(sobra.stdout || sobra.stderr)}; confira o .gitignore do hub`,
+      linhas,
+    );
+  }
   let ultimoErro = '';
   for (let tentativa = 1; tentativa <= 3; tentativa++) {
     const push = await git(['push', '--no-verify'], pasta);
@@ -142,6 +154,8 @@ export async function limparPacotesIncompletos(
   repo: string,
   git: ExecutorDoHub = executorDoHub,
   apagar: (caminho: string) => Promise<void> = (c) => rm(c, { recursive: true, force: true }),
+  /** Só sai pacote parado há mais que isso (outro envio pode estar gravando agora). */
+  idadeMinimaMs = 5 * 60 * 1000,
 ): Promise<readonly string[]> {
   if (!SEGMENTO.test(repo)) return [];
   if (await exigirRaizDoClone(pasta, git)) return [];
@@ -168,6 +182,8 @@ export async function limparPacotesIncompletos(
     if (rastreados.code !== 0 || rastreados.stdout.trim() !== '') continue;
     const alvo = resolve(pasta, ...pacote.split('/'));
     if (!alvo.startsWith(`${resolve(pasta, 'repos')}${sep}`)) continue;
+    const info = await stat(alvo).catch(() => undefined);
+    if (!info?.isDirectory() || Date.now() - info.mtimeMs < idadeMinimaMs) continue;
     await apagar(join(alvo));
     tirados.push(pacote);
   }
