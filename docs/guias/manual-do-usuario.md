@@ -1,0 +1,91 @@
+# Manual do ez-ai: instalar e usar
+
+> Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [quickstart](quickstart.md), [relatório de evidência](relatorio-de-evidencia.md), [auditoria central](auditoria-central.md), [pacotes da empresa](pacotes-da-empresa.md), [segurança para usuários](seguranca-para-usuarios.md)
+
+## Quando usar
+Você vai instalar o ez-ai num projeto, usá-lo no dia a dia ou configurar a empresa (auditoria central e pacotes próprios). A versão ilustrada, para enviar a clientes, é o [manual em PDF](../manual/manual-ez-ai.pdf); o logotipo está em [`docs/manual/`](../manual/logo.svg).
+
+## 1. O que é o ez-ai (em 3 linhas)
+O ez-ai é um programa de linha de comando (CLI: você digita comandos no terminal) que instala no seu projeto agentes de IA, regras e um fluxo de trabalho com portões de aprovação. Ele registra cada etapa num log que não dá para adulterar sem deixar rastro. Ele **não** economiza tokens: o ganho comprovado é governança e auditoria.
+
+## 2. O que você precisa antes
+| Item | Para quê | Como conferir |
+|---|---|---|
+| Node 22.12 ou mais novo (ambiente que roda JavaScript fora do navegador; o ez-ai é escrito nele) | rodar o ez-ai | `node --version` |
+| Git | baixar pacotes e versionar a configuração | `git --version` |
+| Claude Code e/ou GitHub Copilot no VS Code | os ambientes de IA onde os agentes rodam | abrir o programa |
+| Chave de IA sua (paga por você) | o ez-ai não vende IA; usa a sua assinatura | já configurada no Claude Code/Copilot |
+
+## 3. Instalar no seu projeto
+Abra o terminal **na pasta do projeto** e rode, na ordem:
+
+1. `npx ez-ai init --environments claude-code,copilot` → cria `.harness/config.json`. Resultado esperado: mensagem de criação, nada mais é alterado.
+2. Edite `.harness/config.json` e coloque `https://github.com/educarvalhoo/workflow-feature` em `allowedSources` (lista de origens permitidas; por segurança nada vem de fora dela).
+3. `npx ez-ai add https://github.com/educarvalhoo/workflow-feature --range "^0.10.0"` → registra o pacote (workflow de feature com 4 agentes).
+4. `npx ez-ai plan` → mostra o que vai mudar, arquivos por ambiente e permissões. Nada é gravado ainda.
+5. `npx ez-ai apply` (se pedir permissões novas, leia e use `--accept-permissions`) → grava os arquivos em `.claude/` e `.github/`.
+6. `npx ez-ai list` e `npx ez-ai doctor` → conferem pacotes, nível de confiança e saúde da instalação. Esperado: pacote com confiança `verified` e doctor sem pendências.
+
+Dica: `--dry-run` em qualquer comando mostra o efeito sem gravar.
+
+## 4. Usar no dia a dia
+**Pelo chat (modo simples):** depois do apply, peça em linguagem natural no Claude Code ("quero adicionar login") e a skill de linguagem natural conduz o fluxo. Guia: docs/guias/linguagem-natural-na-ide.md.
+
+**Pelo terminal (modo explícito):** cada feature é um "item". Exemplo com o item `f-soma`:
+```
+npx ez-ai workflow step f-soma E1 executado --agent arquiteto
+npx ez-ai workflow step f-soma G0 verificado --agent revisor
+npx ez-ai workflow step f-soma G1 verificado --agent eduardo   # você aprova o plano
+npx ez-ai workflow step f-soma E3 executado --agent implementador
+npx ez-ai workflow step f-soma G2 verificado --agent revisor
+npx ez-ai workflow step f-soma G3 verificado --agent eduardo   # você aprova a entrega
+npx ez-ai workflow status f-soma
+```
+Gates (portões) G1 e G3 são **seus**; só passam com `verificado`. Desde a Sprint 30 (ADR-0048), pela CLI eles só funcionam em terminal interativo e pedem que você digite o nome do item (`f-soma`); agente, script e CI são recusados e nada é gravado. Na IDE, aprove pelo clique (ADR-0045). Reprovou: use `falhou` e o comando diz para onde voltar.
+
+**Modos leve, médio e complexo:** o agente sugere o modo conforme o tamanho da tarefa e você decide (ADR-0043). Tarefa pequena não precisa do rito completo.
+
+**Comandos úteis:** `validate` (antes do PR; `--ci` no CI), `cost` (tokens por agente), `knowledge search` (busca na base local), `workflow trace` (rastreia critérios AC-n até testes), `export` (envia ao Langfuse, só se você ligar), `evidence` (relatório para auditor), `evidence verify <pasta> --expect sha256:<hash>` (auditor confere offline), `workspace` (vários repositórios: `init`, `add`, `status`, `validate`, `context`, `evidence`), `matrix` (o que cada ambiente bloqueia). Detalhes: docs/guias/relatorio-de-evidencia.md. O mapa de controles ISO 27001/SOC 2/OWASP é rascunho não revisado por auditor: diga "apoia", nunca "garante".
+
+## 5. Níveis de confiança dos pacotes
+`official` e `verified` exigem assinatura conferida; `community` não tem; `local` é pasta sua. Para aceitar só assinados: `"minTrust": "verified"` no config.
+
+## 6. O que o ez-ai garante e o que não
+- Garante: processo igual para todos, aprovações humanas registradas, log encadeado, instalação reproduzível (lockfile), permissões declaradas.
+- Não garante: economia de tokens (gasta 1,2x a 2,9x mais), nem bloqueio no Copilot (lá a regra só pede; a garantia vem do CI). No Claude Code o bloqueio é real, por hook.
+Detalhes: docs/guias/seguranca-para-usuarios.md.
+
+## 7. Problemas comuns
+| Sintoma | O que fazer |
+|---|---|
+| "origem não permitida" | adicionar a URL em `allowedSources` |
+| `doctor` lista arquivos fora do lockfile | rodar `plan` e `apply` de novo |
+| Copilot não bloqueia | esperado; use `validate --ci` no CI |
+| custo "indisponível" | ambiente não informou consumo; use `--usage arquivo.json` |
+Vulnerabilidade: veja SECURITY.md.
+
+## 7b. Pacotes de policy por norma e APM
+Pacotes `policy-owasp-agentic`, `policy-iso27001` e `policy-soc2` ficam em `packs/` do repositório do ez-ai; publique a pasta num repositório de pacote e instale com `add`/`apply`. Se existir `apm.lock.yaml` (lockfile do APM, da Microsoft), o `evidence` o lê e lista as dependências.
+
+## 7c. Auditoria central da empresa (hub)
+Fonte: docs/guias/auditoria-central.md (Sprint 31, ADR-0049). O log de cada pessoa fica **local** em `.harness/audit/` e **nunca entra no Git do código**; só vai ao hub quando a pessoa envia.
+**Configurar o hub (uma vez):** (1) criar um repositório Git **privado** vazio (ex.: `ez-ai-auditoria`); (2) proteger a branch principal: GitHub, Settings > Rules > Rulesets > New branch ruleset com *Block force pushes* e *Restrict deletions*; GitLab, Protected branches sem force push; (3) `git clone <url>`, `cd ez-ai-auditoria`, `ez-ai hub init acme`, `ez-ai hub add api --description "API principal"`, `git add -A`, `git commit`, `git push`; (4) copiar o modelo de CI do hub (docs/modelos/hub-verificacao.github.yml ou .gitlab-ci.yml).
+**Cada dev:** `ez-ai audit ship --hub ../ez-ai-auditoria --repo api`, depois no hub `git pull --rebase`, `git add repos/api`, commit e `git push`. "truncado" ou "diverge do hub": parar, o hub guarda o original.
+**Quem cuida da auditoria:** `ez-ai hub verify`; `ez-ai hub evidence --from AAAA-MM-DD --to AAAA-MM-DD` (guardar o hash); o auditor roda `ez-ai evidence verify <pasta> --expect sha256:<hash>`.
+**Arquivar meses fechados (opcional):** fazer `git push` do hub antes; `ez-ai audit archive --hub ... --repo api --dry-run` e depois sem `--dry-run`; só pessoa, nunca agente.
+**Envio interrompido:** pacote ainda não commitado: `git status`, `git clean -n repos/`, `git clean -fd <pasta-incompleta>` e refazer o `ship`. Pacote já commitado nunca se apaga.
+No PDF: páginas 11 a 14.
+
+## 7d. Criar e publicar pacotes da empresa
+Fonte: docs/guias/pacotes-da-empresa.md (Sprint 32, ADR-0050); no PDF, páginas 15 e 16. A IA também faz o fluxo (skills `pacotes-da-empresa` e `ajuda-ez-ai`, workflow-feature v0.10.0); texto de cada tópico: `ez-ai package guide <overview|publish|sources|signing|trust-roots|hosts|catalog|components>`.
+1. Criar: `npx ez-ai package new pacotes/padroes --name acme/padroes --repository https://github.com/acme/padroes`; acrescentar: `npx ez-ai package add pacotes/padroes .claude/skills/relatorio-mensal`; conferir: `npx ez-ai package check pacotes/padroes` (termina em `PRONTO`; cada `[erro]` traz o conserto).
+2. Assinar: repositório público = Sigstore público via GitHub Actions (projeto não configura nada); privado = chave da empresa (EC P-256 ou RSA, não Ed25519), CI assina com o segredo `EZ_AI_SIGNING_KEY`, projeto cadastra a chave pública em `trustRoots` (`.harness/trust/`); Sigstore da empresa/GHES = raiz `sigstore` em `trustRoots`.
+3. Publicar: repositório próprio com o conteúdo na raiz, `git tag vX.Y.Z` e push da tag; a action grava `harness-package.sigstore.json` e move a tag.
+4. Instalar nos projetos: URL exata em `allowedSources`, depois `add --range "^X.Y.0"`, `plan`, `apply`; `minTrust: "verified"` só aceita assinados.
+5. GHES/espelho: host em `trustedHosts` (`ghes` ou `mirror` com `mirrorOf`). Catálogo: repositório com `catalogo.json` assinado; `ez-ai search`. Evidência assinada: `EZ_AI_SIGNING_KEY=... ez-ai evidence --sign`; auditor usa `evidence verify <pasta> --key empresa.pub`.
+Atenção: nova origem, host ou raiz exige review de aprovador no PR; trocar a raiz de pacote instalado = `remove` e `add`.
+
+## 8. Pendente para este manual virar oficial
+- Trocar `npx ez-ai` por instalação pública só depois que o pacote existir no npm (hoje o nome está livre, mas nada foi publicado).
+- Um vídeo/GIF curto do fluxo de 5 minutos.
+- Testar este passo a passo numa pasta limpa no Windows, macOS e Linux.
