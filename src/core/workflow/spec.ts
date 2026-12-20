@@ -43,12 +43,14 @@ const semAcento = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, 
 const AC = /\bAC-(\d+)\b/g;
 const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/;
 const VAGO =
-  /\betc\b\.?|\btalvez\b|\bprovavelmente\b|\bse necessario\b|\bquando possivel\b|\bde forma adequada\b|\bconforme (o )?necessario\b|\be assim por diante\b|\brapido\b|\bamigavel\b|\bintuitivo\b|\bflexivel\b|\brobusto\b/;
+  /\betc\b\.?|\btalvez\b|\bprovavelmente\b|\bse necessario\b|\bquando possivel\b|\bde forma adequada\b|\bconforme (o )?necessario\b|\be assim por diante\b|\brapido\b|\bamigavel\b|\bintuitivo\b|\bflexivel\b|\brobusto\b|\bfuncionar bem\b|\bbem feito\b|\bbem organizad[oa]s?\b|\bbonit[oa]s?\b|\bmoderno\b|\bmelhor(ar|es|ia)?\b|\bmais (seguro|limpo|organizado|simples|facil|agil|estavel)\b|\bseguro contra\b|\bde todo tipo\b|\bqualquer coisa\b|\bvarios\b|\bdiversos\b|\balguns\b|\bgostar\b|\bbom para\b|\bsempre\b|\bnao sei\b|\bacha(r|mos)\b/;
 const PENDENCIA_SIGLA = /\b(?:TODO|TBD|FIXME|XXX)\b/; // só em maiúsculas: "todo" é palavra comum
 const PENDENCIA_TEXTO = /a definir|a preencher|<preencher[^>]*>|\[preencher[^\]]*\]/i;
 // Âncora verificável: comando ou código entre crases, caminho de arquivo, número, ou verbo de efeito observável.
 const VERIFICAVEL =
   /`[^`]+`|\b[\w./-]+\.(?:ts|js|mjs|json|md|yml|yaml)\b|\d|\b(?:retorna|exibe|mostra|recusa|grava|falha|aceita|lista|gera|cria|registra|bloqueia|devolve)\b/;
+// Âncora de teste: arquivo ou comando entre crases. "Revisão do time" ou "manual" não é teste previsto.
+const ANCORA_DE_TESTE = /`[^`]+`|\b[\w./-]+\.(?:ts|js|mjs|json|md|yml|yaml|sh)\b/;
 const RESPONDIDO = /resposta|respondid|decis(ao|ão)|decidido|resolvid|\[x\]/;
 const NENHUMA = /^(nenhum[a]?|nada|n\/a|-|—)\.?$/i;
 
@@ -148,9 +150,10 @@ export function pontuarSpec(texto: string): NotaDaSpec {
       continue;
     }
     ids.push(id);
-    if (c.replace(AC, '').trim().length < 15) {
+    const sem = c.replace(AC, '').trim();
+    if (sem.length < 15) {
       perguntas.push(`${id} é curto demais. Como alguém confere que ele foi cumprido?`);
-    } else if (!VERIFICAVEL.test(c)) {
+    } else if (!VERIFICAVEL.test(sem)) {
       perguntas.push(`${id} não aponta uma prova (comando, arquivo, número ou efeito observável). Qual é a prova?`);
     } else bons++;
   }
@@ -198,7 +201,8 @@ export function pontuarSpec(texto: string): NotaDaSpec {
   }
 
   // 5. Testabilidade (20): fração dos critérios citados (AC-n) na seção de testes.
-  const testes = (corpoDa(bs, SECOES[3]?.casa ?? /^$/) ?? []).join(' ');
+  // Só linhas com âncora de teste contam: citar o AC-n numa linha "validado em revisão" não prova nada.
+  const testes = (corpoDa(bs, SECOES[3]?.casa ?? /^$/) ?? []).filter((l) => ANCORA_DE_TESTE.test(l)).join(' ');
   const citados = new Set([...testes.matchAll(AC)].map((m) => `AC-${m[1]}`));
   const unicos = [...new Set(ids)];
   const cobertos = unicos.filter((i) => citados.has(i));

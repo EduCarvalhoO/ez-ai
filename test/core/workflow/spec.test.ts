@@ -161,4 +161,70 @@ describe('rastreabilidade (AC-5)', () => {
     const parecido = await rastrearSpec(ctx({ ...base, 'test/z.test.ts': outro + '\n// exportar-csv' }), 'exportar');
     expect(parecido.code).toBe(1);
   });
+
+  describe('calibragem da rubrica com pedidos vagos (sprint 27, AC-2)', () => {
+    const casos = {
+      vago1: `# Spec
+## Objetivo
+Melhorar o sistema de login para ficar melhor para os usuarios.
+## Critérios de aceite
+- AC-1: o login deve funcionar bem e ser bom para o usuario
+- AC-2: a tela deve ficar bonita e moderna para todos
+## Fora de escopo
+Coisas que nao sao importantes agora para o time.
+## Testes previstos
+- AC-1 e AC-2 testados manualmente pelo time depois.
+## Riscos
+Pode dar problema se nao for bem feito pelo time.
+## Em aberto
+Nenhuma.
+`,
+      vago2: `# Spec
+## Objetivo
+Fazer o app ser mais seguro e organizado para a equipe toda.
+## Critérios de aceite
+- AC-1: o sistema precisa ser seguro contra ataques de todo tipo
+- AC-2: o codigo precisa ficar limpo e bem organizado sempre
+- AC-3: os usuarios precisam gostar muito da nova versao do app
+## Fora de escopo
+Qualquer coisa que o time achar fora do que foi pedido antes.
+## Testes previstos
+- AC-1, AC-2, AC-3 validados em revisao pelo time.
+## Riscos
+Escopo grande demais para o prazo disponivel hoje.
+## Em aberto
+- Quais ataques? Ainda nao sei dizer.
+`,
+      incompleta: `# Spec
+## Objetivo
+Adicionar exportacao de relatorios para os usuarios do sistema.
+## Critérios de aceite
+- AC-1: exporta relatorios em varios formatos para o usuario escolher
+## Em aberto
+- Quais formatos? Qual limite de linhas? Quem pode exportar?
+`,
+    } as const;
+
+    it('AC-2 pedido vago ou incompleto fica abaixo do mínimo de todos os modos', () => {
+      for (const texto of Object.values(casos)) {
+        const nota = pontuarSpec(texto);
+        expect(nota.score).toBeLessThan(SPEC_PADRAO.minScore.light);
+        expect(nota.perguntas.length).toBeGreaterThanOrEqual(5);
+      }
+    });
+
+    it('AC-2 número do próprio AC-n não conta como prova do critério', () => {
+      const nota = pontuarSpec(casos.vago1);
+      expect(nota.dimensoes.find((d) => d.id === 'criterios')?.pontos).toBe(0);
+    });
+
+    it('AC-2 teste "validado em revisão" sem arquivo ou comando não cobre o critério', () => {
+      const nota = pontuarSpec(casos.vago2);
+      expect(nota.dimensoes.find((d) => d.id === 'testabilidade')?.pontos).toBe(0);
+    });
+
+    it('AC-2 a spec boa continua acima do mínimo do modo complex', () => {
+      expect(pontuarSpec(BOA).score).toBeGreaterThanOrEqual(SPEC_PADRAO.minScore.complex);
+    });
+  });
 });
