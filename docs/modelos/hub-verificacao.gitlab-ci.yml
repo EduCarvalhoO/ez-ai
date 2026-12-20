@@ -13,6 +13,7 @@ verificar-hub:
   script:
     - npm install --ignore-scripts --no-save --prefix /tmp/h "ez-ai@${EZ_AI_VERSAO}"
     - /tmp/h/node_modules/.bin/ez-ai hub verify
+    # O painel (`hub dashboard`) é recurso licenciado (ADR-0053): sem licença no runner, tire a linha do painel; `hub verify` e `hub evidence` são grátis.
     - /tmp/h/node_modules/.bin/ez-ai hub dashboard --output saida/painel.html
     - |
       if [ "$(date -u +%d)" = "01" ]; then

@@ -38,6 +38,7 @@ export const COMANDOS = [
   'approver',
   'setup',
   'hook',
+  'license',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -105,6 +106,8 @@ export const USO = [
   '  approver enroll --id <id> --owner <e-mail> | approver list',
   '                                   cadastra a chave física ou passkey do celular de um aprovador em .harness/approver-keys.json (WebAuthn); só a pessoa',
   '  workflow step <item> G1|G3 <resultado> --agent human --with-key   assina o gate com a chave externa (obrigatório com approval.requireKey no workflow.json)',
+  '  license activate [--server <https://...>] [--code <código>] | status | renew | deactivate [--force]',
+  '                                   licença dos recursos de empresa (hub, envio automático, login OIDC, chave externa, relatório assinado, pacotes de norma): presa a esta máquina, conferida offline, renovada sozinha; o núcleo segue grátis e os logs nunca são apagados (código em EZ_AI_LICENSE_CODE)',
   '  matrix                           imprime a matriz publica do que cada ambiente bloqueia (gerada dos adapters; fica em docs/matriz-publica.md)',
   '  benchmark [--export]                pontua as tarefas de referência pelo log de auditoria (--export grava o dataset)',
   '  --project <pasta>      raiz do projeto (padrão: pasta atual)',
@@ -187,6 +190,9 @@ export interface Argumentos {
   /** `login`: provedor OIDC e app. */
   readonly issuer?: string;
   readonly clientId?: string;
+  /** `license activate`: servidor de licenças e código da conta (ADR-0053). */
+  readonly licenseServer?: string;
+  readonly code?: string;
 }
 
 /** Quantos argumentos soltos (sem `--`) cada comando aceita; `undefined` = qualquer quantidade. */
@@ -227,6 +233,7 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   approver: 1,
   setup: 0,
   hook: 1,
+  license: 1,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -290,6 +297,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let chaveTls: string | undefined;
   let emissor: string | undefined;
   let cliente: string | undefined;
+  let servidorDeLicencas: string | undefined;
+  let codigoDaConta: string | undefined;
   let json = false;
   const aprovar: string[] = [];
   const posicionais: string[] = [];
@@ -306,7 +315,9 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--range' && valor !== undefined && cmd === 'add') versao = resto[++i];
     else if (a === '--approve' && valor !== undefined && instala) aprovar.push(resto[++i] ?? '');
     else if (a === '--details' && (cmd === 'plan' || instala)) detalhes = true;
-    else if (a === '--force' && (instala || cmd === 'remove')) forcar = true;
+    else if (a === '--force' && (instala || cmd === 'remove' || cmd === 'license')) forcar = true;
+    else if (a === '--server' && valor !== undefined && cmd === 'license') servidorDeLicencas = resto[++i];
+    else if (a === '--code' && valor !== undefined && cmd === 'license') codigoDaConta = resto[++i];
     else if (a === '--ci' && cmd === 'validate') ci = true;
     else if (a === '--require-evidence' && cmd === 'validate') requireEvidence = true;
     else if (a === '--server' && cmd === 'validate') servidor = true;
@@ -406,6 +417,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     cmd !== 'mcp' &&
     cmd !== 'matrix' &&
     cmd !== 'login' &&
+    cmd !== 'license' &&
     cmd !== 'hook' &&
     cmd !== 'verify';
   // export --dry-run não grava nada: mostra o que enviaria.
@@ -440,6 +452,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     ...(chaveTls ? { tlsKey: chaveTls } : {}),
     ...(emissor ? { issuer: emissor } : {}),
     ...(cliente ? { clientId: cliente } : {}),
+    ...(servidorDeLicencas ? { licenseServer: servidorDeLicencas } : {}),
+    ...(codigoDaConta ? { code: codigoDaConta } : {}),
     ...(chave ? { key: chave } : {}),
     ...(limite !== undefined ? { limit: limite } : {}),
     ...(tipo ? { kind: tipo } : {}),

@@ -13,6 +13,7 @@ import {
 } from '../../src/core/index.js';
 import { autenticadorFalso } from '../helpers/autenticador.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../helpers/memoria.js';
+import { LICENCA_LIBERADA } from '../helpers/licenca.js';
 
 async function executar(args: string[], projeto: Contexto, extra: Partial<Dependencias> = {}) {
   const out: string[] = [];
@@ -20,7 +21,13 @@ async function executar(args: string[], projeto: Contexto, extra: Partial<Depend
   const c = await main(
     args,
     { stdout: (t) => out.push(t), stderr: (t) => err.push(t) },
-    { criarContexto: async () => projeto, relogio: relogioFixo(), perguntarNoTerminal: null, ...extra },
+    {
+      criarContexto: async () => projeto,
+      relogio: relogioFixo(),
+      perguntarNoTerminal: null,
+      licenca: LICENCA_LIBERADA,
+      ...extra,
+    },
   );
   return { c, out: out.join(''), err: err.join('') };
 }

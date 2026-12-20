@@ -39,6 +39,7 @@ import {
   publicarNoHub,
 } from '../plataforma/index.js';
 import type { Argumentos } from './args.js';
+import { type PortaDeLicenca, portaoDeLicencaPadrao } from './licenca.js';
 
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 
@@ -53,6 +54,8 @@ export interface DependenciasDaEmpresa {
   readonly gitDoHub?: ExecutorDoHub;
   /** Onde o ez-ai guarda o resultado do último envio automático (padrão: ~/.ez-ai/sync/); injetável para teste. */
   readonly pastaDoEstado?: string | null;
+  /** Portão da licença dos recursos pagos (ADR-0053). Ausente = o real (falha fechada); injetável para teste. */
+  readonly licenca?: PortaDeLicenca;
 }
 
 /** Token para o servidor do hub: EZ_AI_HUB_TOKEN, ou o id_token do `ez-ai login` (ainda válido). */
@@ -340,6 +343,9 @@ async function enviarAutomaticamente(
   rotulo: string,
   dryRun = false,
 ): Promise<ResultadoDoComando> {
+  // Recurso pago (ADR-0053): sem licença o envio automático para sem apagar nada; o log local segue intacto.
+  const decisao = await (deps.licenca ?? portaoDeLicencaPadrao()).exigir('envio-automatico');
+  if (!decisao.ok) return { code: 0, output: [], erros: [`aviso: envio automático parado. ${decisao.mensagem}`] };
   try {
     const h = await abrirPeloDestino(cfg, ctx, deps);
     // Gatilho automático nunca arquiva: o arquivamento só acontece no `audit ship` da pessoa.
