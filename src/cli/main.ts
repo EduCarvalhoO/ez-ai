@@ -93,6 +93,7 @@ import {
 } from '../plataforma/index.js';
 import { type Argumentos, lerArgumentos, USO } from './args.js';
 import { gravarConsumoDoTranscript } from './consumo.js';
+import { executarLicenca, negar, normasNovas, portaoDeLicencaPadrao, recursoExigido } from './licenca.js';
 import { type DependenciasDaSessao, executarHookDeSessao, lembretes } from './sessao.js';
 import {
   abrirHubDoRepositorio,
@@ -214,6 +215,8 @@ function atorDoAmbiente(env: NodeJS.ProcessEnv): 'human' | 'agent' | 'ci' {
 }
 
 export interface Dependencias extends DependenciasDaSessao {
+  /** Pasta, relógio e rede da licença (ADR-0053); injetável para teste. */
+  readonly licencaDeps?: import('./licenca.js').DependenciasDeLicenca;
   readonly criarContexto: (projeto: string) => Promise<Contexto>;
   /** Arquivos presos a uma pasta qualquer (para `evidence verify`, em que a pasta de evidencia e a raiz); injetavel para teste. */
   readonly criarArquivosDe?: (pasta: string) => Promise<SistemaDeArquivos>;
@@ -250,6 +253,23 @@ export async function main(
   }
   let resultado: ResultadoDoComando;
   try {
+    if (lido.command === 'license') {
+      resultado = await executarLicenca(lido, deps.licencaDeps);
+      for (const l of resultado.output) saidas.stdout(`${l}\n`);
+      for (const l of resultado.erros) saidas.stderr(`${l}\n`);
+      return resultado.code;
+    }
+    // Recursos pagos (ADR-0053): o portão roda antes de qualquer leitura ou escrita do comando.
+    const recurso = recursoExigido(lido);
+    if (recurso !== undefined) {
+      const decisao = await (deps.licenca ?? portaoDeLicencaPadrao(deps.licencaDeps)).exigir(recurso);
+      if (!decisao.ok) {
+        resultado = negar(decisao);
+        for (const l of resultado.erros) saidas.stderr(`${l}\n`);
+        return resultado.code;
+      }
+      if (decisao.aviso) saidas.stderr(`${decisao.aviso}\n`);
+    }
     if (lido.command === 'evidence' && lido.posicionais[0] === 'verify') {
       const pasta = lido.posicionais[1];
       if (pasta === undefined || lido.posicionais.length !== 2) {
@@ -288,6 +308,14 @@ export async function main(
       return resultado.code;
     }
     const ctx = await deps.criarContexto(lido.project);
+    if ((lido.command === 'apply' || lido.command === 'update') && (await normasNovas(ctx))) {
+      const decisao = await (deps.licenca ?? portaoDeLicencaPadrao(deps.licencaDeps)).exigir('pacotes-de-conformidade');
+      if (!decisao.ok) {
+        saidas.stderr(`${decisao.mensagem}\n`);
+        return 1;
+      }
+      if (decisao.aviso) saidas.stderr(`${decisao.aviso}\n`);
+    }
     if (lido.command === 'knowledge' && lido.posicionais[0] === 'serve' && lido.posicionais.length === 1) {
       const linhas = deps.linhasDeEntrada ?? (() => createInterface({ input: process.stdin, crlfDelay: Infinity }));
       await servirMcp(ctx, linhas(), saidas.stdout);
@@ -584,6 +612,8 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       return executarAprovador(a, ctx, deps);
     case 'login':
       return Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai login [status|logout]'] });
+    case 'license':
+      return executarLicenca(a, deps.licencaDeps);
     case 'learn':
       return a.posicionais[0] === 'accept' || a.posicionais[0] === 'reject'
         ? decidirProposta(ctx, a.posicionais[0], a.posicionais[1])

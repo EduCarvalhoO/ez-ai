@@ -1,0 +1,37 @@
+# Servidor de licenças do ez-ai + Caddy (TLS automático). Runbook: docs/guias/runbook-servidor-de-licencas.md
+# Rode dentro de ops/licencas/. A porta 8787 NÃO é publicada: só o Caddy (rede interna) chega nela. Isso importa porque
+# "confiarNoProxy": true faz o servidor confiar no X-Forwarded-For que o Caddy escreve.
+services:
+  licencas:
+    build:
+      context: ../..
+      dockerfile: ops/licencas/Dockerfile
+    restart: unless-stopped
+    volumes:
+      - ./dados:/dados
+    expose:
+      - "8787"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - licencas
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_dados:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_dados:
+  caddy_config:

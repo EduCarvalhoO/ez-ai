@@ -51,6 +51,26 @@ export {
   PASTA_DA_AUDITORIA,
   registrarEvento,
 } from './auditoria/registro.js';
+export type {
+  AvaliacaoDaLicenca,
+  ChavePublicaDaLicenca,
+  ContextoDaAvaliacao,
+  DadosDaLicenca,
+  DecisaoDoPortao,
+  EstadoDaLicenca,
+  Recurso,
+  ResultadoDaLeitura,
+} from './licenca/licenca.js';
+export {
+  assinarLicenca,
+  avaliarLicenca,
+  CHAVES_PUBLICAS_DA_LICENCA,
+  chavePublicaDe,
+  decidirPortao,
+  impressaoDaMaquina,
+  lerLicenca,
+  RECURSOS,
+} from './licenca/licenca.js';
 export type { Hub, ManifestoDoPacote } from './hub/hub.js';
 export { CAMINHO_DO_HUB, GITATTRIBUTES_DO_HUB, validarHub, validarManifestoDoPacote } from './hub/hub.js';
 export { LIMITES_DA_AUDITORIA, SCHEMA_DO_EVENTO } from './auditoria/schema.js';

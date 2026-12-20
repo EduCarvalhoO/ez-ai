@@ -1,0 +1,9 @@
+# Copie para "Caddyfile" e troque o domínio. O Caddy emite e renova o certificado sozinho (o domínio precisa apontar
+# para o IP deste servidor e as portas 80 e 443 precisam estar abertas).
+licencas.SEU-DOMINIO.com.br {
+	encode gzip
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy licencas:8787
+}
