@@ -9,6 +9,8 @@ import { aprovadoresDosPapeis, CAMINHO_DOS_PAPEIS, validarPapeis } from '../pape
 import type { LeitorDaBase, ProvedorDoPr } from '../portas/index.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { conferirNoServidor } from '../servidor/conferir.js';
+import { CAMINHO_DA_POLICY_DE_MCP } from '../policy/mcp-parametros.js';
+import { CAMINHO_DO_WORKFLOW } from '../workflow/configuracao.js';
 import {
   CAMINHO_DA_CONFIGURACAO,
   CAMINHO_DO_LOCKFILE,
@@ -22,8 +24,18 @@ import { validar } from './leitura.js';
 const e = escaparInvisiveis;
 export const CAMINHO_DA_POLICY_DO_PROJETO = '.harness/policy.json';
 
-/** Quem controla o próprio job: mudar um deles no PR exige review de aprovador (T4, ADR-0028). */
-export const ARQUIVOS_DE_ENFORCEMENT = ['.github/workflows/aprovacao.yml', '.github/CODEOWNERS'] as const;
+/**
+ * Quem controla o próprio job e os gates: mudar um deles no PR exige review de aprovador (T4, ADR-0028). O workflow
+ * (`.harness/workflow.json`) liga e desliga etapas e saídas exigidas; a policy de MCP restringe parâmetros. Qualquer
+ * mudança neles conta, inclusive endurecer, porque o job não distingue afrouxar de endurecer nesses arquivos (M1,
+ * ADR-0048).
+ */
+export const ARQUIVOS_DE_ENFORCEMENT = [
+  '.github/workflows/aprovacao.yml',
+  '.github/CODEOWNERS',
+  CAMINHO_DO_WORKFLOW,
+  CAMINHO_DA_POLICY_DE_MCP,
+] as const;
 
 /** Uma leitura só (AGENTS.md: sem checar e depois usar); ausente = `undefined`. */
 const lerOuUndefined = (ctx: Contexto, caminho: string): Promise<string | undefined> =>
