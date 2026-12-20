@@ -1,0 +1,77 @@
+# Recursos para empresas: hub remoto, envio automático, painel, login corporativo e chave de aprovação
+
+> Status: Estável · Atualizado: 2026-12-20 · Relacionados: [ADR-0051](../adr/0051-recursos-para-empresas-hub-remoto-painel-oidc-e-chave-externa.md), [auditoria central](auditoria-central.md), [guia do aprovador](guia-do-aprovador.md)
+
+## Objetivo
+Levar o hub de auditoria (ADR-0049) para o jeito que a empresa já opera: um servidor próprio ou um bucket S3 além do Git, envio sem esforço do dev, um painel para a liderança, login com a conta corporativa e aprovação de G1/G3 com chave física ou celular.
+
+## 1. Escolher o destino do envio
+Crie `.harness/audit-hub.json` no repositório de código e faça o PR (o job de servidor exige review para este arquivo). Três formas:
+
+```json
+{ "auditHubVersion": 0, "repo": "api", "auto": "after-gate",
+  "destination": { "kind": "git", "path": "../ez-ai-auditoria" } }
+```
+```json
+{ "auditHubVersion": 0, "repo": "api", "auto": "after-gate",
+  "destination": { "kind": "server", "url": "https://auditoria-ia.empresa.com" },
+  "oidc": { "issuer": "https://login.empresa.com", "clientId": "ez-ai" } }
+```
+```json
+{ "auditHubVersion": 0, "repo": "api", "auto": "after-gate",
+  "destination": { "kind": "s3", "bucket": "empresa-auditoria-ia", "region": "sa-east-1", "prefix": "ez-ai" } }
+```
+
+- `repo` é o nome cadastrado no hub (`ez-ai hub add api`).
+- `auto: "after-gate"`: depois de cada G3 aprovado, o ez-ai envia sozinho; se o envio falhar, só avisa. Com `git`, ainda é preciso `git push` no clone do hub.
+- Enviar à mão continua valendo: `ez-ai audit ship` (sem flags, usa este arquivo).
+
+## 2. Hub num bucket S3 (ou MinIO)
+1. Crie o bucket privado com **Object Lock** (modo Compliance) e uma política que nega `s3:DeleteObject` a todos os devs.
+2. Suba o cadastro uma vez: crie o hub numa pasta (`ez-ai hub init` e `hub add`, como no guia da auditoria central) e copie `ez-ai-hub.json` para a raiz do prefixo.
+3. Cada dev define `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY` (e `AWS_SESSION_TOKEN`, se temporárias) com permissão só de `GetObject`, `PutObject` e `ListBucket` no prefixo.
+4. MinIO ou outro compatível: acrescente `"endpoint": "https://minio.empresa.com:9000"`.
+5. Para conferir e gerar evidência: `aws s3 sync s3://empresa-auditoria-ia/ez-ai ./hub` e, dentro de `./hub`, `ez-ai hub verify` e `ez-ai hub evidence`.
+
+## 3. Servidor próprio do hub
+Numa máquina da empresa, com o clone do hub em `D:\auditoria\ez-ai-auditoria` (ou `/srv/ez-ai-auditoria`):
+1. Gere um token por pessoa ou por CI: `ez-ai hub token ana --role ship` (o token aparece uma vez; a linha JSON vai para a configuração).
+2. Crie `servidor-do-hub.json` **fora** da pasta do hub:
+   ```json
+   { "serverVersion": 0,
+     "tokens": [ { "name": "diretoria", "sha256": "<hex>", "roles": ["view"] } ],
+     "oidc": { "issuer": "https://login.empresa.com", "audience": "ez-ai",
+               "shippers": ["empresa.com"], "viewers": ["cto@empresa.com"] } }
+   ```
+3. Suba: `ez-ai hub serve --project D:\auditoria\ez-ai-auditoria --config servidor-do-hub.json --bind 0.0.0.0 --port 8443 --tls-cert cert.pem --tls-key chave.pem`. Fora do `127.0.0.1` o TLS é obrigatório (ou um proxy HTTPS na mesma máquina).
+4. Esperado: a linha `servidor do hub em https://...:8443 (painel em /dashboard)`.
+
+O servidor só acrescenta: confere a corrente antes de aceitar cada pacote, nunca troca um arquivo e grava em `receipts/` quem enviou (atestado pelo token ou pelo login). Faça backup da pasta e, se quiser o histórico no Git, um commit periódico dela.
+
+## 4. Painel da empresa
+- Arquivo: dentro do clone do hub, `ez-ai hub dashboard --output painel.html`; abra no navegador (não precisa de internet).
+- No servidor: `https://auditoria-ia.empresa.com/dashboard`; o navegador pede usuário e senha: qualquer usuário e o token de papel `view` como senha.
+- O que mostra: repositórios e correntes, pessoas, G1/G3 por canal (`webauthn` = chave externa), bloqueios da policy, custo por mês e por agente e se o hub confere. Hub que não confere aparece em vermelho no topo.
+
+## 5. Login corporativo (OIDC)
+1. No provedor (Entra ID, Okta, Google Workspace, Keycloak), registre um app público com **fluxo de dispositivo** e escopos `openid email profile`. Anote o issuer e o client id.
+2. Ponha o bloco `oidc` no `.harness/audit-hub.json` (seção 1).
+3. Cada dev, na pasta do projeto: `ez-ai login`. Esperado: um link e um código; abra no computador ou no celular e entre com a conta da empresa.
+4. `ez-ai login status` mostra quem está logado e até quando; `ez-ai login logout` apaga o token.
+O token fica em `~/.ez-ai/`, fora do projeto. No CI, use `EZ_AI_HUB_TOKEN`.
+
+## 6. Aprovar G1 e G3 com chave física ou celular
+1. Cada aprovador cadastra a chave uma vez, na pasta do projeto: `ez-ai approver enroll --id ana-yubikey --owner ana@empresa.com`. O terminal mostra um endereço `http://localhost:<porta>/...`; abra no navegador da mesma máquina, clique em **Usar a chave** e toque na chave (ou escolha o celular no QR code do navegador).
+2. Faça o PR de `.harness/approver-keys.json`. Outro aprovador revisa (o job de servidor exige).
+3. Para aprovar: `ez-ai workflow step <item> G1 verified --agent human --with-key` e use a chave na página que abrir.
+4. Para obrigar a chave em todo G1/G3: `"approval": { "requireKey": true }` no `.harness/workflow.json` (desligar depois exige review).
+5. Para conferir: `ez-ai audit approvals` reconfere cada assinatura offline. O auditor faz o mesmo com o log e o arquivo de chaves.
+
+## Problemas comuns
+| Sintoma | Causa | O que fazer |
+|---|---|---|
+| `o servidor do hub recusou o acesso (401)` | login expirado ou token errado | `ez-ai login` de novo ou confira `EZ_AI_HUB_TOKEN` |
+| `o pacote não fecha a corrente (422)` | envio interrompido ou hub diferente | rode `ez-ai audit ship` de novo; persistindo, `hub verify` no servidor |
+| `S3 recusou ... AccessDenied` | política do bucket | confira a política do prefixo (seção 2) |
+| a página da chave diz `NotAllowedError` | cancelado ou tempo esgotado | rode o comando de novo e use a chave em até 2 minutos |
+| `a chave usada não está cadastrada` | chave nova sem PR mergeado | faça o `approver enroll` e o PR |

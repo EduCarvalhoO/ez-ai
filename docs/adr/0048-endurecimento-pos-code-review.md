@@ -24,4 +24,6 @@ Aplicar A1, A2, M1 e M2, mais: M3 (registrar uma etapa lê o log uma vez; o serv
 A revisão de segurança independente (Opus) aprovou com ressalvas e levou a: exigir no ruleset tantas aprovações quanto o job, avisar sem Code Owners, recusar parte do log que recomeça a corrente e cauda de mês futuro, restaurar o `.gitignore` do log, ignorar EPIPE no stdin do git e atualizar o [modelo de ameaças](../arquitetura/modelo-de-ameacas.md) (S-aud1, T-job1, S-gate1, T-aud2).
 
 ## Em aberto
+Parte resolvida no [ADR-0051](0051-recursos-para-empresas-hub-remoto-painel-oidc-e-chave-externa.md) (envio automático, servidor e S3, painel, OIDC; chave fora do computador).
+
 Conferir bypass actors do ruleset; detectar afrouxamento (e não só mudança) em `workflow.json`; aprovação G1/G3 com chave fora do computador do agente.

@@ -84,7 +84,9 @@
 | [adr/0048-endurecimento-pos-code-review.md](adr/0048-endurecimento-pos-code-review.md) | ADR-0048: endurecimento pós code review: último push pelo ruleset, G1/G3 só com terminal, log que só acrescenta e gira por tamanho |
 | [adr/0049-hub-de-auditoria-da-empresa.md](adr/0049-hub-de-auditoria-da-empresa.md) | ADR-0049: hub de auditoria da empresa num repositório Git, envio por dev (`audit ship`), evidência da empresa e arquivamento com âncora |
 | [adr/0050-pacotes-da-empresa-hosts-e-raizes-de-confianca.md](adr/0050-pacotes-da-empresa-hosts-e-raizes-de-confianca.md) | ADR-0050: hosts confiáveis (GHES, espelho), raízes de confiança (Sigstore privado, chave), `ez-ai package`, evidência assinada e afrouxamento do `workflow.json` |
+| [adr/0051-recursos-para-empresas-hub-remoto-painel-oidc-e-chave-externa.md](adr/0051-recursos-para-empresas-hub-remoto-painel-oidc-e-chave-externa.md) | ADR-0051: hub em servidor próprio ou S3, envio automático depois do G3, painel da empresa, login OIDC e G1/G3 assinados com chave física ou celular (WebAuthn) |
 | [guias/auditoria-central.md](guias/auditoria-central.md) | Criar e proteger o hub de auditoria da empresa, enviar o log, conferir, gerar a evidência da empresa e arquivar meses |
+| [guias/recursos-para-empresas.md](guias/recursos-para-empresas.md) | Destino do envio (Git, servidor, S3), envio automático, servidor do hub, painel, `ez-ai login` (OIDC) e aprovação com chave física ou celular |
 | [guias/relatorio-de-evidencia.md](guias/relatorio-de-evidencia.md) | Gerar e conferir o relatório de evidência, pacotes por norma, lockfile do APM e trabalho com vários repositórios |
 | [matriz-publica.md](matriz-publica.md) | Matriz pública do que cada ambiente bloqueia (gerada dos adapters por `npm run matrix`) |
 | [guias/catalogo-de-pacotes.md](guias/catalogo-de-pacotes.md) | Catálogo de pacotes: fixar na configuração, pesquisar com `search`, publicar e assinar o `catalogo.json` |
