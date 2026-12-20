@@ -18,7 +18,17 @@ import { type OrcamentoDoWorkflow, PROTECAO_PADRAO, type ProtecaoContraLaco, typ
 export const CAMINHO_DO_WORKFLOW = '.harness/workflow.json';
 const LIMITE_MAXIMO_DE_CICLOS = 5;
 type Json = Record<string, unknown>;
-const CAMPOS = ['disabledSteps', 'cycleLimit', 'budget', 'protection', 'outputs', 'stalledMinutes', 'models', 'spec'];
+const CAMPOS = [
+  'disabledSteps',
+  'cycleLimit',
+  'budget',
+  'protection',
+  'outputs',
+  'stalledMinutes',
+  'models',
+  'spec',
+  'approval',
+];
 
 const ehObjeto = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -197,6 +207,10 @@ export function validarConfiguracaoDoWorkflow(texto: string): Resultado<Configur
   const modelos = lerModelos(raiz.models, erros);
   const spec = lerSpec(raiz.spec, erros);
   const parado = lerInteiro(raiz.stalledMinutes, '/stalledMinutes', erros, 5, 10080);
+  const aprovacao = lerObjetoFechado(raiz.approval, '/approval', ['requireKey'], erros);
+  if (aprovacao !== undefined && typeof aprovacao.requireKey !== 'boolean') {
+    erros.push(erro('/approval/requireKey', 'type', 'deve ser true ou false'));
+  }
   if (erros.length > 0) return { ok: false, erros };
   return {
     ok: true,
@@ -209,6 +223,7 @@ export function validarConfiguracaoDoWorkflow(texto: string): Resultado<Configur
       ...(parado !== undefined ? { stalledMinutes: parado } : {}),
       ...(modelos !== undefined ? { models: modelos } : {}),
       ...(spec !== undefined ? { spec } : {}),
+      ...(aprovacao?.requireKey === true ? { approval: { requireKey: true } } : {}),
     },
   };
 }

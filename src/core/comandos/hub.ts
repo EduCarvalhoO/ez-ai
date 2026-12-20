@@ -39,6 +39,8 @@ import {
 import { serializarLockfile } from './escrita.js';
 import { PADRAO_DE_DATA, regrasAtivas } from './evidencia.js';
 import { carregarConfiguracaoDoWorkflow } from './workflow.js';
+import { montarPainel } from '../hub/painel.js';
+import { CAMINHO_DO_DESTINO_DO_HUB, type ConfiguracaoDoDestino, validarDestino } from '../hub/destino.js';
 
 /** O que os comandos do hub precisam: os arquivos do clone do hub, o relógio e a versão do ez-ai. */
 export interface ContextoDoHub {
@@ -50,7 +52,7 @@ export interface ContextoDoHub {
 const erro = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 const t = escaparInvisiveis;
 
-async function carregarHub(
+export async function carregarHub(
   arquivos: SistemaDeArquivos,
 ): Promise<{ ok: true; hub: Hub } | { ok: false; erros: string[] }> {
   const texto = await lerSeExiste(arquivos, CAMINHO_DO_HUB);
@@ -144,14 +146,14 @@ export async function incluirNoHub(
 /** Teto de pacotes lidos numa conferência do hub (B4): acima disso, divida o hub por período ou por área. */
 export const MAXIMO_DE_PACOTES_POR_CONFERENCIA = 100_000;
 
-interface Conferencia {
+export interface Conferencia {
   readonly linhas: string[];
   readonly problemas: string[];
   readonly avisos: string[];
   readonly correntes: Awaited<ReturnType<typeof lerCorrente>>[];
 }
 
-async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferencia> {
+export async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferencia> {
   const linhas: string[] = [`Hub "${t(hub.name)}": ${hub.repositories.length} repositório(s) cadastrado(s)`];
   const problemas: string[] = [];
   const avisos: string[] = [];
@@ -542,4 +544,46 @@ export async function arquivarNoHub(
     ],
     erros: [],
   };
+}
+
+/** `hub dashboard`: grava o painel da empresa (HTML único, sem JavaScript) a partir do hub, mesmo que ele não confira. */
+export async function painelDoHub(
+  h: ContextoDoHub,
+  o: { readonly output?: string; readonly dryRun: boolean },
+): Promise<ResultadoDoComando> {
+  const hub = await carregarHub(h.arquivos);
+  if (!hub.ok) return erro(...hub.erros);
+  const c = await conferirHub(h, hub.hub);
+  const agora = h.relogio.agora().toISOString();
+  const { html, resumo } = montarPainel({
+    hub: hub.hub,
+    correntes: c.correntes,
+    problemas: c.problemas,
+    avisos: c.avisos,
+    geradoEm: agora,
+    harness: h.harness,
+  });
+  const destino = o.output ?? `dashboard/painel-${agora.slice(0, 10)}.html`;
+  const linha = `${resumo.eventos} evento(s), ${resumo.pessoas} pessoa(s), ${resumo.gates.total} decisão(ões) G1/G3, custo medido ${resumo.custoMicroUsd} micro-US$`;
+  if (o.dryRun) return { code: 0, output: [`dry-run: gravaria ${t(destino)} (${linha}).`], erros: [] };
+  if (!(await h.arquivos.criarExclusivo(destino, html)))
+    return erro(`${t(destino)} já existe; escolha outro nome com --output (nada é sobrescrito).`);
+  return {
+    code: c.problemas.length === 0 ? 0 : 1,
+    output: [`Painel gravado em ${t(destino)} (${linha}). Abra no navegador; não precisa de internet.`],
+    erros:
+      c.problemas.length === 0
+        ? c.avisos
+        : ['o hub NÃO confere; o painel mostra os problemas no topo:', ...c.problemas.map((p) => `  - ${p}`)],
+  };
+}
+
+/** Lê `.harness/audit-hub.json` do repositório de código; `valor` ausente = arquivo não existe (use --hub). */
+export async function carregarDestinoDoHub(
+  arquivos: SistemaDeArquivos,
+): Promise<{ ok: true; valor?: ConfiguracaoDoDestino } | { ok: false; erros: string[] }> {
+  const texto = await lerSeExiste(arquivos, CAMINHO_DO_DESTINO_DO_HUB);
+  if (texto === undefined) return { ok: true };
+  const r = validarDestino(texto);
+  return r.ok ? { ok: true, valor: r.valor } : { ok: false, erros: formatarErros(CAMINHO_DO_DESTINO_DO_HUB, r.erros) };
 }

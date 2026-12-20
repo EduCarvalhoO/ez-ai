@@ -1,5 +1,6 @@
 // Comandos `workflow` (ADR-0031): `status` mostra onde o item está e `etapa` registra uma etapa ou gate na auditoria.
 // O estado vem do log; `ciclo` e `rodada` do evento são calculados pelo motor, nunca informados pelo chamador.
+import type { AssinaturaDoGate } from '../aprovacao/chave-externa.js';
 import type { Consumo, EventoDeAuditoria } from '../auditoria/evento.js';
 import { lerAuditoria, registrarEvento } from '../auditoria/registro.js';
 import { ETAPAS, RESULTADOS } from '../auditoria/schema.js';
@@ -90,8 +91,10 @@ export interface OpcoesDeEtapa {
   readonly mode?: string;
   /** Modo que o agente sugeriu, gravado junto para medir divergências. */
   readonly suggestedMode?: string;
-  /** Canal da aprovação humana (ADR-0045, ADR-0048). */
-  readonly canal?: 'mcp-elicitation' | 'cli-tty';
+  /** Canal da aprovação humana (ADR-0045, ADR-0048, ADR-0051). */
+  readonly canal?: 'mcp-elicitation' | 'cli-tty' | 'webauthn';
+  /** Assinatura da chave externa e a cabeça do log sobre a qual foi feita (ADR-0051). */
+  readonly assinatura?: { readonly dados: AssinaturaDoGate; readonly cabeca: string | null };
 }
 
 const CICLO_DE_DOCUMENTACAO: readonly Etapa[] = ['E1', 'E2', 'G0'];
@@ -120,6 +123,17 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
   const resultado = o.result as ResultadoDaEtapa;
   const cfg = await carregarConfiguracaoDoWorkflow(ctx);
   if (!cfg.ok) return falha(...cfg.erros);
+  if (
+    cfg.cfg.approval?.requireKey === true &&
+    (o.step === 'G1' || o.step === 'G3') &&
+    o.result !== 'requested' &&
+    (o.canal !== 'webauthn' || o.assinatura === undefined)
+  ) {
+    return falha(
+      `${o.step} neste projeto exige a chave externa da pessoa (approval.requireKey em ${CAMINHO_DO_WORKFLOW}); nada foi gravado.`,
+      `Peça à pessoa responsável que rode no terminal dela: ez-ai workflow step ${escaparInvisiveis(o.item)} ${o.step} ${escaparInvisiveis(o.result)} --agent human --with-key`,
+    );
+  }
   const lido = await lerAuditoria(ctx.arquivos);
   if (!lido.ok) return falha(escaparInvisiveis(lido.mensagem));
   const primeiro = !lido.eventos.some((e) => e.type === 'step' && (e.data as { item?: unknown }).item === o.item);
@@ -181,6 +195,7 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
       result: resultado,
       ...(resultado === 'failed' ? { reasonCode: 'validation-rejected' as const } : {}),
       ...(resultado === 'skipped' ? { reasonCode: 'skipped-by-user' as const } : {}),
+      ...(o.assinatura ? { previousEsperado: o.assinatura.cabeca } : {}),
       data: {
         item: o.item,
         step: etapa,
@@ -188,6 +203,7 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
         ...(primeiro && ehModo(o.mode) ? { mode: o.mode } : {}),
         ...(primeiro && ehModo(o.suggestedMode) ? { suggestedMode: o.suggestedMode } : {}),
         ...(o.canal ? { channel: o.canal } : {}),
+        ...(o.assinatura ? { keyApproval: o.assinatura.dados } : {}),
         cycle: ciclo,
         round: antes.round,
         start: agora,

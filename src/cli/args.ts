@@ -34,6 +34,8 @@ export const COMANDOS = [
   'matrix',
   'hub',
   'package',
+  'login',
+  'approver',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -86,6 +88,17 @@ export const USO = [
   '                                   tira da máquina os meses fechados que o hub já guarda com o mesmo hash e deixa a âncora; só a pessoa; --dry-run só mostra',
   '  hub init <nome> | add <repo> [--description <texto>] | status | verify | evidence [--from ..] [--to ..] [--output <pasta>]',
   '                                   roda dentro do clone do hub de auditoria da empresa: cadastra repositórios, confere todos os pacotes e gera a evidência da empresa inteira',
+  '  audit ship                       sem --hub, usa .harness/audit-hub.json (destino git, server ou s3); "auto": "after-gate" envia sozinho depois do G3',
+  '  audit approvals                  lista cada G1/G3 do log com o canal e reconfere offline as assinaturas de chave externa',
+  '  hub dashboard [--output <arquivo.html>]   grava o painel da empresa (HTML único, sem JavaScript): pessoas, aprovações, bloqueios, custo, integridade',
+  '  hub serve --config <servidor.json> [--port 8443] [--bind 127.0.0.1] [--tls-cert <pem> --tls-key <pem>]',
+  '                                   servidor do hub: recebe pacotes por HTTPS (token ou login OIDC), confere a corrente antes de aceitar e serve o painel em /dashboard',
+  '  hub token <nome> [--role ship,view]   gera um token do servidor do hub (mostrado uma vez) e a linha da configuração',
+  '  login [status|logout] [--issuer <url> --client-id <id>]',
+  '                                   login corporativo OIDC por dispositivo (link + código no navegador ou celular); sem flags usa "oidc" de .harness/audit-hub.json',
+  '  approver enroll --id <id> --owner <e-mail> | approver list',
+  '                                   cadastra a chave física ou passkey do celular de um aprovador em .harness/approver-keys.json (WebAuthn); só a pessoa',
+  '  workflow step <item> G1|G3 <resultado> --agent human --with-key   assina o gate com a chave externa (obrigatório com approval.requireKey no workflow.json)',
   '  matrix                           imprime a matriz publica do que cada ambiente bloqueia (gerada dos adapters; fica em docs/matriz-publica.md)',
   '  benchmark [--export]                pontua as tarefas de referência pelo log de auditoria (--export grava o dataset)',
   '  --project <pasta>      raiz do projeto (padrão: pasta atual)',
@@ -149,6 +162,19 @@ export interface Argumentos {
   readonly trustRoot?: string;
   readonly type?: string;
   readonly id?: string;
+  /** Workflow: G1/G3 assinado com chave externa (ADR-0051). */
+  readonly withKey: boolean;
+  /** `approver enroll`: e-mail da pessoa dona da chave. */
+  readonly owner?: string;
+  /** `hub serve`: configuração, porta, endereço e TLS. */
+  readonly config?: string;
+  readonly port?: number;
+  readonly bind?: string;
+  readonly tlsCert?: string;
+  readonly tlsKey?: string;
+  /** `login`: provedor OIDC e app. */
+  readonly issuer?: string;
+  readonly clientId?: string;
 }
 
 /** Quantos argumentos soltos (sem `--`) cada comando aceita; `undefined` = qualquer quantidade. */
@@ -185,6 +211,8 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   matrix: 0,
   hub: 2,
   package: 3,
+  login: 1,
+  approver: 1,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -236,6 +264,15 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let tipoDoComponente: string | undefined;
   let idDoComponente: string | undefined;
   let estrito = false;
+  let comChave = false;
+  let dono: string | undefined;
+  let configuracao: string | undefined;
+  let porta: number | undefined;
+  let endereco: string | undefined;
+  let certificado: string | undefined;
+  let chaveTls: string | undefined;
+  let emissor: string | undefined;
+  let cliente: string | undefined;
   let json = false;
   const aprovar: string[] = [];
   const posicionais: string[] = [];
@@ -287,7 +324,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--expect' && valor !== undefined && cmd === 'evidence') esperado = resto[++i];
     else if (a === '--to' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace' || cmd === 'hub'))
       ate = resto[++i];
-    else if (a === '--role' && valor !== undefined && cmd === 'workspace') papel = resto[++i];
+    else if (a === '--role' && valor !== undefined && (cmd === 'workspace' || cmd === 'hub')) papel = resto[++i];
     else if (
       a === '--description' &&
       valor !== undefined &&
@@ -300,7 +337,17 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--repository' && valor !== undefined && cmd === 'package') repositorio = resto[++i];
     else if (a === '--trust-root' && valor !== undefined && cmd === 'package') raiz = resto[++i];
     else if (a === '--type' && valor !== undefined && cmd === 'package') tipoDoComponente = resto[++i];
-    else if (a === '--id' && valor !== undefined && cmd === 'package') idDoComponente = resto[++i];
+    else if (a === '--id' && valor !== undefined && (cmd === 'package' || cmd === 'approver'))
+      idDoComponente = resto[++i];
+    else if (a === '--with-key' && cmd === 'workflow') comChave = true;
+    else if (a === '--owner' && valor !== undefined && cmd === 'approver') dono = resto[++i];
+    else if (a === '--config' && valor !== undefined && cmd === 'hub') configuracao = resto[++i];
+    else if (a === '--port' && valor !== undefined && cmd === 'hub') porta = Number(resto[++i]);
+    else if (a === '--bind' && valor !== undefined && cmd === 'hub') endereco = resto[++i];
+    else if (a === '--tls-cert' && valor !== undefined && cmd === 'hub') certificado = resto[++i];
+    else if (a === '--tls-key' && valor !== undefined && cmd === 'hub') chaveTls = resto[++i];
+    else if (a === '--issuer' && valor !== undefined && cmd === 'login') emissor = resto[++i];
+    else if (a === '--client-id' && valor !== undefined && cmd === 'login') cliente = resto[++i];
     else if (a === '--strict' && cmd === 'quality') estrito = true;
     else if (a === '--json' && cmd === 'quality') json = true;
     else if (a === '--accept-permissions' && instala) acceptPermissions = true;
@@ -318,6 +365,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   if (pr !== undefined && !Number.isInteger(pr)) return '--pr precisa de um número';
   if (rodada !== undefined && (!Number.isInteger(rodada) || rodada < 1))
     return '--round precisa de um inteiro positivo';
+  if (porta !== undefined && (!Number.isInteger(porta) || porta < 1 || porta > 65535))
+    return '--port precisa de um inteiro de 1 a 65535';
   if (limite !== undefined && (!Number.isInteger(limite) || limite < 1))
     return '--limit precisa de um inteiro positivo';
   const gravaArquivos =
@@ -334,6 +383,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     cmd !== 'search' &&
     cmd !== 'mcp' &&
     cmd !== 'matrix' &&
+    cmd !== 'login' &&
     cmd !== 'verify';
   // export --dry-run não grava nada: mostra o que enviaria.
   const geraPerguntas = cmd === 'knowledge' && posicionais[0] === 'questions';
@@ -355,6 +405,15 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     strict: estrito,
     json,
     sign: assinar,
+    withKey: comChave,
+    ...(dono ? { owner: dono } : {}),
+    ...(configuracao ? { config: configuracao } : {}),
+    ...(porta !== undefined ? { port: porta } : {}),
+    ...(endereco ? { bind: endereco } : {}),
+    ...(certificado ? { tlsCert: certificado } : {}),
+    ...(chaveTls ? { tlsKey: chaveTls } : {}),
+    ...(emissor ? { issuer: emissor } : {}),
+    ...(cliente ? { clientId: cliente } : {}),
     ...(chave ? { key: chave } : {}),
     ...(limite !== undefined ? { limit: limite } : {}),
     ...(tipo ? { kind: tipo } : {}),

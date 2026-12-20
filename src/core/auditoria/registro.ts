@@ -44,7 +44,13 @@ export interface ContextoDeAuditoria {
   readonly esperar?: (ms: number) => Promise<void>;
 }
 
-export type PedidoDeEvento = Pick<EventoSemCorrente, 'type' | 'result' | 'reasonCode' | 'detail' | 'data'>;
+export type PedidoDeEvento = Pick<EventoSemCorrente, 'type' | 'result' | 'reasonCode' | 'detail' | 'data'> & {
+  /**
+   * Cabeça que o chamador viu (hash do último evento, `null` = log vazio). Conferida sob a trava: se outro evento
+   * entrou no meio, nada é gravado. Serve a aprovações assinadas sobre a cabeça (ADR-0051).
+   */
+  readonly previousEsperado?: string | null;
+};
 
 interface ArquivoDoLog {
   readonly caminho: string;
@@ -257,6 +263,9 @@ async function acrescentar(ctx: ContextoDeAuditoria, pedido: PedidoDeEvento): Pr
     throw QUEBRADO(`log de auditoria com arquivo de mês futuro (${cauda.caminho}); confira o relógio ou o arquivo`);
   }
   const cabeca = await cabecaPelaCauda(arquivos, cauda, partes.length === 1, ancora);
+  if (pedido.previousEsperado !== undefined && (cabeca.evento?.hash ?? null) !== pedido.previousEsperado) {
+    throw new Error('o log mudou desde a aprovação (outro evento entrou antes); nada foi gravado, peça de novo');
+  }
   const evento = encadear(cabeca.evento, {
     eventVersion: 0,
     at: agora.toISOString(),

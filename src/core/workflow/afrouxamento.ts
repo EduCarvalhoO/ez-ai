@@ -65,5 +65,7 @@ export function afrouxamentosDoWorkflow(base: ConfiguracaoDoWorkflow, head: Conf
   }
   const parado = (c: ConfiguracaoDoWorkflow) => c.stalledMinutes ?? MINUTOS_PARADO_PADRAO;
   if (parado(head) > parado(base)) m.push(`stalledMinutes subiu de ${parado(base)} para ${parado(head)}`);
+  if (base.approval?.requireKey === true && head.approval?.requireKey !== true)
+    m.push('approval.requireKey desligado (G1/G3 voltam a aceitar aprovação sem chave externa)');
   return m;
 }
