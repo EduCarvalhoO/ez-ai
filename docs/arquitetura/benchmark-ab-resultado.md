@@ -47,7 +47,7 @@ Com tarefas maiores e duas versões do workflow, **o ez-ai gastou de 1,2 a 2,9 v
 - **Tokens:** `ez-ai usage` sobre o transcript do subagente (todas as respostas depois do pedido, inclusive as retomadas após cada gate). Tempo ativo: soma da duração das chamadas do subagente, sem a espera do Eduardo nos gates.
 - **Gates:** `G1` e `G3` do Eduardo só na primeira execução SDD (`G1`); nas demais, aprovação antecipada por escrito do Eduardo (2026-12-20 00:18Z), registrada com o agente `previa-eduardo` (no log o ator é `agent`, não `human`). `E1` foi registrada por mim (agente `benchmark`) com o modo do grupo.
 - **Revisão independente:** 9 sessões novas (modelo Sonnet), cegas ao grupo, mesma instrução: critérios, `vitest` nos arquivos alterados, `tsc` e lista de problemas reais com severidade.
-- **Tarefa descartada:** `corrigir-mensagem-de-erro` já estava atendida no código (a mensagem do `add` cita os dois formatos desde a Sprint 16); o agente só acrescentou um teste. Não serve de referência e deve ser trocada em `benchmark/tasks.json`.
+- **Tarefa descartada:** `corrigir-mensagem-de-erro` já estava atendida no código (a mensagem do `add` cita os dois formatos desde a Sprint 16); o agente só acrescentou um teste. Não serve de referência e foi trocada na Sprint 27 por `list-sem-pacote-orienta` em `benchmark/tasks.json`.
 
 ## Resultado por tarefa
 **`cost-por-item`** (5 critérios)

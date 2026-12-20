@@ -12,13 +12,14 @@
     "expectedSteps": ["E1", "E2", "G0", "G1", "E3", "G2", "E4", "E5", "G3"]
   },
   {
-    "id": "corrigir-mensagem-de-erro",
-    "title": "Corrigir mensagem de erro confusa",
-    "request": "A mensagem de erro do comando add quando a origem é inválida não diz qual formato é aceito. Corrija a mensagem e cubra com teste.",
+    "id": "list-sem-pacote-orienta",
+    "title": "Orientar o próximo passo quando o list não tem pacote",
+    "request": "Hoje o comando list sem nenhum pacote configurado só diz \"Nenhum pacote configurado.\". Faça a mensagem dizer também como adicionar um (ez-ai add <origem>), com teste.",
     "criteria": [
-      "a mensagem cita os dois formatos aceitos (https do GitHub e local:)",
+      "a saída do list sem pacotes cita o comando ez-ai add e o formato da origem",
+      "o código de saída continua 0",
       "há teste da mensagem nova",
-      "nenhum outro comportamento do add muda"
+      "a saída do list com pacotes não muda"
     ],
     "expectedSteps": ["E1", "G1", "E3", "G2", "E4", "G3"]
   },
