@@ -61,6 +61,8 @@ export type { ContextoDoHub, OpcoesDaEvidenciaDoHub, OpcoesDoHubNoRepositorio } 
 export {
   arquivarNoHub,
   enviarAoHub,
+  enviarAoHubComDetalhes,
+  type EnvioFeito,
   evidenciaDoHub,
   incluirNoHub,
   iniciarHub,
@@ -131,6 +133,17 @@ export {
 export type { OpcoesDeImport } from './comandos/importar.js';
 export { importar } from './comandos/importar.js';
 export { init } from './comandos/init.js';
+export {
+  atualizarOficiais,
+  CATALOGO_OFICIAL,
+  configurarProjeto,
+  INTERVALO_DOS_OFICIAIS,
+  nomesOficiais,
+  type OpcoesDoSetup,
+  PACOTE_PRINCIPAL,
+  PACOTES_DE_NORMA,
+} from './comandos/setup.js';
+export { consumoDasSessoes, PASTA_DO_CONSUMO_DAS_SESSOES } from './comandos/custo.js';
 export { diagnosticar, listar, planejar, validar } from './comandos/leitura.js';
 export { conferirFichaDoProjeto, gerarFicha } from './comandos/perfil.js';
 export { responderMcp, servirMcp } from './comandos/mcp.js';

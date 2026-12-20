@@ -359,6 +359,15 @@ Decisão: G1 aprovado pelo Eduardo, que autorizou seguir e fazer o merge sem esp
 4. **Chave fora do computador.** **Entregue:** `approver enroll`, `workflow step --with-key`, `audit approvals`, `approval.requireKey` (WebAuthn: chave física ou celular).
 5. **Pendente:** teste manual com navegador e chave real; app OIDC num provedor real; seção do manual PDF; login OIDC no painel.
 
+### Sprint 34: automatizar os passos do dev (Eduardo, 2026-12-20)
+
+Decisão: G1 aprovado pelo Eduardo por cartão (pacote completo) e acréscimo dele: os pacotes oficiais vêm liberados e na versão mais recente ([ADR-0052](adr/0052-automatizar-os-passos-do-dev.md), [guia](guias/automacao-do-dev.md)).
+
+1. **Envio do log sem o dev.** **Entregue:** `"push": true` no destino git (commit só da pasta da corrente e push), `"auto": "always"` (cada etapa, hooks de sessão, `audit sync`, reenvio), limpeza do envio interrompido, `"archive": "after-ship"` opcional.
+2. **Instalação e atualização.** **Entregue:** `ez-ai setup [--with policy-...]`, `ORIGENS_OFICIAIS` preenchida, catálogo oficial no setup, `"autoUpdate": "official"` no início da sessão (só assinado e sem permissão nova).
+3. **Custo, lembretes, S3 e CI do hub.** **Entregue:** consumo por sessão no `cost`, lembretes no `doctor` e no início da sessão, `hub fetch`, painel e evidência mensal nos modelos de CI do hub.
+4. **Pendente:** publicar o workflow-feature 0.11.0 assinado (hooks de sessão); teste manual do push com o hub real (https e ssh, Windows); renovar login OIDC por refresh token; hooks de sessão no Copilot.
+
 ### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
 
 - 2026-12-19: o próprio repositório não usava o ez-ai (sem `.harness/`); `ez-ai init` resolveu e o item `sprint-23` passou a ter etapas registradas.

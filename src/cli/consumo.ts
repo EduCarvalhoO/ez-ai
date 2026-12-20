@@ -8,7 +8,7 @@ import { escaparInvisiveis, problemaNoCaminhoDoProjeto } from '../core/seguranca
 
 const LIMITE_DO_TRANSCRIPT = 64 * 1024 * 1024;
 /** Destino fixo: o comando nunca grava em arquivo de enforcement, log, pacote nem hook (modelo de ameaças T2, T4). */
-const DESTINO_PERMITIDO = /^\.harness\/usage\/[A-Za-z0-9._-]{1,64}\.json$/;
+const DESTINO_PERMITIDO = /^\.harness\/usage\/(?:sessions\/)?[A-Za-z0-9._-]{1,64}\.json$/;
 
 /** Um só descritor: confere que é arquivo comum e lê no máximo LIMITE + 1 bytes, mesmo que o arquivo cresça. */
 function lerTranscript(caminho: string): Promise<{ texto: string } | { erro: string }> {

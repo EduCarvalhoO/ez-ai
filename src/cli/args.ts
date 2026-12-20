@@ -36,6 +36,8 @@ export const COMANDOS = [
   'package',
   'login',
   'approver',
+  'setup',
+  'hook',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -43,6 +45,9 @@ export const USO = [
   'Uso: ez-ai --version (ou -v) para ver a versão instalada.',
   '     ez-ai <comando> [--project <pasta>] [--dry-run]',
   'Comandos: init [--environments claude-code,copilot], list, validate, plan, doctor,',
+  '  setup [--with policy-owasp-agentic,policy-iso27001,policy-soc2] [--environments ...] [--accept-permissions]',
+  '                                        instala tudo de uma vez: init, catálogo oficial, workflow-feature e pacotes de norma na versão mais nova assinada, e apply; os pacotes oficiais já vêm liberados e se atualizam sozinhos no início da sessão ("autoUpdate": "official")',
+  '  hook session-start | session-end      chamado pelos hooks do ambiente: envia o log ao hub, grava o consumo da sessão, atualiza os oficiais e lembra do login; nunca trava a sessão',
   '  add <origem> [--range <intervalo>]   registra um pacote (https://github.com/<owner>/<repo> ou local:<pasta>)',
   '  remove <login/pacote>                 tira o pacote e apaga os arquivos instalados',
   '  apply [pacote...]                     instala o que a configuração pede (reproduz o lockfile)',
@@ -88,7 +93,8 @@ export const USO = [
   '                                   tira da máquina os meses fechados que o hub já guarda com o mesmo hash e deixa a âncora; só a pessoa; --dry-run só mostra',
   '  hub init <nome> | add <repo> [--description <texto>] | status | verify | evidence [--from ..] [--to ..] [--output <pasta>]',
   '                                   roda dentro do clone do hub de auditoria da empresa: cadastra repositórios, confere todos os pacotes e gera a evidência da empresa inteira',
-  '  audit ship                       sem --hub, usa .harness/audit-hub.json (destino git, server ou s3); "auto": "after-gate" envia sozinho depois do G3',
+  '  audit ship                       sem --hub, usa .harness/audit-hub.json (destino git, server ou s3); "auto": "after-gate" envia sozinho depois do G3, "always" também a cada etapa e sessão; no git, "push": true (ou --push) faz commit da pasta da corrente e push',
+  '  audit sync                       envia o que falta quando "auto" é "always" (o mesmo que os hooks fazem); falha só avisa',
   '  audit approvals [--keys <approver-keys.json do hub>]   lista cada G1/G3 do log com o canal e reconfere offline as assinaturas de chave externa',
   '  hub dashboard [--output <arquivo.html>]   grava o painel da empresa (HTML único, sem JavaScript): pessoas, aprovações, bloqueios, custo, integridade',
   '  hub serve --config <servidor.json> [--port 8443] [--bind 127.0.0.1] [--tls-cert <pem> --tls-key <pem>]',
@@ -164,6 +170,10 @@ export interface Argumentos {
   readonly id?: string;
   /** Workflow: G1/G3 assinado com chave externa (ADR-0051). */
   readonly withKey: boolean;
+  /** `audit ship --push`: commit da pasta da corrente e push do clone do hub (ADR-0052). */
+  readonly push?: boolean;
+  /** `setup --with policy-iso27001,...`: pacotes de norma oficiais a instalar junto (ADR-0052). */
+  readonly with?: readonly string[];
   /** `audit approvals --keys <arquivo>`: chaves confiáveis (as do hub). */
   readonly keys?: string;
   /** `approver enroll`: e-mail da pessoa dona da chave. */
@@ -215,6 +225,8 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   package: 3,
   login: 1,
   approver: 1,
+  setup: 0,
+  hook: 1,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -223,7 +235,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     return args.length === 0 ? 'nenhum argumento' : `argumento(s) não reconhecido(s): ${args.join(' ')}`;
   }
   const cmd = comando as Comando;
-  const instala = cmd === 'apply' || cmd === 'update';
+  const instala = cmd === 'apply' || cmd === 'update' || cmd === 'setup';
   let projeto = '.';
   let dryRun = false;
   let forcar = false;
@@ -267,6 +279,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let idDoComponente: string | undefined;
   let estrito = false;
   let comChave = false;
+  let empurrar = false;
+  let com: string[] = [];
   let chaves: string | undefined;
   let dono: string | undefined;
   let configuracao: string | undefined;
@@ -285,7 +299,10 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     const valor = proximo === undefined || proximo.startsWith('--') ? undefined : proximo;
     if (a === '--dry-run') dryRun = true;
     else if (a === '--project' && valor !== undefined) projeto = resto[++i] ?? '.';
-    else if (a === '--environments' && valor !== undefined && cmd === 'init') ambientes = (resto[++i] ?? '').split(',');
+    else if (a === '--with' && valor !== undefined && cmd === 'setup')
+      com = (resto[++i] ?? '').split(',').filter(Boolean);
+    else if (a === '--environments' && valor !== undefined && (cmd === 'init' || cmd === 'setup'))
+      ambientes = (resto[++i] ?? '').split(',');
     else if (a === '--range' && valor !== undefined && cmd === 'add') versao = resto[++i];
     else if (a === '--approve' && valor !== undefined && instala) aprovar.push(resto[++i] ?? '');
     else if (a === '--details' && (cmd === 'plan' || instala)) detalhes = true;
@@ -343,6 +360,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--id' && valor !== undefined && (cmd === 'package' || cmd === 'approver'))
       idDoComponente = resto[++i];
     else if (a === '--with-key' && cmd === 'workflow') comChave = true;
+    else if (a === '--push' && cmd === 'audit') empurrar = true;
     else if (a === '--keys' && valor !== undefined && (cmd === 'audit' || cmd === 'hub')) chaves = resto[++i];
     else if (a === '--owner' && valor !== undefined && cmd === 'approver') dono = resto[++i];
     else if (a === '--config' && valor !== undefined && cmd === 'hub') configuracao = resto[++i];
@@ -388,6 +406,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     cmd !== 'mcp' &&
     cmd !== 'matrix' &&
     cmd !== 'login' &&
+    cmd !== 'hook' &&
     cmd !== 'verify';
   // export --dry-run não grava nada: mostra o que enviaria.
   const geraPerguntas = cmd === 'knowledge' && posicionais[0] === 'questions';
@@ -410,6 +429,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     json,
     sign: assinar,
     withKey: comChave,
+    ...(empurrar ? { push: true } : {}),
+    ...(com.length > 0 ? { with: com } : {}),
     ...(chaves ? { keys: chaves } : {}),
     ...(dono ? { owner: dono } : {}),
     ...(configuracao ? { config: configuracao } : {}),

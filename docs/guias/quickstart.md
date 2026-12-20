@@ -10,10 +10,10 @@ Primeira vez no ez-ai: você quer adicionar um pacote de agentes e regras a um p
 - Claude Code e/ou GitHub Copilot no VS Code.
 
 ## Passos
-1. Na pasta do projeto: `npx ez-ai init --environments claude-code,copilot`. Cria `.harness/config.json` (sem tocar em nada mais).
-2. Adicione o pacote oficial `workflow-feature` (workflow de feature com gates e quatro agentes): `npx ez-ai add https://github.com/educarvalhoo/workflow-feature --range "^0.10.0"`. A origem precisa estar em `allowedSources` do `config.json`. O repositório e a tag `v0.10.0` estão publicados e assinados; se preferir não usar a rede, copie a pasta para dentro do projeto e use `npx ez-ai add local:<pasta>`.
-3. Veja o que vai mudar: `npx ez-ai plan`. Mostra um resumo por componente (linhas novas e removidas), os arquivos que irão para cada ambiente e as permissões. `--details` mostra o texto completo. Se algum item exige aprovação própria, o `plan` já mostra os `--approve <id>` para colar no `apply`.
-4. Aplique: `npx ez-ai apply`. Se o pacote pede permissões novas, aprove com `--accept-permissions` depois de ler a lista.
+1. Na pasta do projeto: `npx ez-ai setup`. Num comando só: cria `.harness/config.json`, liga o catálogo oficial e a atualização automática dos pacotes oficiais, registra o `workflow-feature` (workflow de feature com gates e quatro agentes) na versão mais nova assinada e instala. As origens oficiais já vêm liberadas, sem editar `allowedSources` ([automação do dev](automacao-do-dev.md)).
+2. Se o setup parar pedindo `--approve <id>` ou permissão nova, leia (`npx ez-ai plan --details`) e rode o comando que ele mostrar.
+3. Passo a passo à mão, para pacote de terceiro: `init`, URL em `allowedSources`, `add <url> --range "^X.Y.0"`, `plan` e `apply`.
+4. Sem rede: copie a pasta do pacote para dentro do projeto e use `npx ez-ai add local:<pasta>`.
 5. Confira: `npx ez-ai list` (pacotes e nível de confiança) e `npx ez-ai doctor` (saúde da instalação).
 6. Antes de abrir PR: `npx ez-ai validate`. No CI use `validate --ci`.
 
