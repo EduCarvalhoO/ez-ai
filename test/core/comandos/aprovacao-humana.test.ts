@@ -284,7 +284,7 @@ describe('G1 e G3 pela CLI exigem terminal e confirmação digitada (A2, ADR-004
     expect(perguntas[0]).toContain('digite o nome do item');
     const [e] = await eventosG1(c);
     expect(e?.actor.type).toBe('human');
-    expect((e?.data as { channel?: string }).channel).toBe('cli-tty');
+    expect((e?.data as { channel?: string } | undefined)?.channel).toBe('cli-tty');
   });
   it('etapas comuns e G1 requested não perguntam nada', async () => {
     const c = novo();

@@ -1,5 +1,6 @@
 // Porta de arquivos com Node (ADR-0015): única via de escrita do harness. Presa a uma raiz real; recusa caminho fora
-// do escopo, symlink e junction em qualquer segmento (T1, T2). Reconfere o caminho real depois de gravar.
+// do escopo, symlink e junction em qualquer segmento (T1, T2). Antes de abrir para escrita, reconfere os segmentos e o
+// caminho real da pasta-mãe (B5): no Windows não há O_NOFOLLOW, então sobra só a janela entre essa conferência e o open.
 import { createHash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, realpath, rename, rm, unlink } from 'node:fs/promises';
@@ -71,7 +72,18 @@ export async function criarArquivos(raiz: string): Promise<SistemaDeArquivos> {
     return destino;
   }
 
-  async function listarEm(pasta: string, prefixo: string, saida: string[]): Promise<void> {
+  /** Caminho real da pasta-mãe, logo antes de abrir para escrita: precisa estar dentro da raiz (B5). */
+  async function conferirPai(caminho: string, destino: string): Promise<void> {
+    const pai = await realpath(dirname(destino));
+    if (pai !== real && foraDe(real, pai)) throw new Error(`"${escaparInvisiveis(caminho)}" sai da raiz do projeto.`);
+  }
+
+  async function listarEm(
+    pasta: string,
+    prefixo: string,
+    saida: string[],
+    aoPular?: (caminho: string) => void,
+  ): Promise<void> {
     const entradas = await readdir(pasta, { withFileTypes: true }).catch((erro: unknown) => {
       if (ehErroDe(erro, 'ENOENT')) return [];
       throw erro;
@@ -80,9 +92,12 @@ export async function criarArquivos(raiz: string): Promise<SistemaDeArquivos> {
       const rel = prefixo === '' ? e.name : `${prefixo}/${e.name}`;
       if (e.isFile() && TEMPORARIO.test(e.name)) continue; // sobra de gravação interrompida (A2)
       if (e.isDirectory() && TEMPORARIO_DE_PASTA.test(e.name)) continue; // sobra de troca de pasta (ADR-0042)
-      if (e.isSymbolicLink()) throw new Error(`"${escaparInvisiveis(rel)}" é link simbólico; o harness recusa.`);
-      if (e.isDirectory()) await listarEm(join(pasta, e.name), rel, saida);
+      if (e.isSymbolicLink()) {
+        if (aoPular) aoPular(rel);
+        else throw new Error(`"${escaparInvisiveis(rel)}" é link simbólico; o harness recusa.`);
+      } else if (e.isDirectory()) await listarEm(join(pasta, e.name), rel, saida, aoPular);
       else if (e.isFile()) saida.push(rel);
+      else if (aoPular) aoPular(rel);
       else throw new Error(`"${escaparInvisiveis(rel)}" não é arquivo nem pasta comum; o harness recusa.`);
     }
   }
@@ -93,9 +108,16 @@ export async function criarArquivos(raiz: string): Promise<SistemaDeArquivos> {
       const destino = await resolver(caminho);
       // Um só handle: o tamanho e o conteúdo vêm do mesmo arquivo aberto (sem janela entre checar e ler), e
       // O_NOFOLLOW recusa symlink no último segmento onde o SO suporta.
-      const arquivo = await open(destino, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      // O_NONBLOCK: abrir um FIFO não espera um escritor; o `isFile` logo abaixo o recusa (B4).
+      const arquivo = await open(
+        destino,
+        constants.O_RDONLY |
+          (constants.O_NOFOLLOW ?? 0) |
+          (process.platform === 'win32' ? 0 : (constants.O_NONBLOCK ?? 0)),
+      );
       try {
         const info = await arquivo.stat();
+        if (!info.isFile()) throw new Error(`"${escaparInvisiveis(caminho)}" não é arquivo comum.`);
         if (info.size > BYTES_MAXIMOS) throw new Error(`"${caminho}" passa de ${BYTES_MAXIMOS} bytes.`);
         // Bytes que não são UTF-8 válido são recusados: decodificar "no chute" trocaria bytes por U+FFFD e o hash do
         // pacote deixaria de ser o dos bytes que estão no disco (A3, ADR-0041).
@@ -117,6 +139,7 @@ export async function criarArquivos(raiz: string): Promise<SistemaDeArquivos> {
       await mkdir(dirname(destino), { recursive: true });
       // Reconfere depois de criar as pastas: um link criado entre a checagem e o mkdir não pode redirecionar a escrita.
       await resolver(caminho);
+      await conferirPai(caminho, destino);
       // Atômico (A2): grava num temporário ao lado, força para o disco e troca pelo nome final com `rename`. Uma queda
       // no meio deixa o arquivo antigo intacto (e, no pior caso, um temporário que `listar` ignora). O `rename` troca o
       // nome, não segue um link que esteja no destino.
@@ -139,10 +162,35 @@ export async function criarArquivos(raiz: string): Promise<SistemaDeArquivos> {
         throw erro;
       }
     },
+    async acrescentar(caminho, conteudo) {
+      const destino = await resolver(caminho);
+      await mkdir(dirname(destino), { recursive: true });
+      await resolver(caminho);
+      await conferirPai(caminho, destino);
+      // Um handle só: O_APPEND faz cada escrita ir para o fim, mesmo com outro processo escrevendo; o tamanho e o tipo
+      // vêm do mesmo arquivo aberto.
+      const arquivo = await open(
+        destino,
+        constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0),
+        0o644,
+      );
+      try {
+        const info = await arquivo.stat();
+        if (!info.isFile()) throw new Error(`"${escaparInvisiveis(caminho)}" não é arquivo comum.`);
+        if (info.size + Buffer.byteLength(conteudo, 'utf8') > BYTES_MAXIMOS) {
+          throw new Error(`"${caminho}" passaria de ${BYTES_MAXIMOS} bytes.`);
+        }
+        await arquivo.write(conteudo, null, 'utf8');
+        await arquivo.sync();
+      } finally {
+        await arquivo.close();
+      }
+    },
     async criarExclusivo(caminho, conteudo) {
       const destino = await resolver(caminho);
       await mkdir(dirname(destino), { recursive: true });
       await resolver(caminho);
+      await conferirPai(caminho, destino);
       let arquivo: Awaited<ReturnType<typeof open>>;
       try {
         // O_EXCL: o SO garante que só um criador vence, mesmo entre processos.
@@ -168,6 +216,7 @@ export async function criarArquivos(raiz: string): Promise<SistemaDeArquivos> {
       const destino = await resolver(para);
       await mkdir(dirname(destino), { recursive: true });
       await resolver(para);
+      await conferirPai(para, destino);
       const temporario = `${destino}${SUFIXO_TEMPORARIO}${randomBytes(6).toString('hex')}`;
       const hash = createHash('sha256');
       let bytes = 0;
@@ -238,11 +287,11 @@ export async function criarArquivos(raiz: string): Promise<SistemaDeArquivos> {
       const destino = await resolver(caminho);
       await rm(destino, { recursive: true, force: true });
     },
-    async listar(pasta) {
+    async listar(pasta, opcoes) {
       const raizDaBusca = pasta === '' || pasta === '.';
       const alvo = raizDaBusca ? real : await resolver(pasta);
       const saida: string[] = [];
-      await listarEm(alvo, raizDaBusca ? '' : pasta, saida);
+      await listarEm(alvo, raizDaBusca ? '' : pasta, saida, opcoes?.aoPular);
       return saida.sort();
     },
     async remover(caminho) {

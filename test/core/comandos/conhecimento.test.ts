@@ -5,6 +5,7 @@ import {
   buscarNaBase,
   type Contexto,
   indexarBase,
+  comMapaEmCache,
   mapaDaBase,
   registrarEtapa,
   relatarBenchmark,
@@ -92,6 +93,25 @@ describe('knowledge', () => {
     const r = await buscarNaBase(ctx(base, indiceFalso()), 'licença');
     expect(r.output).toEqual(['docs/licenca.md [mapa C0]']);
     expect(r.erros.join()).toMatch(/knowledge index/);
+  });
+
+  it('numa sessão longa o mapa é guardado por 30 s e depois relido (M3)', async () => {
+    let agora = Date.parse('2026-12-20T12:00:00Z');
+    const c = { ...ctx(base), relogio: { agora: () => new Date(agora) } };
+    let leituras = 0;
+    const read = c.arquivos.read.bind(c.arquivos);
+    c.arquivos.read = async (p: string) => {
+      leituras++;
+      return read(p);
+    };
+    const comCache = comMapaEmCache(c);
+    await mapaDaBase(comCache, 'docs');
+    const primeiras = leituras;
+    c.arquivos.mapa.set('docs/novo.md', '# Novo');
+    expect((await mapaDaBase(comCache, 'docs')).output).not.toContain('docs/novo.md: Novo');
+    expect(leituras).toBe(primeiras);
+    agora += 31_000;
+    expect((await mapaDaBase(comCache, 'docs')).output).toContain('docs/novo.md: Novo');
   });
 
   it('mapa lista arquivos com títulos e filtra por pasta', async () => {

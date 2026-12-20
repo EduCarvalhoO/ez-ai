@@ -1,6 +1,6 @@
 // Comandos `workflow` (ADR-0031): `status` mostra onde o item está e `etapa` registra uma etapa ou gate na auditoria.
 // O estado vem do log; `ciclo` e `rodada` do evento são calculados pelo motor, nunca informados pelo chamador.
-import type { Consumo } from '../auditoria/evento.js';
+import type { Consumo, EventoDeAuditoria } from '../auditoria/evento.js';
 import { lerAuditoria, registrarEvento } from '../auditoria/registro.js';
 import { ETAPAS, RESULTADOS } from '../auditoria/schema.js';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
@@ -174,8 +174,9 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
     : CICLO_DE_CODIGO.includes(etapa)
       ? antes.ciclosDeCodigo
       : 0;
+  let gravado: EventoDeAuditoria;
   try {
-    await registrarEvento(ctx, {
+    gravado = await registrarEvento(ctx, {
       type: 'step',
       result: resultado,
       ...(resultado === 'failed' ? { reasonCode: 'validation-rejected' as const } : {}),
@@ -197,8 +198,13 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
   } catch (erro: unknown) {
     return falha(escaparInvisiveis(erro instanceof Error ? erro.message : String(erro)));
   }
-  await gravarEstado(ctx, false).catch(() => undefined);
-  const depois = estadoDoItem(await lerAuditoria(ctx.arquivos).then((r) => (r.ok ? r.eventos : [])), o.item, cfg.cfg);
+  // Um log lido por comando (M3): se ninguém gravou entre a leitura e a trava, a corrente é a lida mais o evento novo.
+  const todos =
+    gravado.previous === (lido.eventos.at(-1)?.hash ?? null)
+      ? [...lido.eventos, gravado]
+      : await lerAuditoria(ctx.arquivos).then((r) => (r.ok ? r.eventos : []));
+  await gravarEstado(ctx, false, todos).catch(() => undefined);
+  const depois = estadoDoItem(todos, o.item, cfg.cfg);
   return { code: 0, output: [`registrado: ${etapa} ${resultado}`, ...descrever(depois, cfg.cfg)], erros: [] };
 }
 
@@ -313,12 +319,20 @@ export async function verificarDocumento(ctx: Contexto, caminho: string): Promis
  * que cada um espera e o que a próxima etapa exige. Item sem evento há mais de `stalledMinutes` aparece como parado.
  */
 /** Regenera `.harness/state/` a partir do log. `dryRun` só descreve; sem log legível, nada é gravado. */
-export async function gravarEstado(ctx: Contexto, dryRun: boolean): Promise<ResultadoDoComando> {
+export async function gravarEstado(
+  ctx: Contexto,
+  dryRun: boolean,
+  eventosJaLidos?: readonly EventoDeAuditoria[],
+): Promise<ResultadoDoComando> {
   const cfg = await carregarConfiguracaoDoWorkflow(ctx);
   if (!cfg.ok) return falha(...cfg.erros);
-  const lido = await lerAuditoria(ctx.arquivos);
-  if (!lido.ok) return falha(escaparInvisiveis(lido.mensagem));
-  const estado = montarEstado(lido.eventos, cfg.cfg, ctx.relogio.agora().toISOString());
+  let eventos = eventosJaLidos;
+  if (eventos === undefined) {
+    const lido = await lerAuditoria(ctx.arquivos);
+    if (!lido.ok) return falha(escaparInvisiveis(lido.mensagem));
+    eventos = lido.eventos;
+  }
+  const estado = montarEstado(eventos, cfg.cfg, ctx.relogio.agora().toISOString());
   if (!dryRun) {
     await ctx.arquivos.gravar(CAMINHO_DO_ESTADO_JSON, `${JSON.stringify(estado, null, 2)}\n`);
     await ctx.arquivos.gravar(CAMINHO_DO_ESTADO_MD, estadoEmMarkdown(estado));

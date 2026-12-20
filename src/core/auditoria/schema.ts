@@ -90,7 +90,7 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
           additionalProperties: false,
           required: ['file', 'hash'],
           properties: {
-            file: { type: 'string', pattern: '^\\d{4}-\\d{2}\\.jsonl$' },
+            file: { type: 'string', pattern: '^\\d{4}-\\d{2}(?:\\.[1-9]\\d{0,3})?\\.jsonl$' },
             hash: HASH,
           },
         },

@@ -1,5 +1,6 @@
 // Base dos comandos (ADR-0015): o núcleo recebe as portas e devolve um resultado com as linhas de saída e o código;
 // quem imprime e liga o mundo real é src/cli. Nenhum comando aqui grava fora da porta de arquivos.
+import type { EntradaDoMapa } from '../conhecimento/busca.js';
 import type { Adapter } from '../adaptadores/contrato.js';
 import type { VerificadorDeAssinatura } from '../assinatura/assinatura.js';
 import { type ContextoDeAuditoria, registrarEvento } from '../auditoria/registro.js';
@@ -28,6 +29,8 @@ export interface Contexto extends ContextoDeAuditoria {
   readonly enviador?: EnviadorDeTelemetria;
   /** Índice C1 da base de conhecimento (ADR-0032); ausente quando `node:sqlite` não existe no Node em uso. */
   readonly indice?: IndiceDeBusca;
+  /** Mapa C0 guardado numa sessão longa (servidor MCP, M3); ausente = recalcula a cada chamada. */
+  readonly mapaEmCache?: () => Promise<readonly EntradaDoMapa[]>;
 }
 
 /**

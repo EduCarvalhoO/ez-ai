@@ -6,6 +6,14 @@ import type { CheckRun, DadosDoPr } from '../servidor/conferir.js';
 // Só tipos; as implementações com Node ficam em src/plataforma, e os testes usam versões em memória.
 
 /** Sistema de arquivos preso a uma raiz validada; caminhos são relativos a ela. Única via de escrita do núcleo. */
+export interface OpcoesDeListagem {
+  /**
+   * Só para leitura (B2): com ele, link simbólico e arquivo especial são pulados e informados aqui, em vez de recusar a
+   * árvore inteira. Sem ele, `listar` recusa (é o padrão para tudo que depois grava).
+   */
+  readonly aoPular?: (caminho: string) => void;
+}
+
 export interface SistemaDeArquivos {
   /** Raiz absoluta, já validada, sob a qual todo caminho é resolvido. */
   readonly raiz: string;
@@ -16,6 +24,11 @@ export interface SistemaDeArquivos {
    * antigo inteiro ou o novo inteiro, nunca um arquivo pela metade (ADR-0041).
    */
   gravar(caminho: string, conteudo: string): Promise<void>;
+  /**
+   * Acrescenta texto UTF-8 ao fim do arquivo (O_APPEND), criando-o se faltar, e força para o disco. Não lê nem
+   * regrava o que já existe: é a gravação do log de auditoria (M2, ADR-0048). Recusa link e arquivo que não é comum.
+   */
+  acrescentar(caminho: string, conteudo: string): Promise<void>;
   /**
    * Cria o arquivo só se ele ainda não existe; devolve `false` (sem alterar nada) se já existia. É a base da trava
    * do log de auditoria: dois processos nunca criam o mesmo arquivo ao mesmo tempo (ADR-0041).
@@ -36,7 +49,7 @@ export interface SistemaDeArquivos {
   /** Apaga uma pasta e tudo que há nela (nunca segue link). Caminho inexistente não é erro. */
   removerPasta(caminho: string): Promise<void>;
   /** Lista os arquivos sob uma pasta, com caminhos relativos à raiz. */
-  listar(pasta: string): Promise<readonly string[]>;
+  listar(pasta: string, opcoes?: OpcoesDeListagem): Promise<readonly string[]>;
   /** Diz se o caminho existe. */
   existe(caminho: string): Promise<boolean>;
   /** Apaga um arquivo comum (nunca pasta nem link). Caminho inexistente não é erro. */
