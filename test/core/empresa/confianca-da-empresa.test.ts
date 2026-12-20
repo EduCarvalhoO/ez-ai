@@ -1,5 +1,5 @@
 // ADR-0050: hosts confiáveis (GHES e espelho), raízes de confiança (Sigstore privado e chave) e assinatura por chave.
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   CONFIANCA_PADRAO,
@@ -156,7 +156,7 @@ describe('escolha da raiz (antes da criptografia)', () => {
     name: 'acme-sig',
     kind: 'sigstore' as const,
     file: '.harness/trust/r.json',
-    owners: [],
+    owners: ['https://ghe.acme.com/acme'],
     conteudo: '{}',
   };
   const conf = (extra: Partial<ConfiancaDoProjeto> = {}): ConfiancaDoProjeto => ({
@@ -240,6 +240,32 @@ describe('assinatura por chave de ponta a ponta (verificador real)', () => {
       raizes: [raiz(publica)],
     });
     expect(semEspelho.estado).toBe('invalida');
+  });
+
+  it('recusa envelope DSSE (atestação) da mesma chave: ele valeria para qualquer conteúdo', async () => {
+    const { privada, publica } = par();
+    const base = JSON.parse(assinarComChave(privada, 'x'));
+    const payload = Buffer.from('{"_type":"https://in-toto.io/Statement/v1"}');
+    const tipo = 'application/vnd.in-toto+json';
+    const pae = Buffer.concat([Buffer.from(`DSSEv1 ${tipo.length} ${tipo} ${payload.length} `), payload]);
+    const dsse = {
+      mediaType: base.mediaType,
+      verificationMaterial: base.verificationMaterial,
+      dsseEnvelope: {
+        payload: payload.toString('base64'),
+        payloadType: tipo,
+        signatures: [{ sig: sign('sha256', pae, privada).toString('base64'), keyid: '' }],
+      },
+    };
+    const r = await criarVerificadorSigstore().verificar({
+      bundle: JSON.stringify(dsse),
+      artefato: `sha256:${'c'.repeat(64)}`,
+      identity: 'key:acme',
+      issuer: 'key',
+      raiz: { kind: 'key', conteudo: publica },
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toMatch(/DSSE/);
   });
 
   it('recusa Ed25519 ao assinar e a impressão é estável entre privada e pública', () => {

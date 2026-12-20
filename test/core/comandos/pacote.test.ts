@@ -77,6 +77,11 @@ describe('package new/add/check', () => {
       1,
     );
     expect((await novo(ctx({}), { pasta: '.harness/p' })).code).toBe(1);
+    const s = ctx({ '.env': 'SEGREDO=1', '.harness/config.json': '{}', 'cfg/.env': 'x', '.claude/.ssh/k.md': 'x' });
+    await novo(s);
+    for (const origem of ['.env', '.harness/config.json', 'cfg/.env', '.claude/.ssh/k.md']) {
+      expect((await adicionarAoPacote(s, { pasta: 'pacotes/p', origem, id: 'x', dryRun: false })).code).toBe(1);
+    }
   });
 
   it('laudo NÃO PRONTO com o conserto: sem componente, identidade de outra versão, sem workflow', async () => {

@@ -113,7 +113,7 @@ export async function conferirAssinatura(
   const declarada = manifesto.signature;
   if (!declarada) return { estado: 'ausente', reason: 'o manifesto não declara `assinatura`' };
   const repositorio = repositorioOriginal(origem.url, confianca.hosts);
-  if (manifesto.repository.toLowerCase() !== repositorio) {
+  if (manifesto.repository.toLowerCase() !== repositorio.toLowerCase()) {
     return { estado: 'invalida', reason: `o manifesto cita ${manifesto.repository}, mas a origem é ${repositorio}` };
   }
   const escolha = escolherRaiz(declarada, repositorio, confianca);

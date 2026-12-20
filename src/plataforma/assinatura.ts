@@ -98,6 +98,10 @@ export function criarVerificadorSigstore(o: OpcoesDoVerificador = {}): Verificad
       try {
         const { bundleFromJSON, toSignedEntity, verificador: v } = await obter(pedido.raiz);
         const bundle = bundleFromJSON(JSON.parse(pedido.bundle));
+        // Só assinatura de mensagem: um envelope DSSE (atestação in-toto) é verificado pelo próprio payload e não pelo
+        // artefato, então valeria para qualquer conteúdo (revisão de segurança da Sprint 32).
+        if (bundle.content.$case !== 'messageSignature')
+          throw new Error('o bundle não é assinatura de mensagem (DSSE recusado)');
         const entidade = toSignedEntity(bundle, Buffer.from(pedido.artefato, 'utf8'));
         if (pedido.raiz?.kind === 'key') {
           // Só bundle de chave (dica de chave pública), nunca certificado: a política de identidade não se aplica.

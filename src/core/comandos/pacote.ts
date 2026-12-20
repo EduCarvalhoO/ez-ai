@@ -9,6 +9,7 @@ import { canonizarRepositorio, problemaNaPastaLocal } from '../configuracao/orig
 import { hashDoConteudo } from '../lockfile/hash.js';
 import { arquivosParaHash } from '../lockfile/integridade.js';
 import { type Manifesto, validarManifesto } from '../manifesto/manifesto.js';
+import { globsSeCruzam, PADROES_DE_SEGREDO } from '../manifesto/caminhos.js';
 import { TIPOS_DE_COMPONENTE } from '../manifesto/schema.js';
 import { avaliarQualidade } from '../qualidade/checklist.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
@@ -57,6 +58,9 @@ async function configDoProjeto(ctx: Contexto): Promise<Configuracao | undefined>
   return c.ok ? c.valor : undefined;
 }
 
+/** Pastas ocultas onde as IAs guardam skills e agentes: podem ser origem de `package add`. */
+const PASTAS_DE_IA = ['.claude', '.github', '.cursor', '.agents'];
+
 // ---------------------------------------------------------------- new
 
 export interface OpcoesDeNew {
@@ -90,7 +94,7 @@ export function workflowDeRelease(chave: boolean): string {
       ];
   return [
     '# Gerado por `ez-ai package new` (ADR-0050). Assina o pacote quando uma tag v* é criada e grava o bundle na tag.',
-    '# Troque `ez-ai@latest` por uma versão exata e fixe as actions por SHA (padrão de segurança do ez-ai).',
+    '# OBRIGATÓRIO: troque `ez-ai@latest` por uma versão exata (o passo recebe a chave ou o token) e restrinja quem cria tag v*.',
     'name: release-assinada',
     'on:',
     '  push:',
@@ -103,6 +107,8 @@ export function workflowDeRelease(chave: boolean): string {
     '    permissions:',
     '      contents: write # commitar o bundle e mover a tag para esse commit',
     ...(chave ? [] : ['      id-token: write # token OIDC: vira o certificado Sigstore']),
+    // A chave fica num environment protegido (aprovador obrigatório), não exposta a todo job que rodar por tag.
+    ...(chave ? ['    environment: assinatura # crie em Settings > Environments, com revisor obrigatório'] : []),
     '    steps:',
     '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
     '        with:',
@@ -234,6 +240,16 @@ export async function adicionarAoPacote(ctx: Contexto, o: OpcoesDeAddAoPacote): 
   const origem = o.origem.replace(/\\/g, '/').replace(/\/+$/, '');
   if (origem.split('/').some((s) => s === '..') || origem.startsWith('/') || /^[A-Za-z]:/.test(origem)) {
     return falha('a origem precisa ser um caminho relativo dentro do projeto (sem "..").');
+  }
+  // Nada de pasta oculta (.env, .harness, .git, .ssh) nem arquivo com cara de segredo: o pacote vai ser publicado.
+  // Exceção: as pastas onde as IAs guardam skills e agentes (.claude, .github, .cursor, .agents), só no começo.
+  const [primeiro, ...resto] = origem.split('/');
+  const problemaDaOrigem = problemaNaPastaLocal(
+    PASTAS_DE_IA.includes((primeiro ?? '').toLowerCase()) ? resto.join('/') || 'x' : origem,
+  );
+  if (problemaDaOrigem) return falha(`origem recusada: ${problemaDaOrigem}.`);
+  if (PADROES_DE_SEGREDO.some((padrao) => globsSeCruzam(origem, padrao) || globsSeCruzam(`${origem}/x`, padrao))) {
+    return falha('origem recusada: o caminho parece um segredo (ex.: .env, chave, credencial).');
   }
   // Pasta (skill com SKILL.md e arquivos de apoio) ou um arquivo só.
   const daPasta = (await listarSeForPasta(ctx, origem)).filter((c) => !c.split('/').some((s) => s === '.git'));

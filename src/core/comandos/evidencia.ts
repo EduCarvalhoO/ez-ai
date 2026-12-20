@@ -191,11 +191,13 @@ export const MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA_DA_EMPRESA = 20_000;
 /** Teto de tamanho total (caracteres) lido pelo `evidence verify` da empresa (B4). */
 export const MAXIMO_DE_BYTES_NA_EVIDENCIA_DA_EMPRESA = 512 * 1024 * 1024;
 
+type ConferenciaInterna = ResultadoDoComando & { readonly hashDoManifesto?: string };
+
 async function verificarEvidenciaDaEmpresa(
   arquivos: SistemaDeArquivos,
   nomes: readonly string[],
   esperado: string | undefined,
-): Promise<ResultadoDoComando> {
+): Promise<ConferenciaInterna> {
   if (nomes.length > MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA_DA_EMPRESA) {
     return erro(
       `Evidência da empresa NÃO confere: a pasta tem ${nomes.length} arquivos (limite ${MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA_DA_EMPRESA}).`,
@@ -228,6 +230,7 @@ async function verificarEvidenciaDaEmpresa(
       `Hash do manifesto da empresa: ${hash}${esperado === undefined ? ' (compare com o que foi anotado na entrega; use --expect para conferir sozinho)' : ' (igual ao esperado)'}`,
     ],
     erros: [],
+    hashDoManifesto: hash,
   };
 }
 
@@ -243,12 +246,12 @@ export async function verificarEvidencia(
   const todos = await arquivos.listar('');
   const temAssinatura = todos.includes(ARQUIVO_DA_ASSINATURA_DA_EVIDENCIA);
   const nomes = todos.filter((n) => n !== ARQUIVO_DA_ASSINATURA_DA_EVIDENCIA);
-  const r = nomes.includes(ARQUIVO_DO_MANIFESTO_DA_EMPRESA)
+  const { hashDoManifesto, ...r } = nomes.includes(ARQUIVO_DO_MANIFESTO_DA_EMPRESA)
     ? await verificarEvidenciaDaEmpresa(arquivos, nomes, esperado)
     : await verificarEvidenciaDoProjeto(arquivos, nomes, esperado);
-  if (r.code !== 0) return r;
-  const manifesto = nomes.includes(ARQUIVO_DO_MANIFESTO_DA_EMPRESA) ? ARQUIVO_DO_MANIFESTO_DA_EMPRESA : 'manifest.json';
-  const hash = `sha256:${sha256(await arquivos.read(manifesto))}`;
+  if (r.code !== 0 || hashDoManifesto === undefined) return r;
+  // O hash assinado é o do manifesto que a conferência leu (uma leitura só: sem trocar a pasta entre as duas).
+  const hash = hashDoManifesto;
   if (emissor === undefined) {
     return temAssinatura
       ? {
@@ -289,7 +292,7 @@ async function verificarEvidenciaDoProjeto(
   arquivos: SistemaDeArquivos,
   nomes: readonly string[],
   esperado: string | undefined,
-): Promise<ResultadoDoComando> {
+): Promise<ConferenciaInterna> {
   if (nomes.length > MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA) {
     return erro(`Evidência NÃO confere: a pasta tem ${nomes.length} arquivos; uma evidência tem só 4.`);
   }
@@ -310,5 +313,6 @@ async function verificarEvidenciaDoProjeto(
       `Hash do manifesto: ${hash}${esperado === undefined ? ' (compare com o que foi anotado na entrega; use --expect para conferir sozinho)' : ' (igual ao esperado)'}`,
     ],
     erros: [],
+    hashDoManifesto: hash,
   };
 }

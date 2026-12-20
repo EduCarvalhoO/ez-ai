@@ -19,15 +19,15 @@ export interface RaizDeConfianca {
   /** Caminho dentro de `.harness/trust/`: `trusted_root.json` (sigstore) ou chave pública PEM (key). */
   readonly file: string;
   /**
-   * Donos para quem a raiz pode assinar, como `https://<host>/<dono>`. Obrigatório em `key` (uma chave sem escopo
-   * assinaria qualquer pacote); em `sigstore` restringe além da identidade do workflow, que já prende ao repositório.
+   * Donos para quem a raiz pode assinar, como `https://<host>/<dono>`. Obrigatório em todo tipo: uma chave ou um
+   * Fulcio privado sem escopo assinaria qualquer repositório, até do github.com público.
    */
   readonly owners: readonly string[];
 }
 
-/** A raiz pode assinar pelo repositório dado (dono na lista, sem diferenciar caixa); lista vazia = qualquer um. */
+/** A raiz pode assinar pelo repositório dado (dono na lista, sem diferenciar caixa); lista vazia = ninguém. */
 export function raizCobre(raiz: RaizDeConfianca, repositorio: string): boolean {
-  if (raiz.owners.length === 0) return raiz.kind !== 'key';
+  if (raiz.owners.length === 0) return false;
   const p = partesDaUrl(repositorio.toLowerCase());
   if (!p) return false;
   const dono = `https://${p.host}/${p.owner}`;
@@ -46,8 +46,8 @@ export function problemasNasRaizes(raizes: readonly RaizDeConfianca[]): { indice
     if (!r.file.startsWith(`${PASTA_DAS_RAIZES}/`) || r.file.split('/').some((s) => s === '..' || s === '.')) {
       problemas.push({ indice: i, mensagem: `o arquivo precisa ficar dentro de ${PASTA_DAS_RAIZES}/` });
     }
-    if (r.kind === 'key' && r.owners.length === 0) {
-      problemas.push({ indice: i, mensagem: 'raiz de chave precisa de "owners" (para quem ela pode assinar)' });
+    if (r.owners.length === 0) {
+      problemas.push({ indice: i, mensagem: 'raiz precisa de "owners" (para quem ela pode assinar)' });
     }
   });
   return problemas;
