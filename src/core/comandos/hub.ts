@@ -402,6 +402,19 @@ async function compararComOHub(
 export interface OpcoesDoHubNoRepositorio {
   readonly repo: string;
   readonly dryRun: boolean;
+  /**
+   * Arquivamento automático (`"archive": "after-ship"`, ADR-0052): só depois de um envio que o destino confirmou. Quem
+   * liga é o `.harness/audit-hub.json`, revisado em PR; por isso vale também quando quem roda é um agente.
+   */
+  readonly automatico?: boolean;
+}
+
+/** O que um `audit ship` gravou: a pasta da corrente no hub (a única que o push automático commita) e a faixa. */
+export interface EnvioFeito {
+  readonly pastaDaCorrente: string;
+  readonly faixa: string;
+  readonly resumo: string;
+  readonly pacotes: readonly string[];
 }
 
 /** `audit ship`: envia ao hub os eventos locais ainda não enviados, com o retrato do lockfile e da policy. */
@@ -410,19 +423,36 @@ export async function enviarAoHub(
   hubArquivos: SistemaDeArquivos,
   o: OpcoesDoHubNoRepositorio,
 ): Promise<ResultadoDoComando> {
+  return (await enviarAoHubComDetalhes(ctx, hubArquivos, o)).resultado;
+}
+
+/** Como `enviarAoHub`, mas diz também o que foi gravado (`enviado` ausente = nada novo, dry-run ou falha). */
+export async function enviarAoHubComDetalhes(
+  ctx: Contexto,
+  hubArquivos: SistemaDeArquivos,
+  o: OpcoesDoHubNoRepositorio,
+): Promise<{ resultado: ResultadoDoComando; enviado?: EnvioFeito; nadaNovo?: { readonly pastaDaCorrente: string } }> {
+  const so = (resultado: ResultadoDoComando) => ({ resultado });
   const r = await compararComOHub(ctx, hubArquivos, o.repo);
-  if (!r.ok) return erro(...r.erros);
+  if (!r.ok) return so(erro(...r.erros));
   const novos = r.eventos.filter((e) => e.seq > r.noHub);
   if (novos.length === 0) {
-    return { code: 0, output: [`Nada novo: o hub já tem a corrente ${r.chain} até o seq ${r.noHub}.`], erros: [] };
+    return {
+      resultado: {
+        code: 0,
+        output: [`Nada novo: o hub já tem a corrente ${r.chain} até o seq ${r.noHub}.`],
+        erros: [],
+      },
+      nadaNovo: { pastaDaCorrente: pastaDaCorrente(o.repo, r.chain) },
+    };
   }
   const config = await carregarConfiguracao(ctx.arquivos);
-  if (!config.ok) return erro(...config.erros);
+  if (!config.ok) return so(erro(...config.erros));
   // Uma leitura só: o texto enviado é o mesmo que foi validado.
   const lockfile =
     (await lerSeExiste(ctx.arquivos, CAMINHO_DO_LOCKFILE)) ?? serializarLockfile({ lockfileVersion: 0, packages: [] });
   const lock = validarLockfile(lockfile);
-  if (!lock.ok) return erro(...formatarErros(CAMINHO_DO_LOCKFILE, lock.erros));
+  if (!lock.ok) return so(erro(...formatarErros(CAMINHO_DO_LOCKFILE, lock.erros)));
   const { regras, avisos } = await regrasAtivas(ctx.arquivos, lock.valor, config.valor.organizationPolicy);
   const pacotes = lotesDeEventos(novos).map((eventos) =>
     montarPacote({
@@ -438,13 +468,13 @@ export async function enviarAoHub(
   );
   const faixa = `seq ${novos[0]?.seq}-${novos.at(-1)?.seq}`;
   if (o.dryRun) {
-    return {
+    return so({
       code: 0,
       output: [
         `dry-run: nada foi gravado. Enviaria ${novos.length} evento(s) (${faixa}) em ${pacotes.length} pacote(s): ${pacotes.map((p) => t(p.pasta)).join(', ')}`,
       ],
       erros: avisos,
-    };
+    });
   }
   for (const p of pacotes) {
     // O manifesto vai por último: pacote sem manifesto (queda no meio) é visto como incompleto pelo verify.
@@ -453,16 +483,25 @@ export async function enviarAoHub(
     );
     for (const [nome, conteudo] of ordem) {
       if (!(await hubArquivos.criarExclusivo(`${p.pasta}/${nome}`, conteudo))) {
-        return erro(
-          `${t(p.pasta)}/${nome} já existe no hub; atualize o clone (git pull) e rode de novo. Nada foi sobrescrito.`,
+        return so(
+          erro(
+            `${t(p.pasta)}/${nome} já existe no hub; atualize o clone (git pull) e rode de novo. Nada foi sobrescrito.`,
+          ),
         );
       }
     }
   }
-  return {
+  const resumo = `Enviado ao hub: ${novos.length} evento(s) (${faixa}) da corrente ${r.chain} em ${pacotes.length} pacote(s).`;
+  const enviado: EnvioFeito = {
+    pastaDaCorrente: pastaDaCorrente(o.repo, r.chain),
+    faixa,
+    resumo,
+    pacotes: pacotes.map((p) => p.pasta),
+  };
+  const resultado: ResultadoDoComando = {
     code: 0,
     output: [
-      `Enviado ao hub: ${novos.length} evento(s) (${faixa}) da corrente ${r.chain} em ${pacotes.length} pacote(s).`,
+      resumo,
       passoAPasso(
         hubArquivos.raiz,
         [
@@ -476,6 +515,7 @@ export async function enviarAoHub(
     ],
     erros: avisos,
   };
+  return { resultado, enviado };
 }
 
 const mesDe = (d: Date): string => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
@@ -520,7 +560,7 @@ export async function arquivarNoHub(
   o: OpcoesDoHubNoRepositorio,
 ): Promise<ResultadoDoComando> {
   // Tira dados da máquina: decisão da pessoa, como o reparo.
-  if (ctx.tipoDeAtor === 'agent') return erro(RECUSA_DE_AGENTE);
+  if (ctx.tipoDeAtor === 'agent' && o.automatico !== true) return erro(RECUSA_DE_AGENTE);
   const r = await compararComOHub(ctx, hubArquivos, o.repo);
   if (!r.ok) return erro(...r.erros);
   if (r.ultimo === undefined) {

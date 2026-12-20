@@ -75,6 +75,9 @@
     "minTrust": {
       "enum": ["community", "verified", "official"]
     },
+    "autoUpdate": {
+      "enum": ["off", "official"]
+    },
     "approvers": {
       "type": "array",
       "maxItems": 50,

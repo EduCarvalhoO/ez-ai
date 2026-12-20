@@ -77,6 +77,9 @@ export const SCHEMA_DA_CONFIGURACAO = {
     organizationPolicy: NOME_DE_PACOTE,
     // Nível mínimo de confiança dos pacotes do GitHub (ADR-0034); pacote local sempre passa.
     minTrust: { enum: NIVEIS_DE_CONFIANCA },
+    // Atualização automática (ADR-0052): `official` atualiza no início da sessão só pacote oficial, assinado e sem
+    // permissão nova, dentro do intervalo pedido; o lockfile e os arquivos mudam no Git e vão para PR como sempre.
+    autoUpdate: { enum: ['off', 'official'] },
     // Quem aprova a aprovação própria no PR (docs/specs/auditoria-e-evidencias.md): login ou `@org/time`.
     // O job da F4 lê esta lista da branch base, nunca da head.
     approvers: {

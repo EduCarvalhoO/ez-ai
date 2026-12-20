@@ -1,0 +1,435 @@
+// Sprint 34 (ADR-0052): o ez-ai faz sozinho os passos que o dev fazia à mão.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { lerArgumentos } from '../../src/cli/args.js';
+import { type Dependencias, main } from '../../src/cli/main.js';
+import { lembretes } from '../../src/cli/sessao.js';
+import {
+  atualizarOficiais,
+  configurarProjeto,
+  type Contexto,
+  incluirNoHub,
+  iniciarHub,
+  init,
+  nomesOficiais,
+  ORIGENS_OFICIAIS,
+  registrarEtapa,
+  serializarConfiguracao,
+  validarConfiguracao,
+  validarDestino,
+  verificarHub,
+} from '../../src/core/index.js';
+import { fragmentoDeHook } from '../../src/core/adaptadores/configuracao.js';
+import { type ExecutorDoHub, limparPacotesIncompletos, publicarNoHub } from '../../src/plataforma/index.js';
+import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../helpers/memoria.js';
+
+const WF = 'https://github.com/educarvalhoo/workflow-feature';
+const SHA = 'a'.repeat(40);
+const manifesto = (versao: string) =>
+  JSON.stringify({
+    manifestVersion: 0,
+    name: 'educarvalhoo/workflow-feature',
+    version: versao,
+    description: 'Workflow de teste',
+    license: 'MIT',
+    repository: WF,
+    components: [{ id: 'wf', type: 'instruction', file: 'instrucoes/w.md' }],
+  });
+const repos = {
+  [WF]: {
+    tags: { 'v0.10.0': SHA, 'v0.11.0': 'b'.repeat(40) },
+    commits: {
+      [SHA]: { 'harness-package.json': manifesto('0.10.0'), 'instrucoes/w.md': 'w' },
+      ['b'.repeat(40)]: { 'harness-package.json': manifesto('0.11.0'), 'instrucoes/w.md': 'w2' },
+    },
+  },
+};
+
+function contexto(ator: Contexto['tipoDeAtor'] = 'human'): Contexto {
+  return {
+    arquivos: arquivosEmMemoria(),
+    git: gitEmMemoria(repos),
+    relogio: relogioFixo(),
+    identity: identidadeFixa('ana@empresa.com'),
+    harness: '0.0.0',
+    tipoDeAtor: ator,
+  };
+}
+
+async function executar(args: string[], projeto: Contexto, extra: Partial<Dependencias> = {}) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const c = await main(
+    args,
+    { stdout: (t) => out.push(t), stderr: (t) => err.push(t) },
+    {
+      criarContexto: async () => projeto,
+      relogio: relogioFixo(),
+      perguntarNoTerminal: null,
+      pastaDoEstado: null,
+      ultimaAtualizacao: null,
+      ...extra,
+    },
+  );
+  return { c, out: out.join(''), err: err.join('') };
+}
+
+const temporarias: string[] = [];
+afterEach(() => {
+  for (const t of temporarias.splice(0)) rmSync(t, { recursive: true, force: true });
+});
+
+describe('destino do hub: novos campos (ADR-0052)', () => {
+  const base = { auditHubVersion: 0, repo: 'api' };
+  it('aceita auto always, push no git e archive after-ship só com confirmação possível', () => {
+    const ok = validarDestino(
+      JSON.stringify({
+        ...base,
+        auto: 'always',
+        archive: 'after-ship',
+        destination: { kind: 'git', path: '../h', push: true },
+      }),
+    );
+    expect(ok.ok && ok.valor).toMatchObject({ auto: 'always', archive: 'after-ship', destination: { push: true } });
+    const semPush = validarDestino(
+      JSON.stringify({ ...base, archive: 'after-ship', destination: { kind: 'git', path: '../h' } }),
+    );
+    expect(!semPush.ok && semPush.erros[0]?.mensagem).toContain('exige "push": true');
+    const s3 = validarDestino(
+      JSON.stringify({
+        ...base,
+        archive: 'after-ship',
+        destination: { kind: 's3', bucket: 'empresa-aud', region: 'sa-east-1' },
+      }),
+    );
+    expect(s3.ok).toBe(true);
+    expect(
+      validarDestino(JSON.stringify({ ...base, auto: 'sempre', destination: { kind: 'git', path: 'h' } })).ok,
+    ).toBe(false);
+    expect(validarDestino(JSON.stringify({ ...base, destination: { kind: 'git', path: 'h', push: 'sim' } })).ok).toBe(
+      false,
+    );
+  });
+});
+
+/** Git falso do clone do hub: grava cada chamada e responde pelo roteiro. */
+function gitFalso(roteiro: (args: readonly string[]) => { code: number; stdout?: string; stderr?: string }) {
+  const chamadas: string[][] = [];
+  const git: ExecutorDoHub = async (args) => {
+    chamadas.push([...args]);
+    if (args[0] === 'rev-parse' && args[1] === '--show-toplevel')
+      return { code: 0, stdout: '/memoria/hub\n', stderr: '' };
+    const r = roteiro(args);
+    return { code: r.code, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+  };
+  return { git, chamadas };
+}
+
+describe('push automático do hub em Git', () => {
+  it('commit só da pasta da corrente, push e confere HEAD = @{u}', async () => {
+    const { git, chamadas } = gitFalso((a) =>
+      a[0] === 'diff' ? { code: 1 } : a[0] === 'rev-parse' ? { code: 0, stdout: 'abc\n' } : { code: 0 },
+    );
+    const r = await publicarNoHub('/memoria/hub', 'repos/api/c1', 'chore(audit): api seq 1-3', git);
+    expect(r).toMatchObject({ confirmado: true });
+    expect(chamadas).toContainEqual(['add', '--', 'repos/api/c1']);
+    expect(chamadas).toContainEqual(['commit', '--no-verify', '-m', 'chore(audit): api seq 1-3', '--', 'repos/api/c1']);
+    expect(chamadas.filter((c) => c[0] === 'push')).toHaveLength(1);
+  });
+
+  it('remoto andou: pull --rebase e tenta de novo; sem upstream, para e explica', async () => {
+    let pushes = 0;
+    const { git, chamadas } = gitFalso((a) => {
+      if (a[0] === 'push') return pushes++ === 0 ? { code: 1, stderr: 'rejected (fetch first)' } : { code: 0 };
+      if (a[0] === 'rev-parse') return { code: 0, stdout: 'x\n' };
+      return { code: 0 };
+    });
+    expect((await publicarNoHub('/memoria/hub', 'repos/api/c1', 'm', git)).confirmado).toBe(true);
+    expect(chamadas).toContainEqual(['pull', '--rebase', '--autostash']);
+    const sem = gitFalso((a) =>
+      a[0] === 'push' ? { code: 128, stderr: 'fatal: The current branch has no upstream' } : { code: 0 },
+    );
+    const r = await publicarNoHub('/memoria/hub', 'repos/api/c1', 'm', sem.git);
+    expect(r.confirmado).toBe(false);
+    expect(r.erro).toContain('git push falhou');
+  });
+
+  it('recusa caminho estranho, mensagem com controle e pasta que não é raiz de clone', async () => {
+    const { git } = gitFalso(() => ({ code: 0 }));
+    expect((await publicarNoHub('/memoria/hub', '../x/y', 'm', git)).erro).toContain('inesperado');
+    expect((await publicarNoHub('/memoria/hub', 'repos/api/c1', 'a\nb', git)).erro).toContain('mensagem');
+    const fora: ExecutorDoHub = async () => ({ code: 0, stdout: '/outro\n', stderr: '' });
+    expect((await publicarNoHub('/memoria/hub', 'repos/api/c1', 'm', fora)).erro).toContain(
+      'dentro de outro repositório',
+    );
+  });
+
+  it('tira só pacote incompleto e nunca commitado (Git de verdade)', async () => {
+    const pasta = mkdtempSync(join(tmpdir(), 'ez-hub-'));
+    temporarias.push(pasta);
+    const g = (...a: string[]) => execFileSync('git', a, { cwd: pasta, stdio: 'pipe' });
+    g('init', '-q');
+    g('config', 'user.email', 't@t');
+    g('config', 'user.name', 't');
+    mkdirSync(join(pasta, 'repos/api/c1/p-1-2'), { recursive: true });
+    writeFileSync(join(pasta, 'repos/api/c1/p-1-2/manifest.json'), '{}');
+    writeFileSync(join(pasta, 'repos/api/c1/p-1-2/events.jsonl'), '{}');
+    g('add', '-A');
+    g('commit', '-q', '-m', 'p1');
+    mkdirSync(join(pasta, 'repos/api/c1/p-3-4'), { recursive: true });
+    writeFileSync(join(pasta, 'repos/api/c1/p-3-4/events.jsonl'), '{}');
+    mkdirSync(join(pasta, 'repos/api/c1/p-5-6'), { recursive: true });
+    writeFileSync(join(pasta, 'repos/api/c1/p-5-6/events.jsonl'), '{}');
+    writeFileSync(join(pasta, 'repos/api/c1/p-5-6/manifest.json'), '{}');
+    const tirados = await limparPacotesIncompletos(pasta, 'api');
+    expect(tirados).toEqual(['repos/api/c1/p-3-4']);
+    expect(existsSync(join(pasta, 'repos/api/c1/p-3-4'))).toBe(false);
+    expect(existsSync(join(pasta, 'repos/api/c1/p-5-6/manifest.json'))).toBe(true);
+    expect(existsSync(join(pasta, 'repos/api/c1/p-1-2/events.jsonl'))).toBe(true);
+    expect(await limparPacotesIncompletos(pasta, '../x')).toEqual([]);
+  });
+});
+
+async function projetoComHub(auto: string) {
+  const c = contexto();
+  await init(c, { dryRun: false });
+  const hub = arquivosEmMemoria();
+  const h = { arquivos: hub, relogio: relogioFixo(), harness: '0.0.0' };
+  await iniciarHub(h, 'empresa', false);
+  await incluirNoHub(h, 'api', undefined, false);
+  await c.arquivos.gravar(
+    '.harness/audit-hub.json',
+    JSON.stringify({
+      auditHubVersion: 0,
+      repo: 'api',
+      auto,
+      destination: { kind: 'server', url: 'https://hub.empresa.com' },
+    }),
+  );
+  return { c, hub, h, deps: { abrirHubRemoto: async () => hub } satisfies Partial<Dependencias> };
+}
+
+describe('envio automático com auto: always, audit sync e hooks de sessão', () => {
+  it('envia depois de qualquer etapa e o audit sync manda o que faltou', async () => {
+    const { c, h, deps } = await projetoComHub('always');
+    const e1 = await executar(['workflow', 'step', 'x', 'E1', 'executed', '--agent', 'arquiteto'], c, deps);
+    expect(e1.c, e1.err).toBe(0);
+    expect(e1.out).toContain('envio automático ao hub (auto: always)');
+    expect((await verificarHub(h)).code).toBe(0);
+    await registrarEtapa(c, { item: 'x', step: 'E2', result: 'executed', agent: 'a' });
+    const sync = await executar(['audit', 'sync'], c, deps);
+    expect(sync.c, sync.err).toBe(0);
+    expect(sync.out).toContain('Enviado ao hub');
+    expect((await executar(['audit', 'sync'], c, deps)).out).toContain('Nada novo');
+  });
+
+  it('after-gate não envia em etapa comum; sync desligado só informa', async () => {
+    const { c, deps } = await projetoComHub('after-gate');
+    const e1 = await executar(['workflow', 'step', 'x', 'E1', 'executed', '--agent', 'a'], c, deps);
+    expect(e1.out).not.toContain('envio automático');
+    expect((await executar(['audit', 'sync'], c, deps)).out).toContain('desligado');
+  });
+
+  it('falha no envio vira aviso, fica no estado e aparece como lembrete', async () => {
+    const { c } = await projetoComHub('always');
+    const estado = mkdtempSync(join(tmpdir(), 'ez-estado-'));
+    temporarias.push(estado);
+    const r = await executar(['audit', 'sync'], c, {
+      abrirHubRemoto: async () => {
+        throw new Error('rede fora');
+      },
+      pastaDoEstado: estado,
+    });
+    expect(r.c).toBe(0);
+    expect(r.err).toContain('rede fora');
+    expect((await lembretes(c, estado)).join('\n')).toContain('último envio automático ao hub falhou');
+  });
+
+  it('session-end grava o consumo da sessão e o cost mostra; session-start atualiza e envia', async () => {
+    const { c, deps } = await projetoComHub('always');
+    await registrarEtapa(c, { item: 'x', step: 'E1', result: 'executed', agent: 'a' });
+    const pasta = mkdtempSync(join(tmpdir(), 'ez-tr-'));
+    temporarias.push(pasta);
+    const transcript = join(pasta, 't.jsonl');
+    writeFileSync(
+      transcript,
+      `${JSON.stringify({ message: { id: 'm1', model: 'claude-x', usage: { input_tokens: 10, output_tokens: 5 } } })}\n`,
+    );
+    const fim = await executar(['hook', 'session-end'], c, {
+      ...deps,
+      lerEntrada: async () => JSON.stringify({ session_id: 's-1', transcript_path: transcript }),
+    });
+    expect(fim.c, fim.err).toBe(0);
+    expect(fim.out).toContain('.harness/usage/sessions/s-1.json');
+    expect(fim.out).toContain('Enviado ao hub');
+    expect((await executar(['cost'], c)).out).toContain(
+      'sessões medidas pelo hook de fim de sessão: 1, entrada 10, saída 5',
+    );
+    let atualizou = 0;
+    const inicio = await executar(['hook', 'session-start'], c, {
+      ...deps,
+      atualizarOficiais: async () => {
+        atualizou++;
+        return { code: 0, output: ['pacotes oficiais atualizados'], erros: [] };
+      },
+    });
+    expect(inicio.c).toBe(0);
+    expect(atualizou).toBe(1);
+    expect(inicio.out).toContain('pacotes oficiais atualizados');
+    // Uma vez por dia: com o controle dizendo "agora há pouco", não atualiza de novo.
+    await executar(['hook', 'session-start'], c, {
+      ...deps,
+      ultimaAtualizacao: { ler: async () => '2026-11-02T11:00:00.000Z', gravar: async () => undefined },
+      atualizarOficiais: async () => {
+        atualizou++;
+        return { code: 0, output: [], erros: [] };
+      },
+    });
+    expect(atualizou).toBe(1);
+    expect((await executar(['hook', 'outro'], c)).c).toBe(1);
+    // Entrada ruim não trava a sessão.
+    expect((await executar(['hook', 'session-end'], c, { ...deps, lerEntrada: async () => '{x' })).c).toBe(0);
+  });
+});
+
+describe('setup e pacotes oficiais (ADR-0052)', () => {
+  it('as origens oficiais estão liberadas sem allowedSources', () => {
+    expect(ORIGENS_OFICIAIS).toContain(WF);
+    expect(ORIGENS_OFICIAIS).toContain('https://github.com/educarvalhoo/ez-ai-catalogo');
+  });
+
+  it('setup faz init, catálogo, autoUpdate, add na versão mais nova e apply', async () => {
+    const c = contexto();
+    const seco = await configurarProjeto(c, { with: [], acceptPermissions: false, dryRun: true });
+    expect(seco.output.join('\n')).toContain('dry-run');
+    expect(await c.arquivos.existe('.harness/config.json')).toBe(false);
+    const r = await configurarProjeto(c, { with: [], acceptPermissions: false, dryRun: false });
+    expect(r.code, r.erros.join('\n')).toBe(0);
+    const cfg = validarConfiguracao(await c.arquivos.read('.harness/config.json'));
+    expect(cfg.ok && cfg.valor).toMatchObject({
+      autoUpdate: 'official',
+      catalog: { repository: 'https://github.com/educarvalhoo/ez-ai-catalogo' },
+      packages: [{ name: 'educarvalhoo/workflow-feature', version: '>=0.1.0 <1.0.0' }],
+    });
+    expect(await c.arquivos.read('.harness/lock.json')).toContain('"version": "0.11.0"');
+    expect(cfg.ok && nomesOficiais(cfg.valor)).toEqual(['educarvalhoo/workflow-feature']);
+    const de_novo = await configurarProjeto(c, { with: [], acceptPermissions: false, dryRun: false });
+    expect(de_novo.output.join('\n')).toContain('já registrado');
+    expect(
+      (await configurarProjeto(c, { with: ['policy-xyz'], acceptPermissions: false, dryRun: false })).erros[0],
+    ).toContain('desconhecido');
+  });
+
+  it('atualização automática recusa pacote sem assinatura e só avisa', async () => {
+    const c = contexto();
+    await configurarProjeto(c, { with: [], acceptPermissions: false, dryRun: false });
+    const r = await atualizarOficiais(c);
+    expect(r.code).toBe(0);
+    expect(r.erros.join('\n')).toContain('sem assinatura conferida');
+    const desligado = contexto();
+    await init(desligado, { dryRun: false });
+    expect(await atualizarOficiais(desligado)).toEqual({ code: 0, output: [], erros: [] });
+  });
+
+  it('setup pela CLI e opções novas', async () => {
+    const c = contexto();
+    const r = await executar(['setup'], c);
+    expect(r.c, r.err).toBe(0);
+    expect(r.out).toContain('Pronto.');
+    expect(lerArgumentos(['setup', '--with', 'policy-soc2,policy-iso27001'])).toMatchObject({
+      with: ['policy-soc2', 'policy-iso27001'],
+    });
+    expect(lerArgumentos(['audit', 'ship', '--push'])).toMatchObject({ push: true });
+    expect(typeof lerArgumentos(['list', '--push'])).toBe('string');
+    expect(typeof lerArgumentos(['hook', 'session-end', '--dry-run'])).toBe('string');
+  });
+
+  it('add e remove não apagam trustedHosts', () => {
+    const texto = JSON.stringify({
+      configVersion: 0,
+      environments: ['claude-code'],
+      allowedSources: [],
+      packages: {},
+      trustedHosts: [{ host: 'git.empresa.com', kind: 'ghes' }],
+    });
+    const lido = validarConfiguracao(texto);
+    expect(lido.ok).toBe(true);
+    if (!lido.ok) return;
+    const de_novo = validarConfiguracao(serializarConfiguracao(lido.valor));
+    expect(de_novo.ok && de_novo.valor).toMatchObject({ trustedHosts: [{ host: 'git.empresa.com' }] });
+  });
+});
+
+describe('hooks de sessão e hub fetch', () => {
+  it('hook de sessão sai sem onFailure block e com prazo maior', () => {
+    const modelo = {
+      arquivoDeHooks: '.claude/settings.json',
+      arquivoDeMcp: '.mcp.json',
+      eventos: {
+        'before-tool': 'PreToolUse',
+        'after-tool': 'PostToolUse',
+        'prompt-submit': 'UserPromptSubmit',
+        'session-start': 'SessionStart',
+        'session-end': 'SessionEnd',
+      },
+      raizDosPacotes: '.harness/packages',
+      extrasDoHook: { onFailure: 'block' },
+    } as const;
+    const componente = (event: 'session-end' | 'before-tool') => ({
+      id: 'h',
+      type: 'hook' as const,
+      file: 'hooks/s.mjs',
+      event,
+      command: { program: 'node', arguments: ['hooks/s.mjs'] },
+      permissions: {
+        configureEnvironment: ['.claude/settings.json'],
+        read: [],
+        write: [],
+        execute: [],
+        network: [],
+        secrets: [],
+      },
+    });
+    const entrada = {
+      manifesto: { name: 'educarvalhoo/workflow-feature' },
+      arquivos: new Map([['hooks/s.mjs', '']]),
+    } as never;
+    const sessao = fragmentoDeHook(modelo, entrada, componente('session-end') as never);
+    expect('fragmento' in sessao && sessao.fragmento.valor).toMatchObject({ hooks: [{ timeout: 120 }] });
+    expect(JSON.stringify(sessao)).not.toContain('onFailure');
+    expect(JSON.stringify(fragmentoDeHook(modelo, entrada, componente('before-tool') as never))).toContain('onFailure');
+  });
+
+  it('hub fetch baixa do S3 para uma pasta e acusa arquivo diferente', async () => {
+    const c = contexto();
+    await init(c, { dryRun: false });
+    const remoto = arquivosEmMemoria();
+    const h = { arquivos: remoto, relogio: relogioFixo(), harness: '0.0.0' };
+    await iniciarHub(h, 'empresa', false);
+    await incluirNoHub(h, 'api', undefined, false);
+    await remoto.gravar('repos/api/c1/p/manifest.json', '{}');
+    const local = arquivosEmMemoria();
+    const deps: Partial<Dependencias> = { abrirHubRemoto: async () => remoto, criarArquivosDe: async () => local };
+    expect((await executar(['hub', 'fetch', '--output', 'copia'], c, deps)).err).toContain('só vale para destino "s3"');
+    await c.arquivos.gravar(
+      '.harness/audit-hub.json',
+      JSON.stringify({
+        auditHubVersion: 0,
+        repo: 'api',
+        destination: { kind: 's3', bucket: 'empresa-aud', region: 'sa-east-1' },
+      }),
+    );
+    const r = await executar(['hub', 'fetch', '--output', 'copia'], c, deps);
+    expect(r.c, r.err).toBe(0);
+    expect(await local.read('repos/api/c1/p/manifest.json')).toBe('{}');
+    expect(await local.existe('ez-ai-hub.json')).toBe(true);
+    await local.gravar('repos/api/c1/p/manifest.json', '{"x":1}');
+    const r2 = await executar(['hub', 'fetch', '--output', 'copia'], c, deps);
+    expect(r2.c).toBe(1);
+    expect(r2.err).toContain('repos/api/c1/p/manifest.json');
+    expect((await executar(['hub', 'fetch'], c, deps)).err).toContain('--output');
+  });
+});

@@ -4,20 +4,19 @@ Pacote oficial do [ez-ai](https://github.com/educarvalhoo/ez-ai): workflow de fe
 
 ## Instalar
 
-No projeto onde quer usar (com `npx ez-ai init` já feito):
+No projeto onde quer usar, um comando só:
 
 ```bash
-npx ez-ai add https://github.com/educarvalhoo/workflow-feature --range "^0.10.0"
-npx ez-ai plan
-npx ez-ai apply
+npx ez-ai setup
 ```
 
-A origem `https://github.com/educarvalhoo/workflow-feature` precisa estar em `allowedSources` do `.harness/config.json`. O pacote não pede permissão alguma (só instruções, agentes e skill): não há hook, MCP nem comando.
+Ele faz `init`, registra este pacote com `--range ">=0.1.0 <1.0.0"` (a versão mais nova assinada da série 0.x), liga o catálogo oficial e a atualização automática e roda o `apply`. A origem é oficial: não precisa entrar em `allowedSources`. Desde a 0.11.0 o pacote traz dois hooks de sessão para o Claude Code (`sessao-inicio` e `sessao-fim`, veja [hooks/sessao.md](hooks/sessao.md)); eles só configuram `.claude/settings.json` e rodam `hooks/sessao.mjs`, que chama o `ez-ai hook ...` instalado (no projeto ou global). Quem já tinha a 0.10.0 aceita essa permissão uma vez com `npx ez-ai update --accept-permissions`.
 
 ## O que entra no projeto
 - `.claude/agents/*.md` e `.github/agents/*.agent.md`: os quatro agentes.
 - `.claude/rules/` e `.github/instructions/`: a instrução do workflow.
 - `.claude/skills/` e `.github/skills/`: as sete skills.
+- `.claude/settings.json`: os hooks de início e fim de sessão (só Claude Code).
 
 ## Usar
 Registre cada etapa com `npx ez-ai workflow step <item> <etapa> <resultado> --agent <id>`; veja o exemplo completo no [quickstart do ez-ai](https://github.com/educarvalhoo/ez-ai/blob/main/docs/guias/quickstart.md).

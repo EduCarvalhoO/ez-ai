@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -6,6 +8,8 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, '.tmp/**'],
     // Testes de CLI e E2E sobem processos e estouravam 5 s com a suíte inteira e cobertura (achado do uso, Sprint 23).
     testTimeout: 20_000,
+    // Estado do ez-ai fora do projeto (login, envio automático, atualização) nunca vai para a pasta da pessoa nos testes.
+    env: { EZ_AI_HOME: join(tmpdir(), `ez-ai-testes-${process.pid}`) },
     coverage: {
       provider: 'v8',
       include: ['src/**'],
