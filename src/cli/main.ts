@@ -5,9 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { adapterAgentsMd } from '../adapters/agents-md/index.js';
 import { adapterClaudeCode } from '../adapters/claude-code/index.js';
 import { adapterCopilot } from '../adapters/copilot/index.js';
-import type { Contexto, ContextoDe, SistemaDeArquivos } from '../core/index.js';
 import { verificar } from '../core/comandos/verificar.js';
-import { gravarConsumoDoTranscript } from './consumo.js';
+import type { Contexto, ContextoDe, SistemaDeArquivos } from '../core/index.js';
 import {
   adicionar,
   aplicar,
@@ -15,27 +14,36 @@ import {
   avaliarBase,
   avaliarComponentes,
   buscarNaBase,
-  diagnosticar,
-  escanear,
-  exportarTelemetria,
-  gerarPerguntasModelo,
-  hashDoPacote,
   catalogarMemoria,
+  clarificarSpec,
   conferirFichaDoProjeto,
+  contextoDoWorkspace,
   curarTraces,
   decidirProposta,
-  proporAprendizado,
-  gravarEstado,
+  diagnosticar,
+  escanear,
+  evidenciaDoWorkspace,
+  exportarTelemetria,
+  gerarEvidencia,
   gerarFicha,
+  gerarPerguntasModelo,
+  gravarEstado,
+  hashDoPacote,
   importar,
+  incluirNoWorkspace,
   indexarBase,
+  iniciarWorkspace,
   init,
   listar,
+  listarWorkspace,
   mapaDaBase,
+  matrizPublica,
   type OpcoesDeInstalacao,
   planejar,
   procurarPacotes,
+  proporAprendizado,
   type ResultadoDoComando,
+  rastrearSpec,
   registrarEtapa,
   relatarBenchmark,
   relatarCusto,
@@ -44,21 +52,12 @@ import {
   retomarWorkflow,
   servirMcp,
   statusDoWorkflow,
+  statusDoWorkspace,
   sugerirModoDoWorkflow,
   validar,
   validarNoServidor,
-  verificarDocumento,
-  clarificarSpec,
-  rastrearSpec,
-  contextoDoWorkspace,
-  evidenciaDoWorkspace,
-  gerarEvidencia,
-  incluirNoWorkspace,
-  iniciarWorkspace,
-  listarWorkspace,
-  matrizPublica,
-  statusDoWorkspace,
   validarWorkspaceInteiro,
+  verificarDocumento,
   verificarEvidencia,
 } from '../core/index.js';
 import {
@@ -73,6 +72,7 @@ import {
   relogioDoSistema,
 } from '../plataforma/index.js';
 import { type Argumentos, lerArgumentos, USO } from './args.js';
+import { gravarConsumoDoTranscript } from './consumo.js';
 
 // dist/cli/main.js (ou src/cli/main.ts nos testes) -> ../../package.json (raiz do pacote).
 const caminhoDoPacote = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json');
@@ -164,7 +164,7 @@ export async function main(
         return 2;
       }
       const criar = deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p)));
-      resultado = await verificarEvidencia(await criar(pasta));
+      resultado = await verificarEvidencia(await criar(pasta), lido.expect);
       for (const l of resultado.output) saidas.stdout(`${l}\n`);
       for (const l of resultado.erros) saidas.stderr(`${l}\n`);
       return resultado.code;

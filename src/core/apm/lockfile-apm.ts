@@ -50,7 +50,9 @@ function dependencia(e: unknown, i: number, erros: ErroDeContrato[]): Dependenci
     erros.push({ caminho: `/dependencies/${i}`, rule: 'apm-entrada', mensagem: 'cada dependência é um objeto' });
     return undefined;
   }
-  const repoUrl = texto(e.repo_url);
+  // Usuário e senha dentro da URL (https://user:token@host) não entram no relatório: o auditor não recebe o segredo.
+  const bruto = texto(e.repo_url);
+  const repoUrl = bruto?.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@]*@/i, '$1');
   if (repoUrl === undefined) {
     erros.push({ caminho: `/dependencies/${i}/repo_url`, rule: 'apm-sem-repo', mensagem: '"repo_url" é obrigatório' });
     return undefined;
@@ -118,7 +120,10 @@ export function lerLockfileApm(conteudo: string): Resultado<LockfileApm> {
     .filter((d): d is DependenciaApm => d !== undefined);
   if (erros.length > 0) return { ok: false, erros };
   const servidores = Array.isArray(dado.mcp_servers)
-    ? dado.mcp_servers.map(texto).filter((s): s is string => s !== undefined)
+    ? dado.mcp_servers
+        .slice(0, LIMITES_DO_APM.dependencias)
+        .map(texto)
+        .filter((s): s is string => s !== undefined)
     : [];
   const apmVersion = texto(dado.apm_version);
   return {

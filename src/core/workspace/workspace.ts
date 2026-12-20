@@ -40,6 +40,11 @@ export function problemaNoCaminho(p: string): string | undefined {
     return 'use caminho relativo com "/" (ex.: ../api); absoluto, "~" e "\\" não valem';
   }
   if ([...p].some((c) => c.charCodeAt(0) < 32)) return 'caractere de controle no caminho';
+  // `..` só vale uma vez, no começo (repositório irmão): um clone malicioso não aponta para qualquer pasta do disco.
+  const partes = p.split('/');
+  if (partes.slice(1).includes('..') || partes.filter((s) => s === '..').length > 1) {
+    return '".." só vale uma vez, no começo (repositório irmão, ex.: ../api)';
+  }
   if (p === '.' || p === './') return 'o repositório não pode ser a própria pasta do workspace';
   return undefined;
 }

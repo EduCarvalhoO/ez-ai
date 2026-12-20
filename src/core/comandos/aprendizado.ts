@@ -3,10 +3,10 @@
 // log, nunca texto livre de conversa) e passa no scan de conteúdo antes de entrar. Agente não aceita nem rejeita:
 // é o ponto contra memória envenenada (uma instrução injetada não vira regra permanente).
 import { lerAuditoria } from '../auditoria/registro.js';
-import { escanearTexto } from '../seguranca/scan.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
-import { type Contexto, lerSeExiste, passoAPasso, type ResultadoDoComando } from './base.js';
+import { escanearTexto } from '../seguranca/scan.js';
 import { RECUSA_DE_AGENTE } from './auditoria.js';
+import { type Contexto, lerSeExiste, passoAPasso, type ResultadoDoComando } from './base.js';
 
 export const CAMINHO_DAS_PROPOSTAS = '.harness/learn/proposals.json';
 export const CAMINHO_DOS_GOTCHAS = 'docs/gotchas.md';

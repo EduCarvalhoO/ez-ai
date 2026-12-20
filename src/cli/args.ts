@@ -71,7 +71,7 @@ export const USO = [
   '  audit repair                     sela a corrente quebrada do log de auditoria (guarda os originais em .harness/audit/sealed/) e recomeça do último evento íntegro; só a pessoa, nunca um agente; --dry-run só mostra',
   '  evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD] [--output <pasta>]',
   '                                   gera a pasta de evidencia para auditor (relatorio JSON e Markdown, trecho do log, manifesto com SHA-256) a partir do log, do lockfile, da policy e do apm.lock.yaml; offline; mapa de controles ISO 27001, SOC 2 e OWASP e RASCUNHO que so apoia, nao garante conformidade',
-  '  evidence verify <pasta>          confere offline uma pasta de evidencia: hashes, corrente do log e coerencia do relatorio',
+  '  evidence verify <pasta> [--expect sha256:<hex>]   confere offline uma pasta de evidencia: hashes, corrente do log e coerencia do relatorio',
   '  workspace init <nome> | add <repo> <caminho> [--role <papel>] [--description <texto>] | list | status | validate | context | evidence [--from ..] [--to ..]',
   '                                   trabalho que cruza repositorios (ex.: api e mobile): ez-ai-workspace.json lista os repos; cada um mantem o proprio .harness/',
   '  matrix                           imprime a matriz publica do que cada ambiente bloqueia (gerada dos adapters; fica em docs/matriz-publica.md)',
@@ -122,6 +122,7 @@ export interface Argumentos {
   readonly package?: string;
   readonly output?: string;
   readonly from?: string;
+  readonly expect?: string;
   readonly to?: string;
   readonly role?: string;
   readonly description?: string;
@@ -197,6 +198,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let pacote: string | undefined;
   let saida: string | undefined;
   let de: string | undefined;
+  let esperado: string | undefined;
   let ate: string | undefined;
   let papel: string | undefined;
   let descricao: string | undefined;
@@ -243,6 +245,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--output' && valor !== undefined && (cmd === 'import' || cmd === 'usage' || cmd === 'evidence'))
       saida = resto[++i];
     else if (a === '--from' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace')) de = resto[++i];
+    else if (a === '--expect' && valor !== undefined && cmd === 'evidence') esperado = resto[++i];
     else if (a === '--to' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace')) ate = resto[++i];
     else if (a === '--role' && valor !== undefined && cmd === 'workspace') papel = resto[++i];
     else if (a === '--description' && valor !== undefined && cmd === 'workspace') descricao = resto[++i];
@@ -305,6 +308,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     ...(pacote ? { package: pacote } : {}),
     ...(saida ? { output: saida } : {}),
     ...(de ? { from: de } : {}),
+    ...(esperado ? { expect: esperado } : {}),
     ...(ate ? { to: ate } : {}),
     ...(papel ? { role: papel } : {}),
     ...(descricao ? { description: descricao } : {}),

@@ -73,6 +73,8 @@ describe('CLI: evidence, workspace e matrix', () => {
     const ruim = await executar(['evidence', 'verify', 'ev'], {}, { ev: pasta });
     expect(ruim.c).toBe(1);
     expect(ruim.err).toContain('NÃO confere');
+    const hash = ok.out.match(/sha256:[0-9a-f]{64}/)?.[0] ?? '';
+    expect((await executar(['evidence', 'verify', 'ev', '--expect', hash], {}, { ev: pasta })).c).toBe(1);
     expect((await executar(['evidence', 'verify'], {})).c).toBe(2);
     expect((await executar(['evidence', 'outra'], { '.': p })).c).toBe(1);
   });

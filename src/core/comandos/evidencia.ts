@@ -2,11 +2,6 @@
 // Só lê o log, o lockfile, a policy e o `apm.lock.yaml`; só grava dentro da pasta de saída, e nunca por cima de arquivo.
 import { CAMINHO_DO_LOCKFILE_APM, lerLockfileApm } from '../apm/lockfile-apm.js';
 import { lerAuditoria } from '../auditoria/registro.js';
-import type { Lockfile } from '../lockfile/lockfile.js';
-import { validarManifesto } from '../manifesto/manifesto.js';
-import { validarPolicy } from '../policy/policy.js';
-import type { SistemaDeArquivos } from '../portas/index.js';
-import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import {
   conferirEvidencia,
   type EntradaApm,
@@ -15,10 +10,15 @@ import {
   type RegraAtiva,
   sha256,
 } from '../evidencia/relatorio.js';
+import type { Lockfile } from '../lockfile/lockfile.js';
+import { validarManifesto } from '../manifesto/manifesto.js';
+import { validarPolicy } from '../policy/policy.js';
+import type { SistemaDeArquivos } from '../portas/index.js';
+import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import {
+  type Contexto,
   carregarConfiguracao,
   carregarLockfile,
-  type Contexto,
   lerSeExiste,
   PASTA_DOS_PACOTES,
   passoAPasso,
@@ -152,16 +152,32 @@ export async function gerarEvidencia(ctx: Contexto, opcoes: OpcoesDeEvidencia): 
   };
 }
 
-/** Confere uma pasta de evidência. `arquivos` está preso à própria pasta (ela é a raiz). */
-export async function verificarEvidencia(arquivos: SistemaDeArquivos): Promise<ResultadoDoComando> {
+export const MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA = 20;
+
+/**
+ * Confere uma pasta de evidência. A conferência prova que a pasta é coerente por dentro; para provar que é a pasta
+ * original, passe `esperado` (`sha256:<hex>` do manifesto, anotado quando o relatório foi gerado ou assinado à parte).
+ */
+export async function verificarEvidencia(arquivos: SistemaDeArquivos, esperado?: string): Promise<ResultadoDoComando> {
+  const nomes = await arquivos.listar('');
+  if (nomes.length > MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA) {
+    return erro(`Evidência NÃO confere: a pasta tem ${nomes.length} arquivos; uma evidência tem só 4.`);
+  }
   const mapa = new Map<string, string>();
-  for (const caminho of await arquivos.listar('')) mapa.set(caminho, await arquivos.read(caminho));
+  for (const caminho of nomes) mapa.set(caminho, await arquivos.read(caminho));
   const r = conferirEvidencia(mapa);
+  const hash = `sha256:${sha256(mapa.get('manifest.json') ?? '')}`;
+  if (esperado !== undefined && esperado !== hash) {
+    return erro(
+      `Evidência NÃO confere: o hash do manifesto é ${hash}, diferente do esperado (${escaparInvisiveis(esperado)}).`,
+    );
+  }
   if (!r.ok) return erro('Evidência NÃO confere:', ...r.problemas.map((p) => `  - ${p}`));
   return {
     code: 0,
     output: [
       `Evidência confere: ${mapa.size} arquivo(s) com hash correto e corrente do log fechada (${r.eventos} evento(s)).`,
+      `Hash do manifesto: ${hash}${esperado === undefined ? ' (compare com o que foi anotado na entrega; use --expect para conferir sozinho)' : ' (igual ao esperado)'}`,
     ],
     erros: [],
   };

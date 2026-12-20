@@ -8,6 +8,7 @@ import {
   mesclarResultados,
 } from '../conhecimento/busca.js';
 import { fontesDoProjeto, reunirChunks } from '../conhecimento/fontes.js';
+import { catalogoDaMemoria, TIPOS_DE_MEMORIA, type TipoDeMemoria } from '../conhecimento/memoria.js';
 import { calcularMetricasDaBase, type MetricasDaBase } from '../conhecimento/metricas.js';
 import {
   CAMINHO_DAS_PERGUNTAS,
@@ -16,7 +17,6 @@ import {
   perguntasModelo,
   validarPerguntas,
 } from '../conhecimento/perguntas.js';
-import { catalogoDaMemoria, TIPOS_DE_MEMORIA, type TipoDeMemoria } from '../conhecimento/memoria.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import type { Contexto, ResultadoDoComando } from './base.js';
 

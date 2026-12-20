@@ -473,6 +473,7 @@ export function conferirEvidencia(arquivos: ReadonlyMap<string, string>): Result
     return { ok: false, problemas, eventos };
   }
   const cab = ehObjeto(relatorio) && ehObjeto(relatorio.auditLog) ? relatorio.auditLog : undefined;
+  if (cab === undefined) problemas.push('o relatório não tem a seção "auditLog"');
   const linhas = log.split('\n').filter((l) => l !== '');
   const cont = cab && ehObjeto(cab.continuation) ? cab.continuation : undefined;
   const continuacao = cont && typeof cont.seq === 'number' ? { seq: cont.seq, hash: texto(cont.hash) } : undefined;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type Contexto, gerarFicha } from '../../../src/core/index.js';
 import { verificar } from '../../../src/core/comandos/verificar.js';
+import { type Contexto, gerarFicha } from '../../../src/core/index.js';
 import { consumoDoTranscript } from '../../../src/core/perfil/consumo-transcript.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../../helpers/memoria.js';
 

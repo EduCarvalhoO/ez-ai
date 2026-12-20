@@ -21,7 +21,7 @@ Em qualquer máquina com o ez-ai, fora do projeto:
 1. `ez-ai evidence verify <pasta-da-evidência>`
 2. Esperado: "Evidência confere: N arquivo(s) com hash correto e corrente do log fechada". Se algo mudou: "Evidência NÃO confere" e a lista do que falhou.
 
-Limite honesto: quem refizer o log e o manifesto inteiros passa na conferência. Por isso o hash do manifesto deve ser guardado fora da pasta (ou assinado) quando o relatório é entregue.
+Limite honesto: quem refizer o log e o manifesto inteiros passa na conferência. Por isso o hash do manifesto deve ser guardado fora da pasta (ou assinado) quando o relatório é entregue, e o auditor confere com `ez-ai evidence verify <pasta> --expect sha256:<hash>`. Sem `--expect`, o comando só prova que a pasta é coerente por dentro. A pasta de evidência tem 4 arquivos; mais de 20 é recusado.
 
 ## 3. Pacotes de policy por norma
 Ficam em `packs/` do repositório do ez-ai: `policy-owasp-agentic`, `policy-iso27001` e `policy-soc2`. Cada regra leva o controle no id (`ast03-…`, `iso27001-a-8-7-…`, `soc2-cc6-8-…`). Para usar: publique a pasta num repositório de pacote do GitHub (veja [criar pacotes](criar-pacotes.md)), rode `ez-ai add <url>` e `ez-ai apply`; para valer em toda a organização, aponte `organizationPolicy` da configuração para o pacote. Só restringem (ADR-0020). O README de cada pacote diz o que cobre e o que fica com o núcleo.

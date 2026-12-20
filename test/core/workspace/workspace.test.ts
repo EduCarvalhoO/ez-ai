@@ -9,8 +9,8 @@ import {
   evidenciaDoWorkspace,
   gerarMatrizPublica,
   incluirNoWorkspace,
-  init,
   iniciarWorkspace,
+  init,
   listarWorkspace,
   matrizPublica,
   registrarEvento,
@@ -68,7 +68,7 @@ describe('workspace de vários repositórios', () => {
     expect((await incluirNoWorkspace(hub, { name: 'api', path: '../api', dryRun: false })).code).toBe(0);
     expect((await incluirNoWorkspace(hub, { name: 'api', path: '../outro', dryRun: false })).code).toBe(1);
     expect((await incluirNoWorkspace(hub, { name: 'b', path: '../api', dryRun: false })).code).toBe(1);
-    for (const ruim of ['/etc', 'C:\\x', '~/x', 'a\\b', '', '.']) {
+    for (const ruim of ['/etc', 'C:\\x', '~/x', 'a\\b', '', '.', '../../x', 'a/../b', '../a/..']) {
       expect((await incluirNoWorkspace(hub, { name: 'c', path: ruim, dryRun: false })).code).toBe(1);
     }
   });

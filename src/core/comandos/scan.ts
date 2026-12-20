@@ -16,9 +16,9 @@ import {
   type Contexto,
   carregarConfiguracao,
   lerPastaLocal,
+  passoAPasso,
   pastaDoPacote,
   type ResultadoDoComando,
-  passoAPasso,
 } from './base.js';
 import { policyDoProjeto } from './politicas.js';
 

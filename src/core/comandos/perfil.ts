@@ -1,8 +1,9 @@
 // Comando `profile` (Sprint 23, passo 3): gera e confere a ficha do projeto em `.harness/project-profile.json`.
 // Não é auditado (não altera pacotes nem policy). Só grava esse arquivo; respostas humanas já escritas são mantidas.
-import { escaparInvisiveis } from '../seguranca/caminhos.js';
+
 import { conferirFicha, type FichaDoProjeto, montarFicha } from '../perfil/ficha.js';
 import { detectarStacks } from '../perfil/stacks.js';
+import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { type Contexto, lerSeExiste, passoAPasso, type ResultadoDoComando } from './base.js';
 
 export const CAMINHO_DA_FICHA = '.harness/project-profile.json';

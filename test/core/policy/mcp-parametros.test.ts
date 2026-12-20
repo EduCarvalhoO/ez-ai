@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type Contexto,
   decidirChamadaDeMcp,
   globCasa,
   normalizarValor,
   responderMcp,
   validarPolicyDeMcp,
-  type Contexto,
 } from '../../../src/core/index.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../../helpers/memoria.js';
 

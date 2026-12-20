@@ -4,8 +4,8 @@ import { pareceSegredo } from '../auditoria/segredos.js';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import type { SistemaDeArquivos } from '../portas/index.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
-import { EXTENSOES_DE_CODIGO } from './simbolos.js';
 import { type Chunk, cortarEmChunks, type TipoDeFonte } from './chunks.js';
+import { EXTENSOES_DE_CODIGO } from './simbolos.js';
 
 export interface Fonte {
   readonly id: string;

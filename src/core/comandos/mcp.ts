@@ -12,9 +12,9 @@ import {
   validarPolicyDeMcp,
 } from '../policy/mcp-parametros.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
+import type { SessaoMcp } from './aprovacao-humana.js';
 import type { Contexto } from './base.js';
 import { buscarNaBase, catalogarMemoria, mapaDaBase } from './conhecimento.js';
-import type { SessaoMcp } from './aprovacao-humana.js';
 import { chamarFerramentaDoEzAi, FERRAMENTAS_DO_EZ_AI } from './mcp-ez-ai.js';
 
 /** `knowledge` = só a base (knowledge serve); `ez-ai` = a base mais as ferramentas dos comandos (mcp serve). */

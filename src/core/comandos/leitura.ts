@@ -30,9 +30,9 @@ import {
   lerPastaLocal,
   obterPacote,
   type PacoteLido,
+  passoAPasso,
   pastaDoPacote,
   type ResultadoDoComando,
-  passoAPasso,
 } from './base.js';
 import { type CacheDaOrganizacao, carregarPoliticas, conteudoAnterior, explicarDecisao } from './politicas.js';
 import { avisosGeraisDosAmbientes, pacoteInstalado, planejarProjecao } from './projecao.js';

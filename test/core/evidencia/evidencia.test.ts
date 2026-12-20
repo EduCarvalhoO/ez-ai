@@ -269,3 +269,36 @@ describe('evidence com pacote de policy instalado', () => {
     expect((await gerarEvidencia(p.ctx, { dryRun: false, output: 'ev3' })).erros.join()).toContain('inválido');
   });
 });
+
+describe('endurecimento da revisão de segurança (Sprint 29)', () => {
+  it('usuário e senha dentro do repo_url do APM não vão para o relatório', () => {
+    const r = lerLockfileApm(
+      'lockfile_version: "1"\ndependencies:\n  - repo_url: https://user:token123@github.com/org/kit\n  - repo_url: git@github.com:org/kit.git\n',
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.valor.dependencies.map((d) => d.repoUrl)).toEqual([
+      'https://github.com/org/kit',
+      'git@github.com:org/kit.git',
+    ]);
+    expect(JSON.stringify(r.valor)).not.toContain('token123');
+  });
+
+  it('verify recusa pasta com arquivos demais, hash esperado diferente e relatório sem auditLog', async () => {
+    const p = await comEventos();
+    await gerarEvidencia(p.ctx, { dryRun: false, output: 'ev' });
+    const base = Object.fromEntries(
+      [...p.arquivos.mapa.entries()].filter(([c]) => c.startsWith('ev/')).map(([c, v]) => [c.slice(3), v]),
+    );
+    const bom = await verificarEvidencia(arquivosEmMemoria(base));
+    expect(bom.code).toBe(0);
+    const hash = bom.output.join('\n').match(/sha256:[0-9a-f]{64}/)?.[0] ?? '';
+    expect((await verificarEvidencia(arquivosEmMemoria(base), hash)).output.join()).toContain('igual ao esperado');
+    expect((await verificarEvidencia(arquivosEmMemoria(base), `sha256:${'0'.repeat(64)}`)).code).toBe(1);
+    const muitos = { ...base, ...Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`x${i}.txt`, 'x'])) };
+    expect((await verificarEvidencia(arquivosEmMemoria(muitos))).code).toBe(1);
+    const semCabeca = new Map(Object.entries(base));
+    semCabeca.set('evidence-report.json', '{}');
+    expect(conferirEvidencia(semCabeca).problemas.join()).toContain('auditLog');
+  });
+});
