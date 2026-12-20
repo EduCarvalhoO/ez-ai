@@ -197,7 +197,7 @@ export async function chamarFerramentaDoEzAi(
       if (!item || !step || !result || !agent) return recusa('"item", "step", "result" e "agent" são obrigatórios.');
       if (ETAPAS_SO_HUMANAS.includes(step)) {
         return recusa(
-          `${step} é aprovação humana: use a ferramenta ez_aprovar (a pessoa confirma num diálogo) ou rode "ez-ai workflow step ${item} ${step} ..." na CLI, como pessoa.`,
+          `${step} é aprovação humana: use a ferramenta ez_aprovar (a pessoa confirma num diálogo) ou peça à pessoa que aprove no terminal dela.`,
         );
       }
       const soPessoa = await motivoDeSoPessoa(ctx, item);

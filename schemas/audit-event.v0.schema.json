@@ -438,7 +438,7 @@
           "enum": ["light", "medium", "complex"]
         },
         "channel": {
-          "enum": ["mcp-elicitation"]
+          "enum": ["mcp-elicitation", "cli-tty"]
         },
         "cycle": {
           "type": "integer",

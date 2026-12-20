@@ -95,6 +95,8 @@ export {
   gravarEstado,
   motivoDeSoPessoa,
   registrarEtapa,
+  registrarEtapaPelaCli,
+  type PerguntarNoTerminal,
   retomarWorkflow,
   statusDoWorkflow,
   sugerirModoDoWorkflow,

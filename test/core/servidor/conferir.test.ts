@@ -234,6 +234,6 @@ describe('A1: último push e e-mail forjado (ADR-0048)', () => {
     expect(aprovadoresValidos(pr([ok('dona')], { ultimosPushes: ['outra', 'dona'] }), ['dona'])).toEqual([]);
   });
   it('mudança que não exige review não depende do ruleset', () => {
-    expect(conferirNoServidor(entrada({ pr: pr([], { protecaoDaBase: undefined }) })).problemas).toEqual([]);
+    expect(conferirNoServidor(entrada({ pr: { shaDaHead: HEAD, autor: 'agent', reviews: [] } })).problemas).toEqual([]);
   });
 });

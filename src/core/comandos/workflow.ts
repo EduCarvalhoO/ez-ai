@@ -90,8 +90,8 @@ export interface OpcoesDeEtapa {
   readonly mode?: string;
   /** Modo que o agente sugeriu, gravado junto para medir divergências. */
   readonly suggestedMode?: string;
-  /** Canal da aprovação humana quando não é o terminal (ADR-0045); ausente = CLI. */
-  readonly canal?: 'mcp-elicitation';
+  /** Canal da aprovação humana (ADR-0045, ADR-0048). */
+  readonly canal?: 'mcp-elicitation' | 'cli-tty';
 }
 
 const CICLO_DE_DOCUMENTACAO: readonly Etapa[] = ['E1', 'E2', 'G0'];
@@ -200,6 +200,46 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
   await gravarEstado(ctx, false).catch(() => undefined);
   const depois = estadoDoItem(await lerAuditoria(ctx.arquivos).then((r) => (r.ok ? r.eventos : [])), o.item, cfg.cfg);
   return { code: 0, output: [`registrado: ${etapa} ${resultado}`, ...descrever(depois, cfg.cfg)], erros: [] };
+}
+
+/**
+ * Pergunta algo à pessoa no terminal interativo e devolve a linha digitada. A CLI só a fornece quando stdin e stderr
+ * são um terminal (TTY); `undefined` = não há terminal (agente, pipe, CI).
+ */
+export type PerguntarNoTerminal = (pergunta: string) => Promise<string | undefined>;
+
+const ETAPAS_DE_PESSOA: readonly string[] = ['G1', 'G3'];
+
+/**
+ * `workflow step` pela CLI (A2, ADR-0048). G1 e G3 (exceto `requested`) são de pessoa: o ator autodeclarado por
+ * variável de ambiente não basta (um agente fora do Claude Code vira `human`), então exige terminal interativo e a
+ * confirmação digitada do nome do item. É uma barreira, não uma prova: quem controla um pseudo-terminal ainda pode
+ * digitar. O canal fica no evento (`cli-tty`).
+ */
+export async function registrarEtapaPelaCli(
+  ctx: Contexto,
+  o: OpcoesDeEtapa,
+  perguntar: PerguntarNoTerminal | undefined,
+): Promise<ResultadoDoComando> {
+  if (!ETAPAS_DE_PESSOA.includes(o.step) || o.result === 'requested') return registrarEtapa(ctx, o);
+  const item = escaparInvisiveis(o.item);
+  if (ctx.tipoDeAtor !== 'human') {
+    return falha(
+      `${o.step} é aprovação de pessoa e o ambiente indica ${ctx.tipoDeAtor === 'ci' ? 'CI' : 'um agente'}; nada foi gravado.`,
+      'Peça à pessoa responsável que rode o comando no terminal dela (ou que aprove pelo clique na IDE).',
+    );
+  }
+  if (perguntar === undefined) {
+    return falha(
+      `${o.step} pela CLI exige terminal interativo (a entrada não é um terminal); nada foi gravado.`,
+      'Peça à pessoa responsável que rode o comando no terminal dela (ou que aprove pelo clique na IDE).',
+    );
+  }
+  const resposta = await perguntar(
+    `Registrar ${o.step} ${o.result} do item "${item}" como decisão SUA, gravada no log de auditoria.\nPara confirmar, digite o nome do item (${item}): `,
+  );
+  if (resposta?.trim() !== o.item) return falha('a confirmação não confere com o nome do item; nada foi gravado.');
+  return registrarEtapa({ ...ctx, tipoDeAtor: 'human' }, { ...o, canal: 'cli-tty' });
 }
 
 /** Lê um arquivo do projeto numa só operação (sem checar antes), com mensagem clara quando falha. */
