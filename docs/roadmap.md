@@ -281,7 +281,7 @@ Decisão do Eduardo (2026-12-19, G1 dispensado): implementar em sequência usand
 9. **Mapa de código multilíngue com tree-sitter e fallback (p4 A).** **Entregue com desvio:** em vez de tree-sitter (dependência nova, pede revisão de supply chain), o mapa extrai símbolos por padrões de linha para TypeScript/JavaScript, Python, Go, Java/Kotlin/C#/Scala, Rust, Ruby e PHP, sem dependência; os símbolos viram títulos do mapa C0 e entram no índice. Medido em `knowledge evaluate`: recall@5 de C0+C1 foi de 0,83 para 0,87 nas 30 perguntas. Pastas `app`, `lib`, `pkg`, `cmd` e `internal` entram como fontes de código. tree-sitter fica como evolução opcional.
 10. **Alinhamento a padrões abertos (t2 A)** e perfil de modelo por etapa (t4 A). **Entregue:** testes de conformidade do formato Agent Skills (name igual à pasta, description até 1024) e do JSON-RPC do servidor MCP; classe de modelo sugerida por etapa (`light`, `standard`, `strong`) no `workflow status`, com padrão do projeto e sobrescrita em `models` do `.harness/workflow.json`. **Não feito:** a revisão "sem estado" do MCP e o método `server/discover` vêm de uma única fonte não verificada (artigo de dezembro); só implementar depois de conferir a especificação oficial.
 11. **Instruções guiadas para ação humana (pedido do Eduardo, 2026-12-19). Entregue em parte:** a recusa do `workflow step` fora de ordem agora diz qual etapa falta, a pasta e o comando passo a passo; `profile`, `learn` e `verify` já nascem guiados. Falta revisar as demais mensagens da CLI. toda vez que o ez-ai (CLI, mensagens de recusa, MCP ou skills) pedir algo a uma pessoa, a instrução vem passo a passo: em qual pasta, em qual terminal, os comandos na ordem, o resultado esperado e o que fazer se falhar. A recusa de `workflow step` fora de ordem passa a dizer qual etapa falta e qual comando rodar. Vale também para as respostas dos agentes ao Eduardo.
-12. **Benchmark A/B (t1):** rodar as tarefas com e sem ez-ai e exportar ao Langfuse; fecha o marco M3 e dá os números de eficácia. **Protocolo pronto** ([guia](guias/benchmark-ab.md)); a **execução fica pendente** porque exige sessões reais nos dois grupos e a sua aprovação do protocolo. Hoje `benchmark/tasks.json` tem 3 tarefas (não 6) e o `ez-ai benchmark` compara ambientes, não com/sem ez-ai.
+12. **Benchmark A/B (t1):** rodar as tarefas com e sem ez-ai e exportar ao Langfuse; fecha o marco M3 e dá os números de eficácia. **Protocolo pronto** ([guia](guias/benchmark-ab.md)); **Executado nas rodadas 1 a 3** ([resultado](arquitetura/benchmark-ab-resultado.md)); decisão do Eduardo (2026-12-20): não precisa de benchmark mais longo, o consumo maior de tokens é aceito e o valor do ez-ai é governança e rastreabilidade.
 
 ### Sprint 24: modos de workflow e adiados da Sprint 23
 
@@ -299,9 +299,17 @@ Decisão: o ez-ai passa a conduzir todo desenvolvimento por SDD ([ADR-0046](adr/
 
 1. **Spec versionada** em `specs/<item>/` (não mais em `.tmp`), em três artefatos ligados por critérios `AC-n`: `spec.md`, `plan.md` e `tasks.md`. **Entregue.**
 2. **Clarificação antes do G1.** Nota de 0 a 100 por rubrica objetiva e reproduzível (`ez-ai workflow clarify`, `ez_clarificar`); abaixo do mínimo do modo (leve 60, médio 75, complexo 85, configurável) o agente volta à pessoa com perguntas e repete até ficar satisfatória; depois de `maxRounds` rodadas escala ao humano. O G1 é recusado com nota baixa. **Entregue.**
-3. **Rastreabilidade:** `ez-ai workflow trace` (`ez_rastrear`) confere critério → plano → tarefa → teste; commits citam `Spec: <item>/AC-n`. **Entregue** (bloqueio de commit sem referência fica em aberto).
+3. **Rastreabilidade:** `ez-ai workflow trace` (`ez_rastrear`) confere critério → plano → tarefa → teste; commits citam `Spec: <item>/AC-n`. **Entregue**; o bloqueio de commit sem referência é opt-in (`--exigir-spec`, Sprint 28).
 4. **Commits coautorados pela LLM** (`Co-Authored-By`), com aviso no hook e `--exigir-coautor` no validador. **Entregue.**
 5. **Pacote `workflow-feature` 0.9.0** (instrução, skill `linguagem-natural` e agentes) publicado assinado. **Os benchmarks seguem este modelo a partir daqui** (guia atualizado).
+
+### Sprint 28: pendências do roadmap e dos testes (Eduardo, 2026-12-20)
+
+Decisão: encerrar o benchmark (ez-ai gasta de 1,2 a 2,9 vezes os tokens de saída, com a mesma qualidade; o ganho é governança, rastro e auditoria) e fechar o que ficou aberto.
+
+1. **Bloqueio de commit sem referência à spec, opt-in.** **Entregue:** `node scripts/validar-commits.mjs --exigir-spec` recusa `feat` e `fix` sem a linha `Spec: <item>/AC-n`; `docs`, `chore` e demais tipos ficam livres (manutenção legítima não tem critério). Sem a flag nada muda.
+2. **Revisados e sem ação no código:** a falha fixa `componentes-do-repositorio` só ocorre em cópias com o pacote instalado dentro do repositório; o lint fora de `.tmp/` é proposital; os achados médios (`--item ""` e regex do item) eram de código das tarefas do benchmark, que não existe na base.
+3. **Continuam dependendo do Eduardo ou de fonte oficial:** spike M2 do Copilot, runbook do Langfuse, `server/discover` e MCP sem estado (conferir a especificação oficial), tree-sitter (reabrir só com ganho medido).
 
 ### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
 
