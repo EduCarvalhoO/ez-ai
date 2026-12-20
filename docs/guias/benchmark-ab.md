@@ -39,6 +39,14 @@ Passo a passo para cada execução (PowerShell, na pasta da cópia limpa do repo
 3. No fim, `node dist/cli/index.js usage <transcript.jsonl>` — esperado: tokens da sessão; anote na tabela.
 4. Depois de todas as execuções, `node dist/cli/index.js benchmark --export` — esperado: o relatório por tarefa e modo.
 
+## Rodada 4: tarefa grande e ambígua (Sprint 27)
+Tarefa `itens-parados-alerta`: pedido propositalmente vago, com 7 critérios que só aparecem se alguém perguntar (o que é "parado", onde configurar, onde o aviso aparece, código de saída). É onde se espera ganho do SDD: o grupo A pergunta antes de codar; o grupo B decide sozinho.
+
+- **Grupos:** A-SDD (ez-ai, modo médio, `workflow clarify` até a nota mínima, com as respostas dadas pelo Eduardo a partir dos critérios da tarefa) e B (texto comum, mesmo pedido). Mesmo commit de partida, duas execuções por grupo.
+- **Execução:** sessões do Claude Code que permitem aprovação por clique (modo de aprovação por clique, nunca pré-aprovação de G1 e G3); o Eduardo recebe só os gates, um de cada vez.
+- **Régua extra:** critérios (dos 7) que o resultado cumpre **sem que o pedido os tenha dito** (grupo B precisa adivinhar); nota inicial e final da spec e perguntas feitas; retrabalho (commits e ciclos E3 a E4 depois do primeiro G2); revisão independente com Sonnet em sessão nova, cega ao grupo.
+- **Leitura:** o SDD só ganha se A cumprir mais dos 7 critérios ou tiver menos retrabalho que B; igualdade com mais tokens é custo, como nas rodadas 2 e 3.
+
 ## Como ler o resultado
 O ez-ai ganha se, com a mesma qualidade (critérios e testes), gastar menos retrabalho e menos intervenção, ou entregar mais critérios atendidos. Gastar mais tokens com resultado igual é um custo, e entra no relatório como tal. Poucas execuções valem como indício, não como prova.
 

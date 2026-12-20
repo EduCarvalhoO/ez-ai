@@ -60,5 +60,20 @@
       "o texto de uso e a documentação mencionam a flag"
     ],
     "expectedSteps": ["E1", "G1", "E3", "G2", "E4", "G3"]
+  },
+  {
+    "id": "itens-parados-alerta",
+    "title": "Alertar sobre itens de workflow parados (pedido grande e ambíguo)",
+    "request": "Quero saber quando um trabalho do workflow fica parado e ninguém percebe. Faça o ez-ai me avisar disso de um jeito útil, sem atrapalhar quem está trabalhando.",
+    "criteria": [
+      "um comando novo (ou subcomando de workflow) lista os itens parados, com o motivo e há quanto tempo estão assim",
+      "o limite de tempo parado é configurável em .harness/workflow.json, com padrão documentado e valor inválido recusado",
+      "item concluído ou recusado em G3 nunca aparece como parado",
+      "o aviso aparece também no resultado de workflow status e na ferramenta MCP equivalente",
+      "a saída é texto curto, sem segredo, e o código de saída diferencia \"há itens parados\" de \"nada parado\"",
+      "há testes dos casos acima, o texto de uso da CLI e a documentação mencionam o comando",
+      "todos os checks do projeto passam"
+    ],
+    "expectedSteps": ["E1", "E2", "G0", "G1", "E3", "G2", "E4", "E5", "G3"]
   }
 ]

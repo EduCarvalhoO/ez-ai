@@ -14,6 +14,10 @@ Uma camada local, instalada em projetos de software existentes, que adiciona um 
 
 O uso de IA em desenvolvimento costuma depender de prompts dispersos, configurações locais e convenções impossíveis de reproduzir ou auditar. O harness transforma isso em sistemas de trabalho **reutilizáveis, verificáveis e mensuráveis**. Detalhes em [contexto](docs/contexto.md#3-problema-que-queremos-resolver).
 
+## O que o ez-ai entrega (e o que ainda não prova)
+
+O valor **comprovado** é **governança e auditoria**: processo igual para todos, portões com aprovação humana registrada, log encadeado de cada etapa, spec com critérios rastreáveis e instalação reproduzível. **Economia de tokens ou de tempo não está comprovada**: no [benchmark A/B](docs/arquitetura/benchmark-ab-resultado.md) o ez-ai gastou de 1,2 a 2,9 vezes os tokens de saída do uso sem ele, com a mesma qualidade nas tarefas pequenas e médias. Ganho em tarefas grandes e ambíguas ainda está em medição.
+
 ## Pilares
 
 | Pilar | Como |
