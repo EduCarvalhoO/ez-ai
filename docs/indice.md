@@ -94,7 +94,7 @@
 | [guias/catalogo-de-pacotes.md](guias/catalogo-de-pacotes.md) | Catálogo de pacotes: fixar na configuração, pesquisar com `search`, publicar e assinar o `catalogo.json` |
 | [guias/visao-geral-do-ez-ai.md](guias/visao-geral-do-ez-ai.md) | Visão geral: memória, regras, gates de aprovação, qualidade e segurança, diferença para agentes genéricos e limites conhecidos |
 | [guias/quickstart.md](guias/quickstart.md) | Quickstart: instalar o ez-ai num projeto em 5 minutos, com sessão completa de workflow |
-| [guias/manual-do-usuario.md](guias/manual-do-usuario.md) | Manual do usuário: instalar, usar, auditoria central, pacotes da empresa e problemas comuns; versão ilustrada em PDF (`manual/manual-ez-ai.pdf`) e logotipo (`manual/logo.svg`) |
+| [guias/manual-do-usuario.md](guias/manual-do-usuario.md) | Manual do usuário: instalar com `setup`, usar, automação, auditoria central, recursos para empresas, pacotes da empresa e problemas comuns; versão ilustrada em PDF (`manual/manual-ez-ai.pdf`) e logotipo (`manual/logo.svg`) |
 | [guias/linguagem-natural-na-ide.md](guias/linguagem-natural-na-ide.md) | Usar o ez-ai por texto comum na IDE: servidor MCP `ez-ai mcp serve`, skill `linguagem-natural` e o que fica só na CLI |
 | [guias/benchmark-ab.md](guias/benchmark-ab.md) | Protocolo do benchmark A/B (com e sem ez-ai): régua, grupos e como registrar o resultado |
 | [guias/prova-manual-claude-code-e-copilot.md](guias/prova-manual-claude-code-e-copilot.md) | Roteiro para provar no Claude Code e no Copilot (`/agents`, `/hooks`, `/mcp`, `git push --force`) o que o `apply` gera |
