@@ -1,5 +1,7 @@
-// Gravação do log de auditoria local (ADR-0022, spec de auditoria): `.harness/audit/YYYY-MM.jsonl`, uma linha por
-// evento, encadeada por hash entre os arquivos mensais. Usa só as portas; o log nunca é versionado.
+// Gravação do log de auditoria local (ADR-0022, spec de auditoria): `.harness/audit/YYYY-MM.jsonl` (e
+// `YYYY-MM.N.jsonl` quando o mês passa de 4 MB, ADR-0048), uma linha por evento, encadeada por hash entre os arquivos.
+// Usa só as portas; o log nunca é versionado. Gravar acrescenta ao fim (O_APPEND) e só confere o arquivo da cauda; a
+// corrente inteira é conferida por quem lê (`lerAuditoria`, `audit verify`, `evidence`).
 // Duas execuções ao mesmo tempo não podem se atropelar: toda leitura-e-gravação da corrente acontece sob uma trava
 // por arquivo (`.lock`, criada de forma exclusiva), e cada gravação é atômica (ADR-0041).
 import type { Identidade, Relogio, SistemaDeArquivos } from '../portas/index.js';
@@ -13,6 +15,15 @@ export const PASTA_DOS_SELADOS = `${PASTA_DA_AUDITORIA}/sealed`;
 
 /** Trava mais velha que isto é de um processo que morreu: pode ser tomada. */
 const TRAVA_VELHA_EM_MS = 60_000;
+/** Quem segura a trava renova a marca neste intervalo, para um trabalho longo não ter a trava tomada (B6). */
+const RENOVAR_TRAVA_EM_MS = 15_000;
+/**
+ * Tamanho a partir do qual o mês continua num arquivo novo (`YYYY-MM.1.jsonl`, ...). Fica abaixo do limite de leitura da
+ * porta de arquivos (8 MB), então um mês movimentado nunca vira log ilegível (M2, ADR-0048).
+ */
+export const BYTES_POR_ARQUIVO_DO_LOG = 4 * 1024 * 1024;
+const ARQUIVO_DO_LOG = /^\.harness\/audit\/(\d{4}-\d{2})(?:\.([1-9]\d{0,3}))?\.jsonl$/;
+const bytesDe = (texto: string): number => new TextEncoder().encode(texto).length;
 const TENTATIVAS_DA_TRAVA = 200;
 const ESPERA_ENTRE_TENTATIVAS_MS = 50;
 
@@ -24,14 +35,33 @@ export interface ContextoDeAuditoria {
   readonly harness: string;
   /** Autodeclarado e nunca usado para autorizar (spec de auditoria). */
   readonly tipoDeAtor: 'human' | 'agent' | 'ci';
+  /** Tamanho em que o mês passa para o próximo arquivo; só os testes trocam (padrão `BYTES_POR_ARQUIVO_DO_LOG`). */
+  readonly bytesPorArquivoDoLog?: number;
   /** Espera entre tentativas de pegar a trava; só os testes trocam. */
   readonly esperar?: (ms: number) => Promise<void>;
 }
 
 export type PedidoDeEvento = Pick<EventoSemCorrente, 'type' | 'result' | 'reasonCode' | 'detail' | 'data'>;
 
+interface ArquivoDoLog {
+  readonly caminho: string;
+  readonly mes: string;
+  /** 0 para `YYYY-MM.jsonl`; N para `YYYY-MM.N.jsonl`. */
+  readonly parte: number;
+}
+
+function partesDoLog(todos: readonly string[]): ArquivoDoLog[] {
+  return todos
+    .flatMap((caminho) => {
+      const m = ARQUIVO_DO_LOG.exec(caminho);
+      return m?.[1] ? [{ caminho, mes: m[1], parte: Number(m[2] ?? 0) }] : [];
+    })
+    .sort((a, b) => (a.mes === b.mes ? a.parte - b.parte : a.mes < b.mes ? -1 : 1));
+}
+
+/** Arquivos da corrente em ordem: por mês e, dentro do mês, pela parte (a ordem de texto poria `.1` antes do base). */
 function arquivosDoLog(todos: readonly string[]): string[] {
-  return todos.filter((c) => /^\.harness\/audit\/\d{4}-\d{2}\.jsonl$/.test(c)).sort();
+  return partesDoLog(todos).map((a) => a.caminho);
 }
 
 function linhasDe(texto: string): string[] {
@@ -110,26 +140,79 @@ async function comTrava<T>(ctx: ContextoDeAuditoria, corpo: () => Promise<T>): P
       `o log de auditoria está em uso por outra execução (trava ${CAMINHO_DA_TRAVA}). Tente de novo; se nenhuma execução está rodando, apague a trava.`,
     );
   }
+  // Renova a marca enquanto trabalha (B6): só a própria trava, e uma renovação por vez.
+  let marca = minhaMarca;
+  let renovando: Promise<void> = Promise.resolve();
+  const renovar = async (): Promise<void> => {
+    if ((await arquivos.read(CAMINHO_DA_TRAVA).catch(() => undefined)) !== marca) return;
+    const nova = `${JSON.stringify({ at: ctx.relogio.agora().toISOString(), dono, nonce })}\n`;
+    await arquivos.gravar(CAMINHO_DA_TRAVA, nova);
+    marca = nova;
+  };
+  const relogio = setInterval(() => {
+    renovando = renovando.then(renovar).catch(() => undefined);
+  }, RENOVAR_TRAVA_EM_MS);
+  relogio.unref?.();
   try {
     return await corpo();
   } finally {
+    clearInterval(relogio);
+    await renovando;
     // Solta só a própria trava: se outro processo a tomou (a nossa ficou velha), a dele não é apagada.
-    if ((await arquivos.read(CAMINHO_DA_TRAVA).catch(() => undefined)) === minhaMarca) {
+    if ((await arquivos.read(CAMINHO_DA_TRAVA).catch(() => undefined)) === marca) {
       await arquivos.remover(CAMINHO_DA_TRAVA);
     }
   }
 }
 
-async function acrescentar(ctx: ContextoDeAuditoria, pedido: PedidoDeEvento): Promise<EventoDeAuditoria> {
-  const { arquivos } = ctx;
-  const lido = await lerAuditoria(arquivos);
-  if (!lido.ok) {
-    throw new Error(
-      `${lido.mensagem}. Investigue antes de continuar; o harness não grava sobre ele (para selar a corrente quebrada e recomeçar: "ez-ai audit repair").`,
+const QUEBRADO = (mensagem: string): Error =>
+  new Error(
+    `${mensagem}. Investigue antes de continuar; o harness não grava sobre ele (para selar a corrente quebrada e recomeçar: "ez-ai audit repair").`,
+  );
+
+/**
+ * Último evento da corrente lendo só o arquivo da cauda (M2): ele é conferido inteiro, como trecho que continua o
+ * arquivo anterior. A ligação com os arquivos anteriores é conferida por quem lê a corrente inteira.
+ */
+async function cabecaPelaCauda(
+  arquivos: SistemaDeArquivos,
+  cauda: ArquivoDoLog | undefined,
+  primeiraParte: boolean,
+): Promise<{ evento: EventoDeAuditoria | null; bytes: number }> {
+  if (cauda === undefined) return { evento: null, bytes: 0 };
+  const texto = await arquivos.read(cauda.caminho);
+  const linhas = linhasDe(texto);
+  const [primeira] = linhas;
+  if (primeira === undefined) throw QUEBRADO(`log de auditoria vazio em ${cauda.caminho}`);
+  const inicio = validarEvento(primeira);
+  if (!inicio.ok) throw QUEBRADO(`log de auditoria quebrado no começo de ${cauda.caminho}`);
+  const { seq, previous } = inicio.valor;
+  // Uma parte nova que recomeça a corrente (`previous: null`) depois de outras é corrente plantada, não continuação.
+  if (previous === null && !primeiraParte) {
+    throw QUEBRADO(`log de auditoria quebrado: ${cauda.caminho} recomeça a corrente depois de outros arquivos`);
+  }
+  const verificado = verificarCadeia(linhas, previous === null ? undefined : { seq: seq - 1, hash: previous });
+  if (!verificado.ok) {
+    throw QUEBRADO(
+      `log de auditoria quebrado em ${cauda.caminho}, linha ${verificado.linha + 1}: ${verificado.erros[0]?.mensagem ?? 'corrente inválida'}`,
     );
   }
+  return { evento: verificado.eventos.at(-1) ?? null, bytes: bytesDe(texto) };
+}
+
+async function acrescentar(ctx: ContextoDeAuditoria, pedido: PedidoDeEvento): Promise<EventoDeAuditoria> {
+  const { arquivos } = ctx;
+  const partes = partesDoLog(await arquivos.listar(PASTA_DA_AUDITORIA));
+  const cauda = partes.at(-1);
   const agora = ctx.relogio.agora();
-  const evento = encadear(lido.eventos.at(-1) ?? null, {
+  // Cauda mais de um mês à frente do relógio é suspeita (arquivo plantado com data futura prenderia o log nela).
+  const proximoMes = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth() + 1, 1));
+  const limite = `${proximoMes.getUTCFullYear()}-${String(proximoMes.getUTCMonth() + 1).padStart(2, '0')}`;
+  if (cauda && cauda.mes > limite) {
+    throw QUEBRADO(`log de auditoria com arquivo de mês futuro (${cauda.caminho}); confira o relógio ou o arquivo`);
+  }
+  const cabeca = await cabecaPelaCauda(arquivos, cauda, partes.length === 1);
+  const evento = encadear(cabeca.evento, {
     eventVersion: 0,
     at: agora.toISOString(),
     type: pedido.type,
@@ -140,23 +223,35 @@ async function acrescentar(ctx: ContextoDeAuditoria, pedido: PedidoDeEvento): Pr
     ...(pedido.detail ? { detail: pedido.detail } : {}),
     data: pedido.data,
   });
-  const linha = JSON.stringify(evento);
-  const valido = validarEvento(linha);
+  const linha = `${JSON.stringify(evento)}\n`;
+  const valido = validarEvento(linha.trimEnd());
   if (!valido.ok) {
     const e = valido.erros[0];
     throw new Error(`evento de auditoria recusado (${e?.rule} em ${e?.caminho}): ${e?.mensagem}`);
   }
-  const mes = `${agora.getUTCFullYear()}-${String(agora.getUTCMonth() + 1).padStart(2, '0')}`;
-  const caminho = `${PASTA_DA_AUDITORIA}/${mes}.jsonl`;
-  const existente = (await arquivos.existe(caminho)) ? await arquivos.read(caminho) : '';
-  await arquivos.gravar(`${PASTA_DA_AUDITORIA}/.gitignore`, '*\n');
-  await arquivos.gravar(caminho, `${existente}${linha}\n`);
+  // Mês do relógio, mas nunca antes do mês da cauda (relógio atrasado não pode pôr o evento antes na ordem).
+  const doRelogio = `${agora.getUTCFullYear()}-${String(agora.getUTCMonth() + 1).padStart(2, '0')}`;
+  const mes = cauda && cauda.mes > doRelogio ? cauda.mes : doRelogio;
+  let caminho = `${PASTA_DA_AUDITORIA}/${mes}.jsonl`;
+  if (cauda?.mes === mes) {
+    const cabe = cabeca.bytes + bytesDe(linha) <= (ctx.bytesPorArquivoDoLog ?? BYTES_POR_ARQUIVO_DO_LOG);
+    caminho = cabe ? cauda.caminho : `${PASTA_DA_AUDITORIA}/${mes}.${cauda.parte + 1}.jsonl`;
+  }
+  // O log nunca é versionado: o .gitignore é criado, ou restaurado se alguém o mudou.
+  const gitignore = `${PASTA_DA_AUDITORIA}/.gitignore`;
+  if (!(await arquivos.criarExclusivo(gitignore, '*\n'))) {
+    if ((await arquivos.read(gitignore).catch(() => '')) !== '*\n') await arquivos.gravar(gitignore, '*\n');
+  }
+  await arquivos.acrescentar(caminho, linha);
   return evento;
 }
 
 /**
- * Acrescenta um evento ao log do mês, sob a trava. Recusa gravar sobre um log que não verifica (não esconde
- * adulteração) e sobre um evento que o próprio contrato recusa (por exemplo, com segredo).
+ * Acrescenta um evento ao fim do log, sob a trava. Recusa gravar sobre uma cauda que não verifica e sobre um evento
+ * que o próprio contrato recusa (por exemplo, com segredo). Adulteração em arquivo anterior à cauda não é conferida
+ * aqui, mas nunca é escondida: nada é regravado, e a leitura completa (`lerAuditoria`, `audit verify`) a acusa. A
+ * renovação da trava é ler-e-gravar, não troca atômica: se o processo ficar parado mais de 60 s, outro pode tomar a
+ * trava nesse meio (risco aceito, ADR-0048).
  */
 export function registrarEvento(ctx: ContextoDeAuditoria, pedido: PedidoDeEvento): Promise<EventoDeAuditoria> {
   return comTrava(ctx, () => acrescentar(ctx, pedido));

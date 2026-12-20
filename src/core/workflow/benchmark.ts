@@ -1,11 +1,11 @@
 // Benchmark do workflow (F6, ADR-0032). Puro: lê tarefas de referência (golden tasks) e pontua cada execução pelo
 // log de auditoria (conformidade com as etapas esperadas, ciclos e consumo medido). Não executa agente nenhum:
 // quem roda a tarefa em cada ambiente registra as etapas com `workflow step` no item `bench-<tarefa>-<ambiente>`.
+import { erroDeContrato, validarListaComId } from '../contratos/lista-json.js';
 import type { EventoDeAuditoria } from '../auditoria/evento.js';
 import { ETAPAS } from '../auditoria/schema.js';
 import type { Dataset } from '../conhecimento/perguntas.js';
-import { lerJsonSeguro } from '../contratos/json-seguro.js';
-import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
+import type { Resultado } from '../contratos/resultado.js';
 import { formatarUsd } from '../telemetria/consumo.js';
 import { type ConfiguracaoDoWorkflow, type Etapa, estadoDoItem, WORKFLOW_PADRAO } from './motor.js';
 
@@ -24,55 +24,44 @@ export interface TarefaDeReferencia {
   readonly expectedSteps: readonly Etapa[];
 }
 
-const ehObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const erro = (caminho: string, regra: string, mensagem: string): ErroDeContrato => ({ caminho, rule: regra, mensagem });
+const erro = erroDeContrato;
 const listaDeTexto = (v: unknown, max: number): v is string[] =>
   Array.isArray(v) && v.length > 0 && v.length <= max && v.every((s) => typeof s === 'string' && s.trim() !== '');
 
 export function validarTarefas(texto: string): Resultado<readonly TarefaDeReferencia[]> {
-  const lido = lerJsonSeguro(texto, { bytes: 128 * 1024, profundidade: 4 });
-  if (!lido.ok) return lido;
-  if (!Array.isArray(lido.valor) || lido.valor.length === 0 || lido.valor.length > 50) {
-    return { ok: false, erros: [erro('', 'lista', 'use uma lista de 1 a 50 tarefas')] };
-  }
-  const erros: ErroDeContrato[] = [];
-  const ids = new Set<string>();
-  const tarefas: TarefaDeReferencia[] = [];
-  for (const [i, t] of lido.valor.entries()) {
-    const c = `/${i}`;
-    if (!ehObjeto(t)) {
-      erros.push(erro(c, 'objeto', 'cada tarefa deve ser um objeto'));
-      continue;
-    }
-    const { id, title: titulo, request: pedido, criteria: criterios, expectedSteps, ...resto } = t;
-    for (const k of Object.keys(resto)) erros.push(erro(`${c}/${k}`, 'campo-desconhecido', 'campo desconhecido'));
-    if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(id) || ids.has(id)) {
-      erros.push(erro(`${c}/id`, 'id', 'id obrigatório, único, em a-z0-9- (até 40)'));
-    } else ids.add(id);
-    if (typeof titulo !== 'string' || titulo.trim() === '' || titulo.length > 120) {
-      erros.push(erro(`${c}/title`, 'title', 'texto de 1 a 120 caracteres'));
-    }
-    if (typeof pedido !== 'string' || pedido.trim() === '' || pedido.length > 2000) {
-      erros.push(erro(`${c}/request`, 'request', 'texto de 1 a 2000 caracteres'));
-    }
-    if (!listaDeTexto(criterios, 20)) erros.push(erro(`${c}/criteria`, 'criteria', 'lista de 1 a 20 textos'));
-    if (
-      !listaDeTexto(expectedSteps, ETAPAS.length) ||
-      !expectedSteps.every((e) => (ETAPAS as readonly string[]).includes(e))
-    ) {
-      erros.push(erro(`${c}/expectedSteps`, 'etapas', `use etapas de ${ETAPAS.join(', ')}`));
-    }
-    if (erros.length === 0) {
-      tarefas.push({
+  return validarListaComId(
+    texto,
+    {
+      bytes: 128 * 1024,
+      maximo: 50,
+      nome: 'tarefas',
+      cadaItem: 'cada tarefa',
+      campos: ['title', 'request', 'criteria', 'expectedSteps'],
+    },
+    (t, c, erros) => {
+      const { id, title: titulo, request: pedido, criteria: criterios, expectedSteps } = t;
+      if (typeof titulo !== 'string' || titulo.trim() === '' || titulo.length > 120) {
+        erros.push(erro(`${c}/title`, 'title', 'texto de 1 a 120 caracteres'));
+      }
+      if (typeof pedido !== 'string' || pedido.trim() === '' || pedido.length > 2000) {
+        erros.push(erro(`${c}/request`, 'request', 'texto de 1 a 2000 caracteres'));
+      }
+      if (!listaDeTexto(criterios, 20)) erros.push(erro(`${c}/criteria`, 'criteria', 'lista de 1 a 20 textos'));
+      if (
+        !listaDeTexto(expectedSteps, ETAPAS.length) ||
+        !expectedSteps.every((e) => (ETAPAS as readonly string[]).includes(e))
+      ) {
+        erros.push(erro(`${c}/expectedSteps`, 'etapas', `use etapas de ${ETAPAS.join(', ')}`));
+      }
+      return {
         id: id as string,
         title: titulo as string,
         request: pedido as string,
         criteria: criterios as string[],
         expectedSteps: expectedSteps as Etapa[],
-      });
-    }
-  }
-  return erros.length > 0 ? { ok: false, erros } : { ok: true, valor: tarefas };
+      };
+    },
+  );
 }
 
 export const itemDoBenchmark = (tarefa: string, ambiente: AmbienteDoBenchmark): string => `bench-${tarefa}-${ambiente}`;

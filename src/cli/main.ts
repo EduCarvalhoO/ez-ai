@@ -44,7 +44,8 @@ import {
   proporAprendizado,
   type ResultadoDoComando,
   rastrearSpec,
-  registrarEtapa,
+  registrarEtapaPelaCli,
+  type PerguntarNoTerminal,
   relatarBenchmark,
   relatarCusto,
   remover,
@@ -131,6 +132,11 @@ export interface Dependencias {
   readonly criarContexto: (projeto: string) => Promise<Contexto>;
   /** Arquivos presos a uma pasta qualquer (para `evidence verify`, em que a pasta de evidencia e a raiz); injetavel para teste. */
   readonly criarArquivosDe?: (pasta: string) => Promise<SistemaDeArquivos>;
+  /**
+   * Pergunta à pessoa no terminal (G1/G3 pela CLI, ADR-0048). Ausente = usa o terminal real só se stdin e stderr forem
+   * TTY; injetável para teste.
+   */
+  readonly perguntarNoTerminal?: PerguntarNoTerminal | null;
   /** Linhas da entrada padrão, para o servidor MCP (knowledge serve); injetável para teste. */
   readonly linhasDeEntrada?: () => AsyncIterable<string>;
 }
@@ -200,7 +206,21 @@ const USO_DO_WORKFLOW = [
   '     ez-ai workflow step <item> <E0..E5|G0..G3> <solicitado|executado|verificado|falhou|ignorado> --agent <id> [--usage <arquivo.json>] [--document <arquivo>] [--evidence <arquivo>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
 ];
 
-function executarWorkflow(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComando> {
+/** Pergunta no terminal real, só quando há um: stdin e stderr TTY. Senão `undefined` (agente, pipe, CI). */
+function perguntarNoTerminalReal(): PerguntarNoTerminal | undefined {
+  if (process.stdin.isTTY !== true || process.stderr.isTTY !== true) return undefined;
+  return (pergunta) =>
+    new Promise((resolver) => {
+      const rl = createInterface({ input: process.stdin, output: process.stderr, terminal: true });
+      rl.question(pergunta, (linha) => {
+        rl.close();
+        resolver(linha);
+      });
+      rl.once('close', () => resolver(undefined));
+    });
+}
+
+function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencias): Promise<ResultadoDoComando> {
   const [sub, item, etapa, resultado] = a.posicionais;
   if (sub === 'status' && item !== undefined && a.posicionais.length === 2) return statusDoWorkflow(ctx, item);
   if (sub === 'docs' && item !== undefined && a.posicionais.length === 2) return verificarDocumento(ctx, item);
@@ -210,17 +230,23 @@ function executarWorkflow(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComa
   if (sub === 'suggest' && a.posicionais.length >= 2)
     return Promise.resolve(sugerirModoDoWorkflow(a.posicionais.slice(1).join(' ')));
   if (sub === 'step' && item !== undefined && etapa !== undefined && resultado !== undefined && a.agent) {
-    return registrarEtapa(ctx, {
-      item,
-      step: etapa,
-      result: resultado,
-      agent: a.agent,
-      ...(a.usage ? { consumoArquivo: a.usage } : {}),
-      ...(a.document ? { document: a.document } : {}),
-      ...(a.evidence ? { evidence: a.evidence } : {}),
-      ...(a.mode ? { mode: a.mode } : {}),
-      ...(a.suggestedMode ? { suggestedMode: a.suggestedMode } : {}),
-    });
+    const perguntar =
+      deps?.perguntarNoTerminal === undefined ? perguntarNoTerminalReal() : (deps.perguntarNoTerminal ?? undefined);
+    return registrarEtapaPelaCli(
+      ctx,
+      {
+        item,
+        step: etapa,
+        result: resultado,
+        agent: a.agent,
+        ...(a.usage ? { consumoArquivo: a.usage } : {}),
+        ...(a.document ? { document: a.document } : {}),
+        ...(a.evidence ? { evidence: a.evidence } : {}),
+        ...(a.mode ? { mode: a.mode } : {}),
+        ...(a.suggestedMode ? { suggestedMode: a.suggestedMode } : {}),
+      },
+      perguntar,
+    );
   }
   return Promise.resolve({ code: 1, output: [], erros: USO_DO_WORKFLOW });
 }
@@ -325,7 +351,7 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
     case 'cost':
       return relatarCusto(ctx);
     case 'workflow':
-      return executarWorkflow(a, ctx);
+      return executarWorkflow(a, ctx, deps);
     case 'knowledge':
       return executarConhecimento(a, ctx);
     case 'benchmark':

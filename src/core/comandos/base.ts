@@ -1,5 +1,6 @@
 // Base dos comandos (ADR-0015): o núcleo recebe as portas e devolve um resultado com as linhas de saída e o código;
 // quem imprime e liga o mundo real é src/cli. Nenhum comando aqui grava fora da porta de arquivos.
+import type { EntradaDoMapa } from '../conhecimento/busca.js';
 import type { Adapter } from '../adaptadores/contrato.js';
 import type { VerificadorDeAssinatura } from '../assinatura/assinatura.js';
 import { type ContextoDeAuditoria, registrarEvento } from '../auditoria/registro.js';
@@ -28,6 +29,8 @@ export interface Contexto extends ContextoDeAuditoria {
   readonly enviador?: EnviadorDeTelemetria;
   /** Índice C1 da base de conhecimento (ADR-0032); ausente quando `node:sqlite` não existe no Node em uso. */
   readonly indice?: IndiceDeBusca;
+  /** Mapa C0 guardado numa sessão longa (servidor MCP, M3); ausente = recalcula a cada chamada. */
+  readonly mapaEmCache?: () => Promise<readonly EntradaDoMapa[]>;
 }
 
 /**
@@ -76,7 +79,9 @@ export function passoAPasso(pasta: string, passos: readonly string[], esperado: 
 export type Carregado<T> = { readonly ok: true; readonly valor: T } | { readonly ok: false; readonly erros: string[] };
 
 export async function carregarConfiguracao(arquivos: SistemaDeArquivos): Promise<Carregado<Configuracao>> {
-  if (!(await arquivos.existe(CAMINHO_DA_CONFIGURACAO))) {
+  // Uma leitura só (AGENTS.md: sem checar e depois usar o mesmo caminho).
+  const texto = await lerSeExiste(arquivos, CAMINHO_DA_CONFIGURACAO);
+  if (texto === undefined) {
     return {
       ok: false,
       erros: [
@@ -84,15 +89,30 @@ export async function carregarConfiguracao(arquivos: SistemaDeArquivos): Promise
       ],
     };
   }
-  const r = validarConfiguracao(await arquivos.read(CAMINHO_DA_CONFIGURACAO));
+  const r = validarConfiguracao(texto);
   return r.ok ? r : { ok: false, erros: formatarErros(CAMINHO_DA_CONFIGURACAO, r.erros) };
 }
 
 /** Lockfile ausente vale como vazio (nada instalado ainda). */
 export async function carregarLockfile(arquivos: SistemaDeArquivos): Promise<Carregado<Lockfile>> {
-  if (!(await arquivos.existe(CAMINHO_DO_LOCKFILE))) return { ok: true, valor: { lockfileVersion: 0, packages: [] } };
-  const r = validarLockfile(await arquivos.read(CAMINHO_DO_LOCKFILE));
+  const texto = await lerSeExiste(arquivos, CAMINHO_DO_LOCKFILE);
+  if (texto === undefined) return { ok: true, valor: { lockfileVersion: 0, packages: [] } };
+  const r = validarLockfile(texto);
   return r.ok ? r : { ok: false, erros: formatarErros(CAMINHO_DO_LOCKFILE, r.erros) };
+}
+
+/** Configuração e lockfile juntos, que quase todo comando precisa; o primeiro que falha devolve os erros. */
+export async function carregarConfigELock(
+  arquivos: SistemaDeArquivos,
+): Promise<
+  | { readonly ok: true; readonly config: Configuracao; readonly lock: Lockfile }
+  | { readonly ok: false; readonly erros: readonly string[] }
+> {
+  const config = await carregarConfiguracao(arquivos);
+  if (!config.ok) return config;
+  const lock = await carregarLockfile(arquivos);
+  if (!lock.ok) return lock;
+  return { ok: true, config: config.valor, lock: lock.valor };
 }
 
 export interface PacoteLido {

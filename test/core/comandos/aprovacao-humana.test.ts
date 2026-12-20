@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { type Contexto, lerAuditoria, responderMcp, servirMcp } from '../../../src/core/index.js';
+import {
+  type Contexto,
+  lerAuditoria,
+  registrarEtapaPelaCli,
+  responderMcp,
+  servirMcp,
+} from '../../../src/core/index.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../../helpers/memoria.js';
 
 const novo = (): Contexto => ({
@@ -82,12 +88,13 @@ describe('aprovação de G1 e G3 por clique (ADR-0045)', () => {
     expect(await eventosG1(c)).toHaveLength(0);
   });
 
-  it('sem suporte a elicitation recusa e ensina o caminho da CLI', async () => {
+  it('sem suporte a elicitation recusa e manda pedir à pessoa, sem entregar o comando ao agente (A2)', async () => {
     const c = novo();
     await ateG1(c);
     const r = await chamar(c, 'ez_aprovar', { item: 'x', step: 'G1' }, { elicitation: false });
     expect(r.result?.isError).toBe(true);
-    expect(r.result?.content[0]?.text).toContain('ez-ai workflow step x G1 verified');
+    expect(r.result?.content[0]?.text).toContain('Peça à pessoa responsável');
+    expect(r.result?.content[0]?.text).not.toContain('ez-ai workflow step');
     expect(await eventosG1(c)).toHaveLength(0);
   });
 
@@ -244,5 +251,48 @@ describe('laço do servidor: erros do cliente', () => {
       { elicitation: true, perguntar: async () => ({ action: 'accept', content: { approve: true } }) },
     );
     expect(r.result?.isError).toBe(true);
+  });
+});
+
+describe('G1 e G3 pela CLI exigem terminal e confirmação digitada (A2, ADR-0048)', () => {
+  const g1 = { item: 'x', step: 'G1', result: 'verified', agent: 'human' };
+  it('agente ou CI são recusados mesmo com terminal; sem terminal também', async () => {
+    for (const tipoDeAtor of ['agent', 'ci'] as const) {
+      const c = { ...novo(), tipoDeAtor };
+      await ateG1(c);
+      const r = await registrarEtapaPelaCli(c, g1, async () => 'x');
+      expect(r.code).toBe(1);
+      expect(r.erros.join('\n')).not.toContain('ez-ai workflow step');
+    }
+    const p = { ...novo(), tipoDeAtor: 'human' as const };
+    await ateG1(p);
+    const sem = await registrarEtapaPelaCli(p, g1, undefined);
+    expect(sem.erros.join('\n')).toMatch(/terminal interativo/);
+    expect(await eventosG1(p)).toHaveLength(0);
+  });
+  it('confirmação errada não grava; certa grava como pessoa no canal cli-tty', async () => {
+    const c = { ...novo(), tipoDeAtor: 'human' as const };
+    await ateG1(c);
+    const perguntas: string[] = [];
+    expect((await registrarEtapaPelaCli(c, g1, async () => 'y')).code).toBe(1);
+    expect(await eventosG1(c)).toHaveLength(0);
+    const r = await registrarEtapaPelaCli(c, g1, async (p) => {
+      perguntas.push(p);
+      return ' x \n';
+    });
+    expect(r.code, r.erros.join('\n')).toBe(0);
+    expect(perguntas[0]).toContain('digite o nome do item');
+    const [e] = await eventosG1(c);
+    expect(e?.actor.type).toBe('human');
+    expect((e?.data as { channel?: string } | undefined)?.channel).toBe('cli-tty');
+  });
+  it('etapas comuns e G1 requested não perguntam nada', async () => {
+    const c = novo();
+    const nunca = async () => {
+      throw new Error('não devia perguntar');
+    };
+    expect(
+      (await registrarEtapaPelaCli(c, { item: 'y', step: 'E1', result: 'executed', agent: 'a' }, nunca)).code,
+    ).toBe(0);
   });
 });

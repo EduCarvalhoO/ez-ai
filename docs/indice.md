@@ -80,6 +80,7 @@
 | [adr/0046-spec-driven-development-com-clarificacao-por-nota.md](adr/0046-spec-driven-development-com-clarificacao-por-nota.md) | ADR-0046: SDD com spec versionada em `specs/<item>/`, clarificação por nota antes do G1, rastreio por critério e commits coautorados pela LLM |
 | [specs/sdd.md](specs/sdd.md) | SDD v0: arquivos spec/plan/tasks, rubrica de 100 pontos, mínimos por modo, trava do G1, `workflow trace` e trailer Co-Authored-By |
 | [adr/0047-evidencia-conformidade-e-workspace.md](adr/0047-evidencia-conformidade-e-workspace.md) | ADR-0047: relatório de evidência para auditor, pacotes de policy por norma, matriz pública, leitura do APM e workspace de vários repositórios |
+| [adr/0048-endurecimento-pos-code-review.md](adr/0048-endurecimento-pos-code-review.md) | ADR-0048: endurecimento pós code review: último push pelo ruleset, G1/G3 só com terminal, log que só acrescenta e gira por tamanho |
 | [guias/relatorio-de-evidencia.md](guias/relatorio-de-evidencia.md) | Gerar e conferir o relatório de evidência, pacotes por norma, lockfile do APM e trabalho com vários repositórios |
 | [matriz-publica.md](matriz-publica.md) | Matriz pública do que cada ambiente bloqueia (gerada dos adapters por `npm run matrix`) |
 | [guias/catalogo-de-pacotes.md](guias/catalogo-de-pacotes.md) | Catálogo de pacotes: fixar na configuração, pesquisar com `search`, publicar e assinar o `catalogo.json` |

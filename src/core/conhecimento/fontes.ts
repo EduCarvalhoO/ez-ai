@@ -80,7 +80,10 @@ export async function reunirChunks(
   for (const f of fontes) {
     let candidatos: readonly string[] = [];
     if (f.folder !== undefined) {
-      candidatos = await arquivos.listar(f.folder);
+      // Link (pnpm, atalhos legítimos) é pulado e listado, não derruba o índice inteiro (B2); a leitura também recusa link.
+      candidatos = await arquivos.listar(f.folder, {
+        aoPular: (c) => pulados.push(`${escaparInvisiveis(c)} (link simbólico ou arquivo especial)`),
+      });
     } else {
       const existentes: string[] = [];
       for (const a of f.arquivos ?? []) if (await arquivos.existe(a)) existentes.push(a);
