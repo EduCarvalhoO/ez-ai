@@ -1,15 +1,6 @@
-// Validação da configuração do projeto v0 (docs/specs/configuracao-e-lockfile.md): bytes → JSON seguro → schema →
-// regras semânticas → objeto tipado montado campo a campo. Sem I/O: recebe o texto já lido.
-import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
 import { criarValidador } from '../contratos/validar-schema.js';
-import {
-  type Ambiente,
-  type Falha,
-  lista,
-  problemaNoNomeDoPacote,
-  procurarInvisiveis,
-} from '../manifesto/manifesto.js';
+import { type Ambiente, type Falha, lista, problemaNoNomeDoPacote, lerEValidar } from '../manifesto/manifesto.js';
 import { LIMITES, LIMITES_AJUSTAVEIS } from '../manifesto/schema.js';
 import type { ModoDeBloqueio } from '../seguranca/scan.js';
 import { problemaNoEndpoint } from '../telemetria/endpoint.js';
@@ -228,15 +219,10 @@ function regrasSemanticas(dado: Json, config: Configuracao): ErroDeContrato[] {
 
 /** Valida o texto de um `.harness/config.json`. Devolve a configuração tipada ou todos os erros encontrados. */
 export function validarConfiguracao(texto: string): Resultado<Configuracao> {
-  const lido = lerJsonSeguro(texto, { bytes: LIMITES.bytesDaConfiguracao, profundidade: LIMITES.profundidadeDoJson });
-  if (!lido.ok) return lido;
-  const erros: ErroDeContrato[] = [...validarSchema(lido.valor)];
-  procurarInvisiveis(lido.valor, '', erros);
-  if (erros.length > 0) return { ok: false, erros };
-  const dado = lido.valor as Json;
-  const config = configuracaoDe(dado);
-  const semanticos = regrasSemanticas(dado, config);
-  return semanticos.length > 0 ? { ok: false, erros: semanticos } : { ok: true, valor: config };
+  return lerEValidar(texto, LIMITES.bytesDaConfiguracao, validarSchema, (dado) => {
+    const config = configuracaoDe(dado);
+    return { valor: config, semanticos: regrasSemanticas(dado, config) };
+  });
 }
 
 /** Limites que valem no projeto: o menor entre o núcleo e a configuração, mesmo que a entrada passe da conta. */

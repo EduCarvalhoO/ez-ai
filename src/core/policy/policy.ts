@@ -1,11 +1,8 @@
-// Validação da policy v0 (docs/specs/policy.md): bytes → JSON seguro → schema → regras semânticas → objeto tipado
-// montado campo a campo. Sem I/O: recebe o texto já lido. Mesmo formato em todos os níveis (ADR-0020).
-import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
 import { criarValidador } from '../contratos/validar-schema.js';
 import { problemaNoCaminho } from '../manifesto/caminhos.js';
-import { type Falha, lista, procurarInvisiveis } from '../manifesto/manifesto.js';
-import { LIMITES, TIPOS_DE_COMPONENTE } from '../manifesto/schema.js';
+import { type Falha, lerEValidar, lista } from '../manifesto/manifesto.js';
+import { TIPOS_DE_COMPONENTE } from '../manifesto/schema.js';
 import { SEVERIDADES } from '../seguranca/scan.js';
 import { type CATEGORIAS_DE_POLICY, type EFEITOS, LIMITES_DA_POLICY, type MARCAS, SCHEMA_DA_POLICY } from './schema.js';
 
@@ -133,12 +130,8 @@ function regrasSemanticas(policy: Policy, nivel: NivelDePolicy): ErroDeContrato[
  * muda uma regra: na policy de pacote, `pacotes` é recusado. Devolve a policy tipada ou todos os erros.
  */
 export function validarPolicy(texto: string, nivel: NivelDePolicy = 'project'): Resultado<Policy> {
-  const lido = lerJsonSeguro(texto, { bytes: LIMITES_DA_POLICY.bytes, profundidade: LIMITES.profundidadeDoJson });
-  if (!lido.ok) return lido;
-  const erros: ErroDeContrato[] = [...validarSchema(lido.valor)];
-  procurarInvisiveis(lido.valor, '', erros);
-  if (erros.length > 0) return { ok: false, erros };
-  const policy: Policy = { policyVersion: 0, rules: lista<unknown>((lido.valor as Json).rules).map(regraDe) };
-  const semanticos = regrasSemanticas(policy, nivel);
-  return semanticos.length > 0 ? { ok: false, erros: semanticos } : { ok: true, valor: policy };
+  return lerEValidar(texto, LIMITES_DA_POLICY.bytes, validarSchema, (dado) => {
+    const policy: Policy = { policyVersion: 0, rules: lista<unknown>(dado.rules).map(regraDe) };
+    return { valor: policy, semanticos: regrasSemanticas(policy, nivel) };
+  });
 }
