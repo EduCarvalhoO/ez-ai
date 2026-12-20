@@ -35,3 +35,9 @@ export function assinarComChave(chavePrivadaPem: string, texto: string): string 
   };
   return `${JSON.stringify(bundle, null, 2)}\n`;
 }
+
+/** Impressão da chave pública (sha256 do SPKI DER, hex): a mesma `hint` do bundle. Aceita PEM pública ou privada. */
+export function impressaoDaChave(pem: string): string {
+  const der = createPublicKey(pem).export({ type: 'spki', format: 'der' });
+  return `sha256:${createHash('sha256').update(der).digest('hex')}`;
+}

@@ -76,7 +76,8 @@ export const USO = [
   '  audit repair                     sela a corrente quebrada do log de auditoria (guarda os originais em .harness/audit/sealed/) e recomeça do último evento íntegro; só a pessoa, nunca um agente; --dry-run só mostra',
   '  evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD] [--output <pasta>]',
   '                                   gera a pasta de evidencia para auditor (relatorio JSON e Markdown, trecho do log, manifesto com SHA-256) a partir do log, do lockfile, da policy e do apm.lock.yaml; offline; mapa de controles ISO 27001, SOC 2 e OWASP e RASCUNHO que so apoia, nao garante conformidade',
-  '  evidence verify <pasta> [--expect sha256:<hex>]   confere offline uma pasta de evidencia: hashes, corrente do log e coerencia do relatorio',
+  '  evidence verify <pasta> [--expect sha256:<hex>] [--key <chave-publica.pem>]   confere offline uma pasta de evidencia: hashes, corrente do log, coerencia do relatorio e, com --key, quem emitiu',
+  '  evidence --sign                  assina o manifesto da evidencia com a chave da empresa (variavel EZ_AI_SIGNING_KEY, EC P-256 ou RSA)',
   '  workspace init <nome> | add <repo> <caminho> [--role <papel>] [--description <texto>] | list | status | validate | context | evidence [--from ..] [--to ..]',
   '                                   trabalho que cruza repositorios (ex.: api e mobile): ez-ai-workspace.json lista os repos; cada um mantem o proprio .harness/',
   '  audit ship --hub <clone-do-hub> --repo <nome>',
@@ -141,6 +142,9 @@ export interface Argumentos {
   readonly hub?: string;
   /** `package new` (ADR-0050): nome, repositório e raiz de chave do pacote; `package add`: tipo e id. */
   readonly name?: string;
+  /** `evidence --sign`: assina o manifesto com EZ_AI_SIGNING_KEY; `evidence verify --key <pem>`: confere o emissor. */
+  readonly sign: boolean;
+  readonly key?: string;
   readonly repository?: string;
   readonly trustRoot?: string;
   readonly type?: string;
@@ -225,6 +229,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let descricao: string | undefined;
   let hub: string | undefined;
   let nomeDoPacote: string | undefined;
+  let assinar = false;
+  let chave: string | undefined;
   let repositorio: string | undefined;
   let raiz: string | undefined;
   let tipoDoComponente: string | undefined;
@@ -288,6 +294,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
       (cmd === 'workspace' || cmd === 'hub' || cmd === 'package')
     )
       descricao = resto[++i];
+    else if (a === '--sign' && cmd === 'evidence') assinar = true;
+    else if (a === '--key' && valor !== undefined && cmd === 'evidence') chave = resto[++i];
     else if (a === '--name' && valor !== undefined && cmd === 'package') nomeDoPacote = resto[++i];
     else if (a === '--repository' && valor !== undefined && cmd === 'package') repositorio = resto[++i];
     else if (a === '--trust-root' && valor !== undefined && cmd === 'package') raiz = resto[++i];
@@ -346,6 +354,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     details: detalhes,
     strict: estrito,
     json,
+    sign: assinar,
+    ...(chave ? { key: chave } : {}),
     ...(limite !== undefined ? { limit: limite } : {}),
     ...(tipo ? { kind: tipo } : {}),
     ...(bloquear ? { block: bloquear } : {}),

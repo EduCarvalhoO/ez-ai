@@ -1,5 +1,7 @@
 // Comandos `evidence` e `evidence verify` (ADR-0047): geram e conferem, offline, a pasta de evidência para auditor.
 // Só lê o log, o lockfile, a policy e o `apm.lock.yaml`; só grava dentro da pasta de saída, e nunca por cima de arquivo.
+import type { VerificadorDeAssinatura } from '../assinatura/assinatura.js';
+import { assinarComChave, impressaoDaChave } from '../assinatura/chave.js';
 import { CAMINHO_DO_LOCKFILE_APM, lerLockfileApm } from '../apm/lockfile-apm.js';
 import { lerAuditoria } from '../auditoria/registro.js';
 import {
@@ -27,7 +29,18 @@ import {
 } from './base.js';
 import { CAMINHO_DA_POLICY_DO_PROJETO } from './politicas.js';
 
+/** Bundle da assinatura do manifesto da evidência (ADR-0050); fica fora do manifesto, porque assina o hash dele. */
+export const ARQUIVO_DA_ASSINATURA_DA_EVIDENCIA = 'manifest.sigstore.json';
+
+/** Conferência de quem emitiu: o verificador e a chave pública PEM da empresa. */
+export interface ConferenciaDoEmissor {
+  readonly verificador: VerificadorDeAssinatura;
+  readonly chavePublica: string;
+}
+
 export interface OpcoesDeEvidencia {
+  /** Chave privada PEM (EC P-256 ou RSA) da empresa: assina o manifesto (`--sign`, variável EZ_AI_SIGNING_KEY). */
+  readonly chaveDeAssinatura?: string;
   /** `AAAA-MM-DD`. */
   readonly from?: string;
   readonly to?: string;
@@ -121,6 +134,18 @@ export async function gerarEvidencia(ctx: Contexto, opcoes: OpcoesDeEvidencia): 
     harness: ctx.harness,
   });
   const arquivos = montarArquivos(relatorio, eventos);
+  const hashDoManifesto = `sha256:${sha256(arquivos.get('manifest.json') ?? '')}`;
+  let assinatura: string | undefined;
+  if (opcoes.chaveDeAssinatura !== undefined) {
+    try {
+      assinatura = assinarComChave(opcoes.chaveDeAssinatura, hashDoManifesto);
+    } catch {
+      // Nunca ecoa a chave nem a mensagem da biblioteca.
+      return erro(
+        'a chave em EZ_AI_SIGNING_KEY não é uma chave privada PEM EC (P-256) ou RSA válida; nada foi gravado.',
+      );
+    }
+  }
   const pasta = opcoes.output ?? `.harness/evidence/${agora.replace(/[:.]/g, '-')}`;
   const resumo = `${relatorio.installed.length} pacote(s), ${eventos.length} evento(s) no período, ${relatorio.controls.filter((c) => c.status === 'evidenced').length}/${relatorio.controls.length} controle(s) com evidência`;
   if (opcoes.dryRun) {
@@ -141,11 +166,18 @@ export async function gerarEvidencia(ctx: Contexto, opcoes: OpcoesDeEvidencia): 
       );
     }
   }
+  if (assinatura !== undefined && opcoes.chaveDeAssinatura !== undefined) {
+    if (!(await ctx.arquivos.criarExclusivo(`${pasta}/${ARQUIVO_DA_ASSINATURA_DA_EVIDENCIA}`, assinatura))) {
+      return erro(`${escaparInvisiveis(pasta)}/${ARQUIVO_DA_ASSINATURA_DA_EVIDENCIA} já existe; nada é sobrescrito.`);
+    }
+  }
   return {
     code: 0,
     output: [
       `Relatório de evidência gravado em ${escaparInvisiveis(pasta)}/ (${resumo}).`,
-      `Hash do manifesto (guarde ou assine à parte): sha256:${sha256(arquivos.get('manifest.json') ?? '')}`,
+      assinatura !== undefined && opcoes.chaveDeAssinatura !== undefined
+        ? `Manifesto ${hashDoManifesto} assinado pela chave ${impressaoDaChave(opcoes.chaveDeAssinatura)} (${ARQUIVO_DA_ASSINATURA_DA_EVIDENCIA}). Quem confere: ez-ai evidence verify <pasta> --key <chave-publica.pem>`
+        : `Hash do manifesto (guarde, ou gere assinado com --sign e EZ_AI_SIGNING_KEY): ${hashDoManifesto}`,
       'Mapeamento de controles é rascunho e só "apoia" o controle; não é parecer de conformidade.',
       'Para conferir, em qualquer máquina: ez-ai evidence verify <pasta> (offline).',
     ],
@@ -203,9 +235,61 @@ async function verificarEvidenciaDaEmpresa(
  * Confere uma pasta de evidência. A conferência prova que a pasta é coerente por dentro; para provar que é a pasta
  * original, passe `esperado` (`sha256:<hex>` do manifesto, anotado quando o relatório foi gerado ou assinado à parte).
  */
-export async function verificarEvidencia(arquivos: SistemaDeArquivos, esperado?: string): Promise<ResultadoDoComando> {
-  const nomes = await arquivos.listar('');
-  if (nomes.includes(ARQUIVO_DO_MANIFESTO_DA_EMPRESA)) return verificarEvidenciaDaEmpresa(arquivos, nomes, esperado);
+export async function verificarEvidencia(
+  arquivos: SistemaDeArquivos,
+  esperado?: string,
+  emissor?: ConferenciaDoEmissor,
+): Promise<ResultadoDoComando> {
+  const todos = await arquivos.listar('');
+  const temAssinatura = todos.includes(ARQUIVO_DA_ASSINATURA_DA_EVIDENCIA);
+  const nomes = todos.filter((n) => n !== ARQUIVO_DA_ASSINATURA_DA_EVIDENCIA);
+  const r = nomes.includes(ARQUIVO_DO_MANIFESTO_DA_EMPRESA)
+    ? await verificarEvidenciaDaEmpresa(arquivos, nomes, esperado)
+    : await verificarEvidenciaDoProjeto(arquivos, nomes, esperado);
+  if (r.code !== 0) return r;
+  const manifesto = nomes.includes(ARQUIVO_DO_MANIFESTO_DA_EMPRESA) ? ARQUIVO_DO_MANIFESTO_DA_EMPRESA : 'manifest.json';
+  const hash = `sha256:${sha256(await arquivos.read(manifesto))}`;
+  if (emissor === undefined) {
+    return temAssinatura
+      ? {
+          ...r,
+          output: [
+            ...r.output,
+            `A pasta traz ${ARQUIVO_DA_ASSINATURA_DA_EVIDENCIA}: para conferir quem emitiu, repita com --key <chave-publica.pem> da empresa.`,
+          ],
+        }
+      : r;
+  }
+  if (!temAssinatura)
+    return erro(
+      `Evidência sem assinatura: falta ${ARQUIVO_DA_ASSINATURA_DA_EVIDENCIA}; quem emitiu não pode ser conferido.`,
+    );
+  let impressao: string;
+  try {
+    impressao = impressaoDaChave(emissor.chavePublica);
+  } catch {
+    return erro('a chave passada em --key não é uma chave pública PEM válida.');
+  }
+  const conferido = await emissor.verificador.verificar({
+    bundle: await arquivos.read(ARQUIVO_DA_ASSINATURA_DA_EVIDENCIA),
+    artefato: hash,
+    identity: 'key:evidence',
+    issuer: 'key',
+    raiz: { kind: 'key', conteudo: emissor.chavePublica },
+  });
+  if (!conferido.ok) {
+    return erro(
+      `Evidência NÃO confere: a assinatura não é desta chave (${impressao}) ou o manifesto mudou: ${escaparInvisiveis(conferido.reason)}.`,
+    );
+  }
+  return { ...r, output: [...r.output, `Emitida pela chave ${impressao}: assinatura do manifesto conferida.`] };
+}
+
+async function verificarEvidenciaDoProjeto(
+  arquivos: SistemaDeArquivos,
+  nomes: readonly string[],
+  esperado: string | undefined,
+): Promise<ResultadoDoComando> {
   if (nomes.length > MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA) {
     return erro(`Evidência NÃO confere: a pasta tem ${nomes.length} arquivos; uma evidência tem só 4.`);
   }

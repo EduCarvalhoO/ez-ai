@@ -220,7 +220,10 @@ export async function main(
         return 2;
       }
       const criar = deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p)));
-      resultado = await verificarEvidencia(await criar(pasta), lido.expect);
+      const emissor = lido.key
+        ? { verificador: criarVerificadorSigstore(), chavePublica: readFileSync(resolve(lido.key), 'utf8') }
+        : undefined;
+      resultado = await verificarEvidencia(await criar(pasta), lido.expect, emissor);
       for (const l of resultado.output) saidas.stdout(`${l}\n`);
       for (const l of resultado.erros) saidas.stderr(`${l}\n`);
       return resultado.code;
@@ -481,6 +484,7 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       return a.posicionais.length === 0
         ? gerarEvidencia(ctx, {
             dryRun: a.dryRun,
+            ...(a.sign ? { chaveDeAssinatura: process.env[VARIAVEL_DA_CHAVE] ?? '' } : {}),
             ...(a.from ? { from: a.from } : {}),
             ...(a.to ? { to: a.to } : {}),
             ...(a.output ? { output: a.output } : {}),
