@@ -202,7 +202,7 @@ export async function contextoDoWorkspace(ctx: Contexto, contextoDe: ContextoDe)
       linhas.push(
         `- Ficha do projeto (.harness/project-profile.json): ${ficha === undefined ? 'ausente (rode "ez-ai profile" lá)' : 'presente'}`,
       );
-    } else linhas.push(`- Situação:${rotulo(e).replace(/^ /, ' ')}`);
+    } else linhas.push(`- Situação: ${rotulo(e).trim()}`);
     linhas.push('');
   }
   return { code: 0, output: linhas, erros: [] };
