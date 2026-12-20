@@ -29,7 +29,7 @@ O grupo A passa a seguir o [Spec-Driven Development](../specs/sdd.md) ([ADR-0046
 ## Rodadas 2 e 3: tarefas maiores e comparação dos modos (Sprint 24)
 Tarefas novas em `benchmark/tasks.json`: `workflow-history` (maior, pede modo médio ou complexo) e `cost-por-item` (média). Mantêm-se duas execuções por grupo e a **revisão independente**: quem revisa não é a sessão que implementou (use uma sessão nova do Claude Code com `/code-review` na pasta do resultado).
 
-Grupos da rodada 2: **A-complexo** (ez-ai, `--mode complex`), **A-médio**, **A-leve** e **B** (sem ez-ai). A tarefa pequena da rodada 1 (`corrigir-mensagem-de-erro`) entra de novo em A-leve e B para confirmar o ganho de tokens.
+Grupos da rodada 2: **A-complexo** (ez-ai, `--mode complex`), **A-médio**, **A-leve** e **B** (sem ez-ai). A tarefa `corrigir-mensagem-de-erro` foi descartada: no commit de partida a mensagem do `add` já cita os dois formatos (ver [resultado](../arquitetura/benchmark-ab-resultado.md#achados-do-próprio-benchmark)); troque-a antes de repetir.
 
 Rodada 3: repita só as duas tarefas novas nos dois melhores grupos da rodada 2.
 
