@@ -5,13 +5,16 @@
 // Duas execuções ao mesmo tempo não podem se atropelar: toda leitura-e-gravação da corrente acontece sob uma trava
 // por arquivo (`.lock`, criada de forma exclusiva), e cada gravação é atômica (ADR-0041).
 import type { Identidade, Relogio, SistemaDeArquivos } from '../portas/index.js';
-import { encadear, verificarCadeia } from './cadeia.js';
+import { type AncoraDoLog, NOME_DA_ANCORA, validarAncora } from './ancora.js';
+import { type CabecaDaCorrente, encadear, verificarCadeia } from './cadeia.js';
 import { type EventoDeAuditoria, type EventoSemCorrente, validarEvento } from './evento.js';
 
 export const PASTA_DA_AUDITORIA = '.harness/audit';
 export const CAMINHO_DA_TRAVA = `${PASTA_DA_AUDITORIA}/.lock`;
 /** Onde o reparo guarda, intactos, os arquivos da corrente quebrada. */
 export const PASTA_DOS_SELADOS = `${PASTA_DA_AUDITORIA}/sealed`;
+/** Âncora dos meses já arquivados no hub (ADR-0049). */
+export const CAMINHO_DA_ANCORA = `${PASTA_DA_AUDITORIA}/${NOME_DA_ANCORA}`;
 
 /** Trava mais velha que isto é de um processo que morreu: pode ser tomada. */
 const TRAVA_VELHA_EM_MS = 60_000;
@@ -50,38 +53,78 @@ interface ArquivoDoLog {
   readonly parte: number;
 }
 
-function partesDoLog(todos: readonly string[]): ArquivoDoLog[] {
+/** Âncora válida, `undefined` se não há, ou erro (âncora ilegível trava o log: falha fechada). */
+export async function lerAncora(arquivos: SistemaDeArquivos): Promise<AncoraDoLog | undefined> {
+  let texto: string;
+  try {
+    texto = await arquivos.read(CAMINHO_DA_ANCORA);
+  } catch (e: unknown) {
+    if (!(await arquivos.existe(CAMINHO_DA_ANCORA).catch(() => true))) return undefined;
+    throw QUEBRADO(`âncora do log ilegível (${CAMINHO_DA_ANCORA}): ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const r = validarAncora(texto);
+  if (!r.ok) throw QUEBRADO(`âncora do log inválida (${CAMINHO_DA_ANCORA}): ${r.erros[0]?.mensagem ?? ''}`);
+  return r.valor;
+}
+
+/** Arquivos mensais da corrente local; com âncora, os meses arquivados (até `through`) ficam de fora. */
+function partesDoLog(todos: readonly string[], ancora?: AncoraDoLog): ArquivoDoLog[] {
   return todos
     .flatMap((caminho) => {
       const m = ARQUIVO_DO_LOG.exec(caminho);
       return m?.[1] ? [{ caminho, mes: m[1], parte: Number(m[2] ?? 0) }] : [];
     })
+    .filter((a) => ancora === undefined || a.mes > ancora.through)
     .sort((a, b) => (a.mes === b.mes ? a.parte - b.parte : a.mes < b.mes ? -1 : 1));
 }
 
 /** Arquivos da corrente em ordem: por mês e, dentro do mês, pela parte (a ordem de texto poria `.1` antes do base). */
-function arquivosDoLog(todos: readonly string[]): string[] {
-  return partesDoLog(todos).map((a) => a.caminho);
+function arquivosDoLog(todos: readonly string[], ancora?: AncoraDoLog): string[] {
+  return partesDoLog(todos, ancora).map((a) => a.caminho);
+}
+
+/** Meses (`AAAA-MM`) com arquivo na corrente local, em ordem, e os arquivos de cada um. */
+export async function mesesDoLog(arquivos: SistemaDeArquivos): Promise<ReadonlyMap<string, readonly string[]>> {
+  const ancora = await lerAncora(arquivos);
+  const meses = new Map<string, string[]>();
+  for (const a of partesDoLog(await arquivos.listar(PASTA_DA_AUDITORIA), ancora)) {
+    meses.set(a.mes, [...(meses.get(a.mes) ?? []), a.caminho]);
+  }
+  return meses;
 }
 
 function linhasDe(texto: string): string[] {
   return texto.split('\n').filter((l) => l !== '');
 }
 
-async function linhasDoLog(arquivos: SistemaDeArquivos): Promise<string[]> {
+async function linhasDoLog(arquivos: SistemaDeArquivos, ancora?: AncoraDoLog): Promise<string[]> {
   const linhas: string[] = [];
-  for (const caminho of arquivosDoLog(await arquivos.listar(PASTA_DA_AUDITORIA))) {
+  for (const caminho of arquivosDoLog(await arquivos.listar(PASTA_DA_AUDITORIA), ancora)) {
     linhas.push(...linhasDe(await arquivos.read(caminho)));
   }
   return linhas;
 }
 
-/** Lê e verifica a corrente inteira. Devolve os eventos ou o motivo da quebra, com a linha. */
+/**
+ * Lê e verifica a corrente local inteira (a partir da âncora, se os meses fechados já foram arquivados no hub).
+ * Devolve os eventos ou o motivo da quebra, com a linha.
+ */
 export async function lerAuditoria(
   arquivos: SistemaDeArquivos,
-): Promise<{ ok: true; eventos: readonly EventoDeAuditoria[] } | { ok: false; mensagem: string }> {
-  const verificado = verificarCadeia(await linhasDoLog(arquivos));
-  if (verificado.ok) return verificado;
+): Promise<
+  { ok: true; eventos: readonly EventoDeAuditoria[]; ancora?: AncoraDoLog } | { ok: false; mensagem: string }
+> {
+  let ancora: AncoraDoLog | undefined;
+  try {
+    ancora = await lerAncora(arquivos);
+  } catch (e: unknown) {
+    return { ok: false, mensagem: e instanceof Error ? e.message : String(e) };
+  }
+  const verificado = verificarCadeia(
+    await linhasDoLog(arquivos, ancora),
+    ancora ? { seq: ancora.seq, hash: ancora.hash } : undefined,
+  );
+  if (verificado.ok) return ancora ? { ...verificado, ancora } : verificado;
   const motivo = verificado.erros[0]?.mensagem ?? 'corrente inválida';
   return {
     ok: false,
@@ -178,8 +221,9 @@ async function cabecaPelaCauda(
   arquivos: SistemaDeArquivos,
   cauda: ArquivoDoLog | undefined,
   primeiraParte: boolean,
-): Promise<{ evento: EventoDeAuditoria | null; bytes: number }> {
-  if (cauda === undefined) return { evento: null, bytes: 0 };
+  ancora: AncoraDoLog | undefined,
+): Promise<{ evento: CabecaDaCorrente | null; bytes: number }> {
+  if (cauda === undefined) return { evento: ancora ? { seq: ancora.seq, hash: ancora.hash } : null, bytes: 0 };
   const texto = await arquivos.read(cauda.caminho);
   const linhas = linhasDe(texto);
   const [primeira] = linhas;
@@ -188,7 +232,7 @@ async function cabecaPelaCauda(
   if (!inicio.ok) throw QUEBRADO(`log de auditoria quebrado no começo de ${cauda.caminho}`);
   const { seq, previous } = inicio.valor;
   // Uma parte nova que recomeça a corrente (`previous: null`) depois de outras é corrente plantada, não continuação.
-  if (previous === null && !primeiraParte) {
+  if (previous === null && (!primeiraParte || ancora !== undefined)) {
     throw QUEBRADO(`log de auditoria quebrado: ${cauda.caminho} recomeça a corrente depois de outros arquivos`);
   }
   const verificado = verificarCadeia(linhas, previous === null ? undefined : { seq: seq - 1, hash: previous });
@@ -202,7 +246,8 @@ async function cabecaPelaCauda(
 
 async function acrescentar(ctx: ContextoDeAuditoria, pedido: PedidoDeEvento): Promise<EventoDeAuditoria> {
   const { arquivos } = ctx;
-  const partes = partesDoLog(await arquivos.listar(PASTA_DA_AUDITORIA));
+  const ancora = await lerAncora(arquivos);
+  const partes = partesDoLog(await arquivos.listar(PASTA_DA_AUDITORIA), ancora);
   const cauda = partes.at(-1);
   const agora = ctx.relogio.agora();
   // Cauda mais de um mês à frente do relógio é suspeita (arquivo plantado com data futura prenderia o log nela).
@@ -211,7 +256,7 @@ async function acrescentar(ctx: ContextoDeAuditoria, pedido: PedidoDeEvento): Pr
   if (cauda && cauda.mes > limite) {
     throw QUEBRADO(`log de auditoria com arquivo de mês futuro (${cauda.caminho}); confira o relógio ou o arquivo`);
   }
-  const cabeca = await cabecaPelaCauda(arquivos, cauda, partes.length === 1);
+  const cabeca = await cabecaPelaCauda(arquivos, cauda, partes.length === 1, ancora);
   const evento = encadear(cabeca.evento, {
     eventVersion: 0,
     at: agora.toISOString(),
@@ -232,6 +277,10 @@ async function acrescentar(ctx: ContextoDeAuditoria, pedido: PedidoDeEvento): Pr
   // Mês do relógio, mas nunca antes do mês da cauda (relógio atrasado não pode pôr o evento antes na ordem).
   const doRelogio = `${agora.getUTCFullYear()}-${String(agora.getUTCMonth() + 1).padStart(2, '0')}`;
   const mes = cauda && cauda.mes > doRelogio ? cauda.mes : doRelogio;
+  // Um mês já arquivado não recebe evento: ele ficaria fora da corrente local (relógio atrasado).
+  if (ancora && mes <= ancora.through) {
+    throw QUEBRADO(`o relógio (${doRelogio}) está num mês já arquivado no hub (até ${ancora.through}); confira a data`);
+  }
   let caminho = `${PASTA_DA_AUDITORIA}/${mes}.jsonl`;
   if (cauda?.mes === mes) {
     const cabe = cabeca.bytes + bytesDe(linha) <= (ctx.bytesPorArquivoDoLog ?? BYTES_POR_ARQUIVO_DO_LOG);
@@ -294,7 +343,9 @@ export function repararAuditoria(
 ): Promise<ResultadoDoReparo> {
   const { arquivos } = ctx;
   return comTrava(ctx, async () => {
-    const caminhos = arquivosDoLog(await arquivos.listar(PASTA_DA_AUDITORIA));
+    const ancora = await lerAncora(arquivos);
+    const continuacao = ancora ? { seq: ancora.seq, hash: ancora.hash } : undefined;
+    const caminhos = arquivosDoLog(await arquivos.listar(PASTA_DA_AUDITORIA), ancora);
     const porArquivo = new Map<string, string>();
     const prefixo: string[] = [];
     let primeiroIlegivel = -1;
@@ -317,7 +368,7 @@ export function repararAuditoria(
         linhasDepois += linhasDe(texto).length;
       }
     }
-    const verificado = verificarCadeia(prefixo);
+    const verificado = verificarCadeia(prefixo, continuacao);
     if (verificado.ok && primeiroIlegivel < 0)
       return { integra: true, mantidos: prefixo.length, seladas: 0, ilegiveis: 0, sealed: [] };
     const mantidos = verificado.ok ? prefixo.length : verificado.linha;
@@ -359,5 +410,45 @@ export function repararAuditoria(
       },
     });
     return { ...base, sealed: selados };
+  });
+}
+
+export interface PedidoDeArquivamento {
+  /** Último mês a sair da máquina (`AAAA-MM`). */
+  readonly through: string;
+  readonly ancora: AncoraDoLog;
+}
+
+/**
+ * Tira da máquina os meses já guardados no hub (ADR-0049), sob a trava do log. Grava a âncora primeiro (atômica) e só
+ * depois apaga os arquivos: se cair no meio, os arquivos que sobraram já ficam fora da corrente e a próxima rodada os
+ * apaga. Quem chama confere antes que o hub tem esses eventos com o mesmo hash e que nenhum item aberto depende deles.
+ */
+export function arquivarMeses(ctx: ContextoDeAuditoria, pedido: PedidoDeArquivamento): Promise<void> {
+  const { arquivos } = ctx;
+  return comTrava(ctx, async () => {
+    const atual = await lerAncora(arquivos);
+    if (atual && (atual.chain !== pedido.ancora.chain || atual.seq > pedido.ancora.seq)) {
+      throw QUEBRADO('a âncora nova não continua a atual (outra corrente ou recuo)');
+    }
+    if (pedido.ancora.through !== pedido.through) throw new Error('a âncora não fecha no mês pedido');
+    // Reconfere sob a trava (B1): o último evento do último mês que sai precisa ser o da âncora.
+    const naCorrente = partesDoLog(await arquivos.listar(PASTA_DA_AUDITORIA), atual).filter(
+      (a) => a.mes <= pedido.through,
+    );
+    const ultimoArquivo = naCorrente.at(-1);
+    if (ultimoArquivo !== undefined) {
+      const ultima = linhasDe(await arquivos.read(ultimoArquivo.caminho)).at(-1) ?? '';
+      const lido = validarEvento(ultima);
+      if (!lido.ok || lido.valor.seq !== pedido.ancora.seq || lido.valor.hash !== pedido.ancora.hash) {
+        throw QUEBRADO('o log mudou durante o arquivamento (o fim do mês não é o evento da âncora); nada foi apagado');
+      }
+    }
+    // Inclui sobras de um arquivamento que caiu no meio (mês já na âncora antiga, arquivo ainda no disco).
+    const saem = partesDoLog(await arquivos.listar(PASTA_DA_AUDITORIA))
+      .filter((a) => a.mes <= pedido.through)
+      .map((a) => a.caminho);
+    await arquivos.gravar(CAMINHO_DA_ANCORA, `${JSON.stringify(pedido.ancora, null, 2)}\n`);
+    for (const c of saem) await arquivos.remover(c);
   });
 }

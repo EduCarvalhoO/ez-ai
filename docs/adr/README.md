@@ -54,6 +54,7 @@
 | [0046](0046-spec-driven-development-com-clarificacao-por-nota.md) | SDD: spec versionada (spec, plano, tarefas), nota por rubrica antes do G1, rastreio por critério e commits coautorados | Aceito |
 | [0047](0047-evidencia-conformidade-e-workspace.md) | Evidência para auditor, pacotes de policy por norma, matriz pública, leitura do APM e workspace de vários repositórios | Aceito |
 | [0048](0048-endurecimento-pos-code-review.md) | Endurecimento pós code review: último push pelo ruleset, G1/G3 só com terminal e confirmação, log que só acrescenta | Aceito |
+| [0049](0049-hub-de-auditoria-da-empresa.md) | Hub de auditoria da empresa num repositório Git, envio por dev, evidência da empresa e arquivamento com âncora | Aceito |
 
 ## Decisões em aberto
 
