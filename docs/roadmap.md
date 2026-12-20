@@ -368,6 +368,13 @@ Decisão: G1 aprovado pelo Eduardo por cartão (pacote completo) e acréscimo de
 3. **Custo, lembretes, S3 e CI do hub.** **Entregue:** consumo por sessão no `cost`, lembretes no `doctor` e no início da sessão, `hub fetch`, painel e evidência mensal nos modelos de CI do hub.
 4. **Pendente:** publicar o workflow-feature 0.11.0 assinado (hooks de sessão); teste manual do push com o hub real (https e ssh, Windows); renovar login OIDC por refresh token; hooks de sessão no Copilot.
 
+### Sprint 35: licenças e pacote pago (Eduardo, 2026-12-20)
+
+Decisão: G1 aprovado pelo Eduardo na mensagem que abriu a thread; núcleo grátis no npm e recursos de empresa por licença ([ADR-0053](adr/0053-licenca-e-pacote-de-empresa.md), [guia](guias/licenca.md), [runbook](guias/runbook-servidor-de-licencas.md)). Publicação no npm, domínio e conta Efí ficam com o Eduardo depois do produto 100%.
+
+1. **Licença na CLI.** **Entregue:** `ez-ai license activate|status|renew|deactivate`, licença Ed25519 presa à máquina (~30 dias, tolerância de 5), conferida offline, renovada em segundo plano; portão nos 6 recursos pagos, sem apagar nada.
+2. **Servidor de licenças.** **Entregue:** ativação com limite de máquinas, renovação, webhook de Pix da Efí, registro privado do `@ez-ai/empresa` (licença como `_authToken`), administração local, Docker e Caddy em `ops/licencas/`, endereço configurável.
+3. **Pendente:** gerar o par de chaves e colocar a pública na CLI (runbook, passo 1); extração física do `@ez-ai/empresa` e dos packs para o registro privado; assinatura recorrente da Efí e cobrança Pix automática; teste com a conta Efí real; revogação imediata.
 ### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
 
 - 2026-12-19: o próprio repositório não usava o ez-ai (sem `.harness/`); `ez-ai init` resolveu e o item `sprint-23` passou a ter etapas registradas.

@@ -25,6 +25,7 @@ import {
 } from '../../src/core/index.js';
 import { type ExecutorDoHub, limparPacotesIncompletos, publicarNoHub } from '../../src/plataforma/index.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../helpers/memoria.js';
+import { LICENCA_LIBERADA } from '../helpers/licenca.js';
 
 const WF = 'https://github.com/educarvalhoo/workflow-feature';
 const SHA = 'a'.repeat(40);
@@ -71,6 +72,7 @@ async function executar(args: string[], projeto: Contexto, extra: Partial<Depend
       perguntarNoTerminal: null,
       pastaDoEstado: null,
       ultimaAtualizacao: null,
+      licenca: LICENCA_LIBERADA,
       ...extra,
     },
   );

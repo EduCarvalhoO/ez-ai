@@ -3,6 +3,7 @@ import { lerArgumentos } from '../../src/cli/args.js';
 import { main } from '../../src/cli/main.js';
 import { type Contexto, init, registrarEvento, type SistemaDeArquivos } from '../../src/core/index.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../helpers/memoria.js';
+import { LICENCA_LIBERADA } from '../helpers/licenca.js';
 
 async function executar(args: string[], projeto: Contexto, pastas: Record<string, SistemaDeArquivos>) {
   const out: string[] = [];
@@ -18,6 +19,7 @@ async function executar(args: string[], projeto: Contexto, pastas: Record<string
         return a;
       },
       relogio: relogioFixo('2026-11-03T00:00:00.000Z'),
+      licenca: LICENCA_LIBERADA,
     },
   );
   return { c, out: out.join(''), err: err.join('') };

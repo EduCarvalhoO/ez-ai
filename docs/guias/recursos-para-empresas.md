@@ -1,6 +1,8 @@
 # Recursos para empresas: hub remoto, envio automático, painel, login corporativo e chave de aprovação
 
 > Status: Estável · Atualizado: 2026-12-20 · Relacionados: [ADR-0051](../adr/0051-recursos-para-empresas-hub-remoto-painel-oidc-e-chave-externa.md), [auditoria central](auditoria-central.md), [guia do aprovador](guia-do-aprovador.md)
+>
+> Estes recursos precisam de licença (ADR-0053): veja o [guia da licença](licenca.md); sem ela os comandos pagos param e nada é apagado.
 
 ## Objetivo
 Levar o hub de auditoria (ADR-0049) para o jeito que a empresa já opera: um servidor próprio ou um bucket S3 além do Git, envio sem esforço do dev, um painel para a liderança, login com a conta corporativa e aprovação de G1/G3 com chave física ou celular.
