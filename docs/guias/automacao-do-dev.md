@@ -31,7 +31,7 @@ No `.harness/audit-hub.json` (PR com review de aprovador):
 ```
 - `"auto": "always"`: envia depois de cada etapa do workflow, no início e no fim de cada sessão (hooks do workflow-feature 0.11.0) e no `ez-ai audit sync`. O que falhar vai de novo no próximo gatilho.
 - `"push": true` (só no git): o ez-ai faz commit **só da pasta da corrente desta máquina** e `git push` do clone, com a credencial Git que você já tem; se outro dev empurrou antes, faz `pull --rebase` e tenta de novo. Hooks do clone nunca rodam.
-- `"archive": "after-ship"` (opcional): depois de um envio confirmado (push conferido no remoto, ou servidor/S3 que aceitou), arquiva os meses fechados. No git exige `"push": true`. Só roda quando você mesmo roda `ez-ai audit ship` ou `audit sync` no terminal: nos hooks e nas etapas do agente, espera.
+- `"archive": "after-ship"` (opcional): depois de um envio confirmado (push conferido no remoto, ou servidor/S3 que aceitou), arquiva os meses fechados. No git exige `"push": true`. Só roda no `ez-ai audit ship` que você roda no terminal (nunca nos gatilhos automáticos nem pelo agente) e nunca com destino nesta máquina (loopback).
 - Envio interrompido: com push ligado, o próximo envio tira sozinho o pacote incompleto que nunca foi commitado.
 Para enviar agora, à mão: `ez-ai audit ship` (ou `ez-ai audit ship --hub ../ez-ai-auditoria --repo api --push`).
 

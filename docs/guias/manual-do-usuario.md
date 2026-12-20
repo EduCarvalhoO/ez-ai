@@ -97,7 +97,7 @@ Fonte: [recursos-para-empresas.md](recursos-para-empresas.md) (Sprint 33, ADR-00
 Fonte: [automacao-do-dev.md](automacao-do-dev.md) (ADR-0052).
 - `"auto": "always"`: envia o log depois de cada etapa, no início e no fim da sessão (hooks do workflow-feature 0.11.0) e no `ez-ai audit sync`; o que falhar vai de novo.
 - `"push": true` (destino git): commit só da pasta da sua corrente e `git push` do clone, com a sua credencial Git.
-- `"archive": "after-ship"` (opcional): arquiva meses fechados depois do envio confirmado, só quando você roda `audit ship` ou `audit sync` no terminal.
+- `"archive": "after-ship"` (opcional): arquiva meses fechados depois do envio confirmado, só no `audit ship` que você roda no terminal.
 - O fim da sessão grava o consumo em `.harness/usage/sessions/` (`ez-ai cost` mostra); `doctor` e o início da sessão lembram do login vencido e de envio que falhou.
 - S3: `ez-ai hub fetch --output <pasta>` no lugar do `aws s3 sync`. O CI do hub grava painel e evidência mensal.
 - Continuam seus: G1/G3, chave de aprovador, review de PR de configuração, criar o hub, código do login, aceitar permissão nova.

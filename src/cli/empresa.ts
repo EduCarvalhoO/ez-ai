@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdir, open, rm, stat, writeFile } from 'node:fs/promises';
-import { join, resolve, sep } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   aprovarComChave,
   arquivarNoHub,
@@ -32,6 +32,7 @@ import {
   guardarToken,
   iniciarServidorDoHub,
   lerToken,
+  cloneDentroDoProjeto,
   limparPacotesIncompletos,
   loginPorDispositivo,
   pastaDosTokens,
@@ -145,8 +146,7 @@ export async function enviarEPublicar(
 ): Promise<ResultadoDoComando> {
   if (h.clone && h.push && !o.dryRun) {
     // Clone dentro da pasta de trabalho: o agente escreveria o .git/config dele (programas que o git executa).
-    const raiz = resolve(ctx.arquivos.raiz);
-    if (h.clone === raiz || h.clone.startsWith(`${raiz}${sep}`)) {
+    if (await cloneDentroDoProjeto(h.clone, ctx.arquivos.raiz, deps.gitDoHub ?? executorDoHub)) {
       return falha(
         `o clone do hub (${h.clone}) está dentro do projeto; para o push automático, deixe-o ao lado (ex.: "../ez-ai-auditoria").`,
       );
@@ -162,6 +162,21 @@ export async function enviarEPublicar(
     }
   }
   return enviarEPublicarSemTrava(ctx, h, o, deps);
+}
+
+/** Destino servidor ou S3 apontando para esta máquina (127.x, ::1, localhost). */
+function destinoEmLoopback(cfg: ConfiguracaoDoDestino): boolean {
+  const d = cfg.destination;
+  const url = d.kind === 'server' ? d.url : d.kind === 's3' ? d.endpoint : undefined;
+  if (url === undefined) return false;
+  try {
+    const host = new URL(url).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    return (
+      host === 'localhost' || host.endsWith('.localhost') || host === '::1' || /^127\./.test(host) || host === '0.0.0.0'
+    );
+  } catch {
+    return true;
+  }
 }
 
 /** Trava exclusiva por projeto em ~/.ez-ai/sync/<id>.lock; trava com mais de 10 minutos é de um envio que morreu. */
@@ -214,12 +229,15 @@ async function enviarEPublicarSemTrava(
     linhas.push(...envio.resultado.output);
   }
   erros.push(...envio.resultado.erros);
-  // Arquivar tira dados da máquina: só quando quem roda é a pessoa (no terminal). O agente pode editar o
-  // audit-hub.json e o clone e forjar a confirmação; nos hooks e nas etapas do agente, o arquivamento espera.
+  // Arquivar tira dados da máquina: só no `audit ship` que a pessoa roda (nunca num gatilho automático nem pelo
+  // agente), e nunca para destino em loopback: o agente edita o audit-hub.json e poderia apontá-lo para um servidor
+  // dele que "confirma" qualquer coisa.
   if (o.arquivar && confirmado) {
     if (ctx.tipoDeAtor === 'agent') {
+      linhas.push('arquivamento automático: fica para quando você rodar "ez-ai audit ship" no terminal.');
+    } else if (h.destino && destinoEmLoopback(h.destino)) {
       linhas.push(
-        'arquivamento automático: fica para quando você rodar "ez-ai audit ship" ou "audit sync" no terminal.',
+        'arquivamento automático: destino nesta máquina (loopback) não confirma nada; use "ez-ai audit archive".',
       );
     } else {
       const arq = await arquivarNoHub(ctx, h.hub, { repo: h.repo, dryRun: false });
@@ -302,9 +320,11 @@ async function enviarAutomaticamente(
 ): Promise<ResultadoDoComando> {
   try {
     const h = await abrirPeloDestino(cfg, ctx, deps);
-    const r = await enviarEPublicar(ctx, h, { dryRun, arquivar: cfg.archive === 'after-ship' }, deps);
+    // Gatilho automático nunca arquiva: o arquivamento só acontece no `audit ship` da pessoa.
+    const r = await enviarEPublicar(ctx, h, { dryRun }, deps);
     const problema = r.code !== 0 ? (r.erros[0] ?? 'falhou') : undefined;
-    if (!dryRun) await gravarEstado(ctx, deps, r, problema);
+    const ocupado = r.output[0]?.startsWith('outro envio deste projeto') === true;
+    if (!dryRun && !ocupado) await gravarEstado(ctx, deps, r, problema);
     return {
       code: 0,
       output: [`envio automático ao hub (${rotulo}):`, ...r.output.map((l) => `  ${l}`)],

@@ -1,6 +1,6 @@
 // Sprint 34 (ADR-0052): o ez-ai faz sozinho os passos que o dev fazia à mão.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -174,6 +174,20 @@ describe('push automático do hub em Git', () => {
     );
   });
 
+  it('clone dentro do projeto é achado pelo caminho real (symlink)', async () => {
+    const { cloneDentroDoProjeto } = await import('../../src/plataforma/index.js');
+    const raiz = mkdtempSync(join(tmpdir(), 'ez-proj-'));
+    const fora = mkdtempSync(join(tmpdir(), 'ez-fora-'));
+    temporarias.push(raiz, fora);
+    mkdirSync(join(raiz, 'hub'));
+    symlinkSync(join(raiz, 'hub'), join(fora, 'atalho'), 'dir');
+    const git: ExecutorDoHub = async () => ({ code: 1, stdout: '', stderr: '' });
+    expect(await cloneDentroDoProjeto(join(fora, 'atalho'), raiz, git)).toBe(true);
+    expect(await cloneDentroDoProjeto(fora, raiz, git)).toBe(false);
+    const gitDentro: ExecutorDoHub = async () => ({ code: 0, stdout: `${join(raiz, 'hub', '.git')}\n`, stderr: '' });
+    expect(await cloneDentroDoProjeto(fora, raiz, gitDentro)).toBe(true);
+  });
+
   it('tira só pacote incompleto e nunca commitado (Git de verdade)', async () => {
     const pasta = mkdtempSync(join(tmpdir(), 'ez-hub-'));
     temporarias.push(pasta);
@@ -325,6 +339,22 @@ describe('arquivamento automático e trava', () => {
       { pastaDoEstado: null },
     );
     expect(r.output.join('\n')).toContain('fica para quando você rodar');
+    const loop = validarDestino(
+      JSON.stringify({
+        auditHubVersion: 0,
+        repo: 'api',
+        archive: 'after-ship',
+        destination: { kind: 'server', url: 'http://127.0.0.1:9999' },
+      }),
+    );
+    if (!loop.ok) throw new Error('destino');
+    const rl = await enviarEPublicar(
+      c,
+      { ok: true, hub, repo: 'api', destino: loop.valor, push: false },
+      { dryRun: false, arquivar: true },
+      { pastaDoEstado: null },
+    );
+    expect(rl.output.join('\n')).toContain('loopback');
     const dentro = await enviarEPublicar(
       c,
       { ok: true, hub, repo: 'api', clone: `${c.arquivos.raiz}/hub`, push: true },

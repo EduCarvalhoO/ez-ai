@@ -19,3 +19,4 @@ export {
   publicarNoHub,
   type Publicacao,
 } from './git-do-hub.js';
+export { cloneDentroDoProjeto } from './git-do-hub.js';

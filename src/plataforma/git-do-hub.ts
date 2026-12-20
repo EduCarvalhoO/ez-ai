@@ -4,7 +4,7 @@
 // meio do envio), o mesmo passo que o guia mandava fazer à mão com `git clean`.
 import { execFile } from 'node:child_process';
 import { realpath, rm, stat } from 'node:fs/promises';
-import { join, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export interface SaidaDoGit {
   readonly code: number;
@@ -188,4 +188,29 @@ export async function limparPacotesIncompletos(
     tirados.push(pacote);
   }
   return tirados;
+}
+
+/** Caminho real, comparável: sem symlink e, no Windows e no macOS (sistemas que não diferenciam caixa), em minúsculas. */
+async function caminhoReal(p: string): Promise<string> {
+  const real = await realpath(p).catch(() => resolve(p));
+  return process.platform === 'win32' || process.platform === 'darwin' ? real.toLowerCase() : real;
+}
+
+async function dentroDe(alvo: string, raiz: string): Promise<boolean> {
+  const rel = relative(await caminhoReal(raiz), await caminhoReal(alvo));
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+/**
+ * O clone do hub (ou o `.git` dele) está dentro do projeto? Lá o agente escreveria o `.git/config` e os
+ * `.gitattributes` (programas que o git executa no add, commit e push). Confere pelo caminho real, não pelo texto.
+ */
+export async function cloneDentroDoProjeto(
+  clone: string,
+  raizDoProjeto: string,
+  git: ExecutorDoHub = executorDoHub,
+): Promise<boolean> {
+  if (await dentroDe(clone, raizDoProjeto)) return true;
+  const gitDir = await git(['rev-parse', '--absolute-git-dir'], clone);
+  return gitDir.code === 0 && (await dentroDe(gitDir.stdout.trim(), raizDoProjeto));
 }
