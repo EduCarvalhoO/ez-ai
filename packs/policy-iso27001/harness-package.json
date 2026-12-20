@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 0,
+  "name": "educarvalhoo/policy-iso27001",
+  "version": "0.1.0",
+  "description": "Regras de policy que apoiam controles do Anexo A da ISO/IEC 27001:2022",
+  "license": "FSL-1.1-ALv2",
+  "repository": "https://github.com/educarvalhoo/ez-ai",
+  "components": [
+    {
+      "id": "iso27001",
+      "type": "policy",
+      "file": "policy.json"
+    }
+  ]
+}

@@ -223,3 +223,18 @@ export {
   normalizarValor,
   validarPolicyDeMcp,
 } from './policy/mcp-parametros.js';
+export type { OpcoesDeEvidencia } from './comandos/evidencia.js';
+export { gerarEvidencia, verificarEvidencia } from './comandos/evidencia.js';
+export { matrizPublica } from './comandos/matriz.js';
+export type { ContextoDe, OpcoesDeInclusao } from './comandos/workspace.js';
+export {
+  contextoDoWorkspace,
+  evidenciaDoWorkspace,
+  incluirNoWorkspace,
+  iniciarWorkspace,
+  listarWorkspace,
+  statusDoWorkspace,
+  validarWorkspaceInteiro,
+} from './comandos/workspace.js';
+export { lerLockfileApm } from './apm/lockfile-apm.js';
+export { gerarMatrizPublica } from './matriz/matriz.js';

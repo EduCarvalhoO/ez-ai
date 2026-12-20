@@ -29,6 +29,9 @@ export const COMANDOS = [
   'state',
   'curate',
   'learn',
+  'evidence',
+  'workspace',
+  'matrix',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -66,6 +69,12 @@ export const USO = [
   '  curate                           transforma os gates do log de auditoria em casos de avaliação rotulados (aprovado/recusado) em .harness/evals/dataset-traces.json; só metadados; --dry-run só mostra',
   '  learn [accept|reject <id>]       propõe gotchas a partir dos gates recusados no log (nada entra sem pessoa); accept grava em docs/gotchas.md depois do scan de conteúdo; só a pessoa, nunca um agente; --dry-run só mostra',
   '  audit repair                     sela a corrente quebrada do log de auditoria (guarda os originais em .harness/audit/sealed/) e recomeça do último evento íntegro; só a pessoa, nunca um agente; --dry-run só mostra',
+  '  evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD] [--output <pasta>]',
+  '                                   gera a pasta de evidencia para auditor (relatorio JSON e Markdown, trecho do log, manifesto com SHA-256) a partir do log, do lockfile, da policy e do apm.lock.yaml; offline; mapa de controles ISO 27001, SOC 2 e OWASP e RASCUNHO que so apoia, nao garante conformidade',
+  '  evidence verify <pasta> [--expect sha256:<hex>]   confere offline uma pasta de evidencia: hashes, corrente do log e coerencia do relatorio',
+  '  workspace init <nome> | add <repo> <caminho> [--role <papel>] [--description <texto>] | list | status | validate | context | evidence [--from ..] [--to ..]',
+  '                                   trabalho que cruza repositorios (ex.: api e mobile): ez-ai-workspace.json lista os repos; cada um mantem o proprio .harness/',
+  '  matrix                           imprime a matriz publica do que cada ambiente bloqueia (gerada dos adapters; fica em docs/matriz-publica.md)',
   '  benchmark [--export]                pontua as tarefas de referência pelo log de auditoria (--export grava o dataset)',
   '  --project <pasta>      raiz do projeto (padrão: pasta atual)',
   '  validate --ci          recalcula policy e aprovações a partir do commit travado',
@@ -112,6 +121,11 @@ export interface Argumentos {
   readonly block?: ModoDeBloqueio;
   readonly package?: string;
   readonly output?: string;
+  readonly from?: string;
+  readonly expect?: string;
+  readonly to?: string;
+  readonly role?: string;
+  readonly description?: string;
 }
 
 /** Quantos argumentos soltos (sem `--`) cada comando aceita; `undefined` = qualquer quantidade. */
@@ -143,6 +157,9 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   state: 0,
   curate: 0,
   learn: 2,
+  evidence: 2,
+  workspace: 3,
+  matrix: 0,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -180,6 +197,11 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let bloquear: ModoDeBloqueio | undefined;
   let pacote: string | undefined;
   let saida: string | undefined;
+  let de: string | undefined;
+  let esperado: string | undefined;
+  let ate: string | undefined;
+  let papel: string | undefined;
+  let descricao: string | undefined;
   let estrito = false;
   let json = false;
   const aprovar: string[] = [];
@@ -220,7 +242,13 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
       if (!(SEVERIDADES as readonly string[]).includes(modo)) return '--block aceita baixa, media ou alta';
       bloquear = modo as ModoDeBloqueio;
     } else if (a === '--package' && valor !== undefined && cmd === 'import') pacote = resto[++i];
-    else if (a === '--output' && valor !== undefined && (cmd === 'import' || cmd === 'usage')) saida = resto[++i];
+    else if (a === '--output' && valor !== undefined && (cmd === 'import' || cmd === 'usage' || cmd === 'evidence'))
+      saida = resto[++i];
+    else if (a === '--from' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace')) de = resto[++i];
+    else if (a === '--expect' && valor !== undefined && cmd === 'evidence') esperado = resto[++i];
+    else if (a === '--to' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace')) ate = resto[++i];
+    else if (a === '--role' && valor !== undefined && cmd === 'workspace') papel = resto[++i];
+    else if (a === '--description' && valor !== undefined && cmd === 'workspace') descricao = resto[++i];
     else if (a === '--strict' && cmd === 'quality') estrito = true;
     else if (a === '--json' && cmd === 'quality') json = true;
     else if (a === '--accept-permissions' && instala) acceptPermissions = true;
@@ -253,6 +281,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     cmd !== 'quality' &&
     cmd !== 'search' &&
     cmd !== 'mcp' &&
+    cmd !== 'matrix' &&
     cmd !== 'verify';
   // export --dry-run não grava nada: mostra o que enviaria.
   const geraPerguntas = cmd === 'knowledge' && posicionais[0] === 'questions';
@@ -278,6 +307,11 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     ...(bloquear ? { block: bloquear } : {}),
     ...(pacote ? { package: pacote } : {}),
     ...(saida ? { output: saida } : {}),
+    ...(de ? { from: de } : {}),
+    ...(esperado ? { expect: esperado } : {}),
+    ...(ate ? { to: ate } : {}),
+    ...(papel ? { role: papel } : {}),
+    ...(descricao ? { description: descricao } : {}),
     ...(base ? { base } : {}),
     ...(pr !== undefined ? { pr } : {}),
     ...(sha ? { sha } : {}),

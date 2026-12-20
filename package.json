@@ -29,6 +29,7 @@
     "format": "biome format --write",
     "format:check": "biome format",
     "sbom": "node scripts/gerar-sbom.mjs",
+    "matrix": "npm run build && node scripts/gerar-matriz.mjs",
     "commits:check": "node scripts/validar-commits.mjs",
     "schemas": "npm run build && node scripts/gerar-schemas.mjs && biome format --write schemas"
   },
@@ -44,6 +45,7 @@
     "@cfworker/json-schema": "4.1.4",
     "@sigstore/bundle": "5.0.0",
     "@sigstore/protobuf-specs": "0.5.2",
-    "@sigstore/verify": "4.1.2"
+    "@sigstore/verify": "4.1.2",
+    "yaml": "2.9.1"
   }
 }

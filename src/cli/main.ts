@@ -5,9 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { adapterAgentsMd } from '../adapters/agents-md/index.js';
 import { adapterClaudeCode } from '../adapters/claude-code/index.js';
 import { adapterCopilot } from '../adapters/copilot/index.js';
-import type { Contexto } from '../core/index.js';
 import { verificar } from '../core/comandos/verificar.js';
-import { gravarConsumoDoTranscript } from './consumo.js';
+import type { Contexto, ContextoDe, SistemaDeArquivos } from '../core/index.js';
 import {
   adicionar,
   aplicar,
@@ -15,27 +14,36 @@ import {
   avaliarBase,
   avaliarComponentes,
   buscarNaBase,
-  diagnosticar,
-  escanear,
-  exportarTelemetria,
-  gerarPerguntasModelo,
-  hashDoPacote,
   catalogarMemoria,
+  clarificarSpec,
   conferirFichaDoProjeto,
+  contextoDoWorkspace,
   curarTraces,
   decidirProposta,
-  proporAprendizado,
-  gravarEstado,
+  diagnosticar,
+  escanear,
+  evidenciaDoWorkspace,
+  exportarTelemetria,
+  gerarEvidencia,
   gerarFicha,
+  gerarPerguntasModelo,
+  gravarEstado,
+  hashDoPacote,
   importar,
+  incluirNoWorkspace,
   indexarBase,
+  iniciarWorkspace,
   init,
   listar,
+  listarWorkspace,
   mapaDaBase,
+  matrizPublica,
   type OpcoesDeInstalacao,
   planejar,
   procurarPacotes,
+  proporAprendizado,
   type ResultadoDoComando,
+  rastrearSpec,
   registrarEtapa,
   relatarBenchmark,
   relatarCusto,
@@ -44,12 +52,13 @@ import {
   retomarWorkflow,
   servirMcp,
   statusDoWorkflow,
+  statusDoWorkspace,
   sugerirModoDoWorkflow,
   validar,
   validarNoServidor,
+  validarWorkspaceInteiro,
   verificarDocumento,
-  clarificarSpec,
-  rastrearSpec,
+  verificarEvidencia,
 } from '../core/index.js';
 import {
   criarArquivos,
@@ -63,6 +72,7 @@ import {
   relogioDoSistema,
 } from '../plataforma/index.js';
 import { type Argumentos, lerArgumentos, USO } from './args.js';
+import { gravarConsumoDoTranscript } from './consumo.js';
 
 // dist/cli/main.js (ou src/cli/main.ts nos testes) -> ../../package.json (raiz do pacote).
 const caminhoDoPacote = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json');
@@ -119,6 +129,8 @@ function atorDoAmbiente(env: NodeJS.ProcessEnv): 'human' | 'agent' | 'ci' {
 
 export interface Dependencias {
   readonly criarContexto: (projeto: string) => Promise<Contexto>;
+  /** Arquivos presos a uma pasta qualquer (para `evidence verify`, em que a pasta de evidencia e a raiz); injetavel para teste. */
+  readonly criarArquivosDe?: (pasta: string) => Promise<SistemaDeArquivos>;
   /** Linhas da entrada padrão, para o servidor MCP (knowledge serve); injetável para teste. */
   readonly linhasDeEntrada?: () => AsyncIterable<string>;
 }
@@ -145,6 +157,18 @@ export async function main(
   }
   let resultado: ResultadoDoComando;
   try {
+    if (lido.command === 'evidence' && lido.posicionais[0] === 'verify') {
+      const pasta = lido.posicionais[1];
+      if (pasta === undefined || lido.posicionais.length !== 2) {
+        saidas.stderr('ez-ai: uso: ez-ai evidence verify <pasta>\n');
+        return 2;
+      }
+      const criar = deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p)));
+      resultado = await verificarEvidencia(await criar(pasta), lido.expect);
+      for (const l of resultado.output) saidas.stdout(`${l}\n`);
+      for (const l of resultado.erros) saidas.stderr(`${l}\n`);
+      return resultado.code;
+    }
     const ctx = await deps.criarContexto(lido.project);
     if (lido.command === 'knowledge' && lido.posicionais[0] === 'serve' && lido.posicionais.length === 1) {
       const linhas = deps.linhasDeEntrada ?? (() => createInterface({ input: process.stdin, crlfDelay: Infinity }));
@@ -155,7 +179,7 @@ export async function main(
       await servirMcp(ctx, linhas(), saidas.stdout, 'ez-ai');
       resultado = { code: 0, output: [], erros: [] };
     } else {
-      resultado = await executar(lido, ctx);
+      resultado = await executar(lido, ctx, deps);
     }
   } catch (erro: unknown) {
     saidas.stderr(`ez-ai: ${erro instanceof Error ? erro.message : String(erro)}\n`);
@@ -222,7 +246,44 @@ function executarConhecimento(a: Argumentos, ctx: Contexto): Promise<ResultadoDo
   return Promise.resolve({ code: 1, output: [], erros: USO_DO_CONHECIMENTO });
 }
 
-function executar(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComando> {
+const USO_DO_WORKSPACE = [
+  'uso: ez-ai workspace init <nome>',
+  '     ez-ai workspace add <repo> <caminho-relativo> [--role <papel>] [--description <texto>]',
+  '     ez-ai workspace list | status | validate | context',
+  '     ez-ai workspace evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD]',
+];
+
+function executarWorkspace(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<ResultadoDoComando> {
+  const [sub, nome, caminho] = a.posicionais;
+  // Cada repositorio do workspace vira o proprio contexto, com raiz propria e .harness/ proprio.
+  const contextoDe: ContextoDe = (rel) => deps.criarContexto(resolve(ctx.arquivos.raiz, rel));
+  if (sub === 'init' && nome !== undefined && a.posicionais.length === 2) return iniciarWorkspace(ctx, nome, a.dryRun);
+  if (sub === 'add' && nome !== undefined && caminho !== undefined && a.posicionais.length === 3) {
+    return incluirNoWorkspace(ctx, {
+      name: nome,
+      path: caminho,
+      dryRun: a.dryRun,
+      ...(a.role ? { role: a.role } : {}),
+      ...(a.description ? { description: a.description } : {}),
+    });
+  }
+  if (a.posicionais.length === 1) {
+    if (sub === 'list') return listarWorkspace(ctx, contextoDe);
+    if (sub === 'status') return statusDoWorkspace(ctx, contextoDe);
+    if (sub === 'validate') return validarWorkspaceInteiro(ctx, contextoDe);
+    if (sub === 'context') return contextoDoWorkspace(ctx, contextoDe);
+    if (sub === 'evidence') {
+      return evidenciaDoWorkspace(ctx, contextoDe, {
+        dryRun: a.dryRun,
+        ...(a.from ? { from: a.from } : {}),
+        ...(a.to ? { to: a.to } : {}),
+      });
+    }
+  }
+  return Promise.resolve({ code: 1, output: [], erros: USO_DO_WORKSPACE });
+}
+
+function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<ResultadoDoComando> {
   switch (a.command) {
     case 'init':
       return init(ctx, { dryRun: a.dryRun, ...(a.environments ? { environments: a.environments } : {}) });
@@ -288,6 +349,23 @@ function executar(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComando> {
       return a.posicionais[0] === 'repair' && a.posicionais.length === 1
         ? repararLog(ctx, { dryRun: a.dryRun })
         : Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai audit repair [--dry-run]'] });
+    case 'evidence':
+      return a.posicionais.length === 0
+        ? gerarEvidencia(ctx, {
+            dryRun: a.dryRun,
+            ...(a.from ? { from: a.from } : {}),
+            ...(a.to ? { to: a.to } : {}),
+            ...(a.output ? { output: a.output } : {}),
+          })
+        : Promise.resolve({
+            code: 1,
+            output: [],
+            erros: ['uso: ez-ai evidence [--from ..] [--to ..] [--output <pasta>] | evidence verify <pasta>'],
+          });
+    case 'workspace':
+      return executarWorkspace(a, ctx, deps);
+    case 'matrix':
+      return matrizPublica(ctx);
     case 'learn':
       return a.posicionais[0] === 'accept' || a.posicionais[0] === 'reject'
         ? decidirProposta(ctx, a.posicionais[0], a.posicionais[1])
