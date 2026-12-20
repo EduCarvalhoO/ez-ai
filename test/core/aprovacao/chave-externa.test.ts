@@ -228,3 +228,19 @@ describe('chave externa: comandos', () => {
     expect(r.erros.join('\n')).toContain('o log mudou');
   });
 });
+
+describe('chave externa: origem exata da página local', () => {
+  it('assinatura feita noutra porta de localhost é recusada quando a página informa a própria origem', () => {
+    const aut = autenticadorFalso();
+    const k = conferirCadastro(aut.cadastrar('c') as never, 'c', 'k1', 'a@b.com', new Date(0));
+    const chaves = { keysVersion: 0 as const, keys: [k] };
+    const d = desafioDoGate(null, 'x', 'G1', 'verified');
+    const r = aut.assinar(d, { origin: 'http://localhost:9999' });
+    expect(() =>
+      conferirAssinaturaDoGate({ ...r, expectedOrigin: 'http://localhost:4321' } as never, d, chaves),
+    ).toThrow(/outra página local/);
+    expect(conferirAssinaturaDoGate({ ...r, expectedOrigin: 'http://localhost:9999' } as never, d, chaves).keyId).toBe(
+      'k1',
+    );
+  });
+});

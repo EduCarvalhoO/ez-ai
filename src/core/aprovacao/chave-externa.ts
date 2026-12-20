@@ -118,7 +118,12 @@ export interface DadosDoCliente {
   readonly crossOrigin?: boolean;
 }
 
-function lerDadosDoCliente(b64: string, tipo: 'webauthn.create' | 'webauthn.get', desafio: string): DadosDoCliente {
+function lerDadosDoCliente(
+  b64: string,
+  tipo: 'webauthn.create' | 'webauthn.get',
+  desafio: string,
+  origemEsperada?: string,
+): DadosDoCliente {
   if (!B64URL.test(b64) || b64.length > 4000) throw new Error('clientDataJSON fora de base64url');
   const v: unknown = JSON.parse(Buffer.from(b64, 'base64url').toString('utf8'));
   if (!ehObjeto(v)) throw new Error('clientDataJSON não é objeto');
@@ -126,6 +131,9 @@ function lerDadosDoCliente(b64: string, tipo: 'webauthn.create' | 'webauthn.get'
   if (v.challenge !== desafio) throw new Error('o desafio assinado não é o desta aprovação');
   if (typeof v.origin !== 'string' || !ORIGEM.test(v.origin))
     throw new Error('origem do navegador não é a página local');
+  // A página local diz a origem exata (com a porta): assinatura feita noutra página local não vale.
+  if (origemEsperada !== undefined && v.origin !== origemEsperada)
+    throw new Error('a assinatura veio de outra página local (origem diferente)');
   if (v.crossOrigin === true) throw new Error('assinatura feita dentro de outra página (crossOrigin)');
   return v as unknown as DadosDoCliente;
 }
@@ -145,6 +153,8 @@ function conferirDadosDoAutenticador(dados: Buffer): { readonly contador: number
 }
 
 export interface RespostaDoCadastro {
+  /** Origem exata da página local que fez o pedido (posta pela plataforma, não pelo navegador). */
+  readonly expectedOrigin?: string;
   readonly credentialId: string;
   readonly publicKey: string;
   readonly algorithm: number;
@@ -162,7 +172,7 @@ export function conferirCadastro(
 ): ChaveDeAprovador {
   if (!ID_DA_CHAVE.test(id)) throw new Error('--id: a-z, 0-9, ".", "_" e "-", até 64');
   if (!EMAIL.test(owner)) throw new Error('--owner precisa ser o e-mail da pessoa');
-  lerDadosDoCliente(r.clientDataJSON, 'webauthn.create', desafio);
+  lerDadosDoCliente(r.clientDataJSON, 'webauthn.create', desafio, r.expectedOrigin);
   if (typeof r.authenticatorData !== 'string' || !B64URL.test(r.authenticatorData))
     throw new Error('authenticatorData fora de base64url');
   conferirDadosDoAutenticador(Buffer.from(r.authenticatorData, 'base64url'));
@@ -192,6 +202,8 @@ export interface AssinaturaDoGate {
 }
 
 export interface RespostaDaAssinatura {
+  /** Origem exata da página local que fez o pedido (posta pela plataforma, não pelo navegador). */
+  readonly expectedOrigin?: string;
   readonly credentialId: string;
   readonly authenticatorData: string;
   readonly clientDataJSON: string;
@@ -210,7 +222,7 @@ export function conferirAssinaturaDoGate(
   }
   const chave = chaves.keys.find((k) => k.credentialId === r.credentialId);
   if (chave === undefined) throw new Error(`a chave usada não está cadastrada em ${CAMINHO_DAS_CHAVES}`);
-  lerDadosDoCliente(r.clientDataJSON, 'webauthn.get', desafio);
+  lerDadosDoCliente(r.clientDataJSON, 'webauthn.get', desafio, r.expectedOrigin);
   const dados = Buffer.from(r.authenticatorData, 'base64url');
   conferirDadosDoAutenticador(dados);
   const assinado = Buffer.concat([
@@ -248,4 +260,35 @@ export function reconferirGate(
   } catch (e: unknown) {
     return { ok: false, motivo: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** Situação de um gate assinado diante de um arquivo de chaves confiável (o do hub, fora do alcance do agente). */
+export interface GateConferido {
+  readonly seq: number;
+  readonly item: string;
+  readonly step: string;
+  readonly ok: boolean;
+  readonly motivo?: string;
+}
+
+/** Reconfere todos os gates com `keyApproval` de uma lista de eventos de auditoria. */
+export function conferirGatesAssinados(
+  eventos: readonly {
+    readonly seq: number;
+    readonly type: string;
+    readonly previous: string | null;
+    readonly result: string;
+    readonly data: unknown;
+  }[],
+  chaves: ChavesDeAprovadores,
+): GateConferido[] {
+  const saida: GateConferido[] = [];
+  for (const e of eventos) {
+    if (e.type !== 'step') continue;
+    const d = e.data as { item: string; step: string; channel?: string; keyApproval?: AssinaturaDoGate };
+    if (d.channel !== 'webauthn' && d.keyApproval === undefined) continue;
+    const r = reconferirGate(d, e.previous, e.result, chaves);
+    saida.push({ seq: e.seq, item: d.item, step: d.step, ok: r.ok, ...(r.ok ? {} : { motivo: r.motivo }) });
+  }
+  return saida;
 }

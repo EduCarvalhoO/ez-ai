@@ -128,7 +128,10 @@ export function criarPaginaDeChave(o: OpcoesDaPagina): PedirChaveExterna {
             fechar();
             const erro = (corpo as { error?: unknown })?.error;
             if (typeof erro === 'string') rejeitar(new Error(`o navegador informou: ${erro.slice(0, 200)}`));
-            else resolver(corpo);
+            else if (typeof corpo === 'object' && corpo !== null && !Array.isArray(corpo))
+              // A origem exata desta página vai junto, posta aqui (não pelo navegador), para o núcleo conferir.
+              resolver({ ...corpo, expectedOrigin: `http://localhost:${porta}` });
+            else rejeitar(new Error('resposta do navegador não é um objeto'));
           } catch (e: unknown) {
             res.writeHead(400).end();
             terminou = true;

@@ -89,7 +89,7 @@ export const USO = [
   '  hub init <nome> | add <repo> [--description <texto>] | status | verify | evidence [--from ..] [--to ..] [--output <pasta>]',
   '                                   roda dentro do clone do hub de auditoria da empresa: cadastra repositórios, confere todos os pacotes e gera a evidência da empresa inteira',
   '  audit ship                       sem --hub, usa .harness/audit-hub.json (destino git, server ou s3); "auto": "after-gate" envia sozinho depois do G3',
-  '  audit approvals                  lista cada G1/G3 do log com o canal e reconfere offline as assinaturas de chave externa',
+  '  audit approvals [--keys <approver-keys.json do hub>]   lista cada G1/G3 do log com o canal e reconfere offline as assinaturas de chave externa',
   '  hub dashboard [--output <arquivo.html>]   grava o painel da empresa (HTML único, sem JavaScript): pessoas, aprovações, bloqueios, custo, integridade',
   '  hub serve --config <servidor.json> [--port 8443] [--bind 127.0.0.1] [--tls-cert <pem> --tls-key <pem>]',
   '                                   servidor do hub: recebe pacotes por HTTPS (token ou login OIDC), confere a corrente antes de aceitar e serve o painel em /dashboard',
@@ -164,6 +164,8 @@ export interface Argumentos {
   readonly id?: string;
   /** Workflow: G1/G3 assinado com chave externa (ADR-0051). */
   readonly withKey: boolean;
+  /** `audit approvals --keys <arquivo>`: chaves confiáveis (as do hub). */
+  readonly keys?: string;
   /** `approver enroll`: e-mail da pessoa dona da chave. */
   readonly owner?: string;
   /** `hub serve`: configuração, porta, endereço e TLS. */
@@ -265,6 +267,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let idDoComponente: string | undefined;
   let estrito = false;
   let comChave = false;
+  let chaves: string | undefined;
   let dono: string | undefined;
   let configuracao: string | undefined;
   let porta: number | undefined;
@@ -340,6 +343,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--id' && valor !== undefined && (cmd === 'package' || cmd === 'approver'))
       idDoComponente = resto[++i];
     else if (a === '--with-key' && cmd === 'workflow') comChave = true;
+    else if (a === '--keys' && valor !== undefined && cmd === 'audit') chaves = resto[++i];
     else if (a === '--owner' && valor !== undefined && cmd === 'approver') dono = resto[++i];
     else if (a === '--config' && valor !== undefined && cmd === 'hub') configuracao = resto[++i];
     else if (a === '--port' && valor !== undefined && cmd === 'hub') porta = Number(resto[++i]);
@@ -406,6 +410,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     json,
     sign: assinar,
     withKey: comChave,
+    ...(chaves ? { keys: chaves } : {}),
     ...(dono ? { owner: dono } : {}),
     ...(configuracao ? { config: configuracao } : {}),
     ...(porta !== undefined ? { port: porta } : {}),

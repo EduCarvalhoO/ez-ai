@@ -23,6 +23,8 @@ export interface EntradaDoPainel {
   readonly harness: string;
   /** Recibos do servidor do hub (quem enviou, atestado por OIDC ou token); ausente no hub em Git ou S3. */
   readonly recibos?: readonly ReciboDoServidor[];
+  /** Gates assinados conferidos contra as chaves do hub, por `repo/corrente/seq`; ausente = não conferidos. */
+  readonly gatesAssinados?: ReadonlyMap<string, boolean>;
 }
 
 export interface ResumoDoPainel {
@@ -74,8 +76,8 @@ footer{font-size:.8rem;color:#607d8b;padding:0 32px 32px;max-width:1200px;margin
 
 /** Monta o painel. Devolve o HTML e o resumo (o mesmo que a página mostra no topo). */
 export function montarPainel(e: EntradaDoPainel): { readonly html: string; readonly resumo: ResumoDoPainel } {
-  const eventos: { repo: string; ev: EventoDeAuditoria }[] = e.correntes.flatMap((c) =>
-    c.pacotes.flatMap((p) => p.eventos.map((ev) => ({ repo: c.repository, ev }))),
+  const eventos: { repo: string; chain: string; ev: EventoDeAuditoria }[] = e.correntes.flatMap((c) =>
+    c.pacotes.flatMap((p) => p.eventos.map((ev) => ({ repo: c.repository, chain: c.chain, ev }))),
   );
   const { relatorio } = montarEvidenciaDaEmpresa({
     hub: e.hub,
@@ -94,10 +96,11 @@ export function montarPainel(e: EntradaDoPainel): { readonly html: string; reado
     ator: string;
     canal: string;
     dono: string;
+    chave: string;
   }[] = [];
   const porCanal: Record<string, number> = {};
   const porMes = new Map<string, { custo: number; entrada: number; saida: number; etapas: number }>();
-  for (const { repo, ev } of eventos) {
+  for (const { repo, chain, ev } of eventos) {
     if (ev.actor.type === 'human') {
       const p = porPessoa.get(ev.actor.id) ?? { eventos: 0, gates: 0, repos: new Set<string>(), ultimo: '' };
       p.eventos++;
@@ -121,6 +124,15 @@ export function montarPainel(e: EntradaDoPainel): { readonly html: string; reado
         ator: ev.actor.id,
         canal,
         dono: d.keyApproval?.owner ?? '',
+        // O dono da chave só vale depois de conferido contra as chaves do hub (fora da máquina do dev).
+        chave:
+          canal !== 'webauthn'
+            ? '-'
+            : e.gatesAssinados?.get(`${repo}/${chain}/${ev.seq}`) === true
+              ? 'confere'
+              : e.gatesAssinados?.get(`${repo}/${chain}/${ev.seq}`) === false
+                ? 'NÃO CONFERE'
+                : 'não conferida (hub sem approver-keys.json)',
       });
     }
     const u = d.usage as Record<string, unknown> | undefined;
@@ -192,12 +204,12 @@ ${relatorio.withoutEvents.length > 0 ? `<p>Sem nenhum evento: ${esc(relatorio.wi
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([id, p]) => [id, p.eventos, p.gates, [...p.repos].sort().join(', '), p.ultimo]),
   )}</section>
-<section><h2>Aprovações G1 e G3</h2><p>Por canal: ${esc(canais || 'nenhuma')}. "webauthn" = assinada com chave física ou celular; confira com "ez-ai audit approvals" no repositório.</p>${tabela(
-    ['Quando', 'Repositório', 'Item', 'Gate', 'Resultado', 'Quem', 'Canal', 'Dono da chave'],
+<section><h2>Aprovações G1 e G3</h2><p>Por canal: ${esc(canais || 'nenhuma')}. "webauthn" = assinada com chave física ou celular; a coluna "Assinatura no hub" confere contra o approver-keys.json do hub.</p>${tabela(
+    ['Quando', 'Repositório', 'Item', 'Gate', 'Resultado', 'Quem', 'Canal', 'Dono da chave', 'Assinatura no hub'],
     [...gates]
       .sort((a, b) => b.at.localeCompare(a.at))
       .slice(0, 100)
-      .map((g) => [g.at, g.repo, g.item, g.step, g.result, g.ator, g.canal, g.dono || '-']),
+      .map((g) => [g.at, g.repo, g.item, g.step, g.result, g.ator, g.canal, g.dono || '-', g.chave]),
   )}</section>
 <section><h2>Custo de IA por mês</h2>${tabela(
     ['Mês', 'Etapas', 'Tokens de entrada', 'Tokens de saída', 'Custo'],

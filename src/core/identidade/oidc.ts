@@ -117,7 +117,7 @@ export function validarJwks(v: unknown): Jwks {
 
 /** E-mail aceito por uma lista de domínios (`empresa.com`) ou e-mails exatos. Lista vazia não aceita ninguém. */
 export function emailPermitido(email: string | undefined, permitidos: readonly string[]): boolean {
-  if (email === undefined) return false;
+  if (email === undefined || email.split('@').length !== 2) return false;
   const e = email.toLowerCase();
   const dominio = e.split('@')[1];
   return permitidos.some((p) => {

@@ -40,6 +40,7 @@ import { serializarLockfile } from './escrita.js';
 import { PADRAO_DE_DATA, regrasAtivas } from './evidencia.js';
 import { carregarConfiguracaoDoWorkflow } from './workflow.js';
 import { montarPainel } from '../hub/painel.js';
+import { type ChavesDeAprovadores, conferirGatesAssinados, validarChaves } from '../aprovacao/chave-externa.js';
 import { CAMINHO_DO_DESTINO_DO_HUB, type ConfiguracaoDoDestino, validarDestino } from '../hub/destino.js';
 
 /** O que os comandos do hub precisam: os arquivos do clone do hub, o relógio e a versão do ez-ai. */
@@ -151,6 +152,22 @@ export interface Conferencia {
   readonly problemas: string[];
   readonly avisos: string[];
   readonly correntes: Awaited<ReturnType<typeof lerCorrente>>[];
+  /** Gates assinados com chave externa, por `repo/corrente/seq`: `true` = confere com o approver-keys.json do hub. */
+  readonly gatesAssinados: Map<string, boolean>;
+}
+
+/** Chaves dos aprovadores guardadas no hub (ADR-0051): a âncora fora da máquina do dev para conferir G1/G3 assinados. */
+export const CAMINHO_DAS_CHAVES_DO_HUB = 'approver-keys.json';
+
+export async function carregarChavesDoHub(
+  arquivos: SistemaDeArquivos,
+): Promise<{ ok: true; chaves?: ChavesDeAprovadores } | { ok: false; erro: string }> {
+  const texto = await lerSeExiste(arquivos, CAMINHO_DAS_CHAVES_DO_HUB);
+  if (texto === undefined) return { ok: true };
+  const r = validarChaves(texto);
+  return r.ok
+    ? { ok: true, chaves: r.valor }
+    : { ok: false, erro: `${CAMINHO_DAS_CHAVES_DO_HUB} do hub é inválido: ${r.erros[0]?.mensagem ?? ''}` };
 }
 
 export async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferencia> {
@@ -158,6 +175,10 @@ export async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferenc
   const problemas: string[] = [];
   const avisos: string[] = [];
   const correntes: Conferencia['correntes'] = [];
+  const gatesAssinados = new Map<string, boolean>();
+  const chaves = await carregarChavesDoHub(h.arquivos);
+  if (!chaves.ok) problemas.push(chaves.erro);
+  let semChaves = 0;
   let pacotes = 0;
   for (const nome of await repositoriosNaoCadastrados(h.arquivos, hub)) {
     problemas.push(`repos/${t(nome)}: repositório não cadastrado em ${CAMINHO_DO_HUB}`);
@@ -173,10 +194,20 @@ export async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferenc
       const c = await lerCorrente(h.arquivos, repo.name, chain);
       correntes.push(c);
       problemas.push(...c.problemas.map(t));
+      const eventos = c.pacotes.flatMap((p) => [...p.eventos]);
+      if (chaves.ok && chaves.chaves) {
+        for (const g of conferirGatesAssinados(eventos, chaves.chaves)) {
+          gatesAssinados.set(`${repo.name}/${chain}/${g.seq}`, g.ok);
+          if (!g.ok)
+            problemas.push(
+              `${t(repo.name)}/${chain} seq ${g.seq}: ${t(g.item)} ${g.step} assinado com chave que não confere com ${CAMINHO_DAS_CHAVES_DO_HUB} do hub (${t(g.motivo ?? '')})`,
+            );
+        }
+      } else semChaves += eventos.filter((e) => (e.data as { channel?: string }).channel === 'webauthn').length;
       pacotes += c.pacotes.length;
       if (pacotes > MAXIMO_DE_PACOTES_POR_CONFERENCIA) {
         problemas.push(`o hub passa de ${MAXIMO_DE_PACOTES_POR_CONFERENCIA} pacotes; conferência interrompida`);
-        return { linhas, problemas, avisos, correntes };
+        return { linhas, problemas, avisos, correntes, gatesAssinados };
       }
       // Uma corrente é de uma máquina: remetente que muda no meio pode ser âncora forjada para continuar a corrente
       // de outra pessoa (M1). Aviso, não erro: o e-mail do Git também muda por motivo legítimo.
@@ -193,7 +224,11 @@ export async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferenc
       );
     }
   }
-  return { linhas, problemas, avisos, correntes };
+  if (semChaves > 0)
+    avisos.push(
+      `aviso: ${semChaves} gate(s) assinado(s) com chave externa não foram conferidos: o hub não tem ${CAMINHO_DAS_CHAVES_DO_HUB} (copie para a raiz do hub as chaves aprovadas; veja o guia de recursos para empresas)`,
+    );
+  return { linhas, problemas, avisos, correntes, gatesAssinados };
 }
 
 export async function statusDoHub(h: ContextoDoHub): Promise<ResultadoDoComando> {
@@ -562,6 +597,7 @@ export async function painelDoHub(
     avisos: c.avisos,
     geradoEm: agora,
     harness: h.harness,
+    gatesAssinados: c.gatesAssinados,
   });
   const destino = o.output ?? `dashboard/painel-${agora.slice(0, 10)}.html`;
   const linha = `${resumo.eventos} evento(s), ${resumo.pessoas} pessoa(s), ${resumo.gates.total} decisão(ões) G1/G3, custo medido ${resumo.custoMicroUsd} micro-US$`;

@@ -174,7 +174,9 @@ describe('servidor do hub (atenderNoHub) com o cliente remoto', () => {
     expect((await atenderNoHub(h, p('GET', '/v1/fs/read', { path: 'ez-ai-hub.json' }), view)).status).toBe(403);
     expect((await atenderNoHub(h, p('GET', '/dashboard', {}), ship)).status).toBe(403);
     expect((await atenderNoHub(h, p('GET', '/v1/fs/read', { path: '../segredo' }), ship)).status).toBe(400);
-    expect((await atenderNoHub(h, p('GET', '/v1/fs/read', { path: 'repos/api/nada' }), ship)).status).toBe(404);
+    expect(
+      (await atenderNoHub(h, p('GET', '/v1/fs/read', { path: 'repos/api/0123456789abcdef/nada' }), ship)).status,
+    ).toBe(404);
     expect((await atenderNoHub(h, p('GET', '/v1/fs/list', { dir: 'receipts' }), ship)).status).toBe(400);
     expect((await atenderNoHub(h, p('PUT', '/v1/fs/create', { path: 'README.md' }, 'x'), ship)).status).toBe(400);
     const pasta = 'repos/web/0123456789abcdef/00000001-00000001';

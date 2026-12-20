@@ -380,13 +380,14 @@ const USO_DA_AUDITORIA = [
   'uso: ez-ai audit repair [--dry-run]',
   '     ez-ai audit ship [--hub <clone-do-hub> --repo <nome>] [--dry-run]   (sem --hub: .harness/audit-hub.json)',
   '     ez-ai audit archive [--hub <clone-do-hub> --repo <nome>] [--dry-run]',
-  '     ez-ai audit approvals',
+  '     ez-ai audit approvals [--keys <approver-keys.json do hub>]',
 ];
 
 async function executarAuditoria(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<ResultadoDoComando> {
   const [sub] = a.posicionais;
   if (sub === 'repair' && !a.hub && !a.repo) return repararLog(ctx, { dryRun: a.dryRun });
-  if (sub === 'approvals' && !a.hub && !a.repo) return conferirAprovacoes(ctx);
+  if (sub === 'approvals' && !a.hub && !a.repo)
+    return conferirAprovacoes(ctx, a.keys ? readFileSync(resolve(a.keys), 'utf8') : undefined);
   if (sub === 'ship' || sub === 'archive') {
     const aberto = await abrirHubDoRepositorio(a, ctx, deps);
     if (!aberto.ok) return { code: 1, output: [], erros: aberto.erros };

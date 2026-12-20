@@ -172,8 +172,16 @@ export async function aprovarComChave(
 }
 
 /** `audit approvals`: lista cada G1/G3 do log com o canal e reconfere offline as assinaturas de chave. */
-export async function conferirAprovacoes(ctx: Contexto): Promise<ResultadoDoComando> {
-  const chaves = await carregarChaves(ctx);
+export async function conferirAprovacoes(ctx: Contexto, chavesConfiaveis?: string): Promise<ResultadoDoComando> {
+  // Com --keys (por exemplo o approver-keys.json do hub), confere contra chaves fora do alcance do agente; sem ele,
+  // usa o arquivo do projeto, que na máquina do dev é autodeclarado até o merge.
+  let chaves: Awaited<ReturnType<typeof carregarChaves>>;
+  if (chavesConfiaveis !== undefined) {
+    const r = validarChaves(chavesConfiaveis);
+    chaves = r.ok
+      ? { ok: true, chaves: r.valor, existia: true }
+      : { ok: false, erros: formatarErros('--keys', r.erros) };
+  } else chaves = await carregarChaves(ctx);
   if (!chaves.ok) return falha(...chaves.erros);
   const lido = await lerAuditoria(ctx.arquivos);
   if (!lido.ok) return falha(t(lido.mensagem));
@@ -202,6 +210,10 @@ export async function conferirAprovacoes(ctx: Contexto): Promise<ResultadoDoComa
   }
   if (total === 0) linhas.push('nenhuma decisão de G1/G3 no log.');
   if (exige) linhas.push('approval.requireKey ligado: G1/G3 novos só entram com chave externa.');
+  if (chavesConfiaveis === undefined && total > 0)
+    linhas.push(
+      `conferido contra ${CAMINHO_DAS_CHAVES} desta pasta; para a conferência que vale, use --keys com o approver-keys.json do hub (ou "ez-ai hub verify" no hub).`,
+    );
   return {
     code: problemas.length > 0 ? 1 : 0,
     output: linhas,

@@ -46,7 +46,7 @@ Numa máquina da empresa, com o clone do hub em `D:\auditoria\ez-ai-auditoria` (
 3. Suba: `ez-ai hub serve --project D:\auditoria\ez-ai-auditoria --config servidor-do-hub.json --bind 0.0.0.0 --port 8443 --tls-cert cert.pem --tls-key chave.pem`. Fora do `127.0.0.1` o TLS é obrigatório (ou um proxy HTTPS na mesma máquina).
 4. Esperado: a linha `servidor do hub em https://...:8443 (painel em /dashboard)`.
 
-O servidor só acrescenta: confere a corrente antes de aceitar cada pacote, nunca troca um arquivo e grava em `receipts/` quem enviou (atestado pelo token ou pelo login). Faça backup da pasta e, se quiser o histórico no Git, um commit periódico dela.
+O servidor só acrescenta: confere a corrente antes de aceitar cada pacote, nunca troca um arquivo e grava em `receipts/` quem enviou (atestado pelo token ou pelo login). Cada corrente é de quem enviou o primeiro pacote: outra pessoa não lê nem continua. O papel por e-mail exige `email_verified: true` no token (no Entra ID, configure a declaração ou use tokens do servidor). Faça backup da pasta e, se quiser o histórico no Git, um commit periódico dela.
 
 ## 4. Painel da empresa
 - Arquivo: dentro do clone do hub, `ez-ai hub dashboard --output painel.html`; abra no navegador (não precisa de internet).
@@ -64,8 +64,9 @@ O token fica em `~/.ez-ai/`, fora do projeto. No CI, use `EZ_AI_HUB_TOKEN`.
 1. Cada aprovador cadastra a chave uma vez, na pasta do projeto: `ez-ai approver enroll --id ana-yubikey --owner ana@empresa.com`. O terminal mostra um endereço `http://localhost:<porta>/...`; abra no navegador da mesma máquina, clique em **Usar a chave** e toque na chave (ou escolha o celular no QR code do navegador).
 2. Faça o PR de `.harness/approver-keys.json`. Outro aprovador revisa (o job de servidor exige).
 3. Para aprovar: `ez-ai workflow step <item> G1 verified --agent human --with-key` e use a chave na página que abrir.
-4. Para obrigar a chave em todo G1/G3: `"approval": { "requireKey": true }` no `.harness/workflow.json` (desligar depois exige review).
-5. Para conferir: `ez-ai audit approvals` reconfere cada assinatura offline. O auditor faz o mesmo com o log e o arquivo de chaves.
+4. Depois do merge, copie o `.harness/approver-keys.json` aprovado para a **raiz do hub** (`approver-keys.json`, com commit no hub ou na pasta do servidor). É a cópia que vale: o arquivo do projeto, na máquina do dev, pode ser trocado por um agente; o `hub verify`, o servidor e o painel conferem cada assinatura contra a cópia do hub.
+5. Para obrigar a chave em todo G1/G3: `"approval": { "requireKey": true }` no `.harness/workflow.json` (desligar depois exige review).
+6. Para conferir no repositório: `ez-ai audit approvals --keys <clone-do-hub>/approver-keys.json`. No hub: `ez-ai hub verify`.
 
 ## Problemas comuns
 | Sintoma | Causa | O que fazer |

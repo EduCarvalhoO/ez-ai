@@ -4,12 +4,7 @@ import { conferirIdToken, emailPermitido, validarJwks } from '../../../src/core/
 
 const b64 = (v: unknown) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
 
-function emitirToken(
-  chave: KeyObject,
-  alg: 'RS256' | 'ES256',
-  claims: Record<string, unknown>,
-  kid = 'k1',
-): string {
+function emitirToken(chave: KeyObject, alg: 'RS256' | 'ES256', claims: Record<string, unknown>, kid = 'k1'): string {
   const cab = b64({ alg, kid, typ: 'JWT' });
   const corpo = b64(claims);
   const assinatura = sign(

@@ -21,7 +21,8 @@ import {
 import { montarPainel, type ReciboDoServidor } from '../hub/painel.js';
 import type { SistemaDeArquivos } from '../portas/index.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
-import { carregarHub, conferirHub, type ContextoDoHub } from './hub.js';
+import { conferirGatesAssinados } from '../aprovacao/chave-externa.js';
+import { carregarChavesDoHub, carregarHub, conferirHub, type ContextoDoHub } from './hub.js';
 
 export const PAPEIS_DO_SERVIDOR = ['ship', 'view'] as const;
 export type PapelNoServidor = (typeof PAPEIS_DO_SERVIDOR)[number];
@@ -222,6 +223,37 @@ async function lerRecibos(arquivos: SistemaDeArquivos): Promise<ReciboDoServidor
   return recibos;
 }
 
+const idDe = (q: Credencial): string => `${q.method}:${q.subject}`;
+
+/**
+ * Dono de uma corrente no servidor: quem enviou o primeiro pacote aceito (recibo mais antigo). Só ele lê e envia o
+ * resto da corrente; ninguém continua a corrente de outra pessoa com eventos inventados nem a trava com arquivo plantado.
+ */
+async function donoDaCorrente(arquivos: SistemaDeArquivos, repo: string, chain: string): Promise<string | undefined> {
+  let lista: readonly string[];
+  try {
+    lista = await arquivos.listar(`${PASTA_DOS_RECIBOS}/${repo}/${chain}`, { aoPular: () => undefined });
+  } catch {
+    return undefined;
+  }
+  const primeiro = [...lista].sort()[0];
+  if (primeiro === undefined) return undefined;
+  try {
+    const r = JSON.parse(await arquivos.read(primeiro)) as ReciboDoServidor;
+    return `${r.identity.method}:${r.identity.subject}`;
+  } catch {
+    return 'ilegivel';
+  }
+}
+
+/** Corrente de um caminho sob `repos/` (só pastas de corrente ou abaixo; nunca a lista de correntes do repositório). */
+function correnteDoCaminho(c: string): { repo: string; chain: string } | undefined {
+  const [raiz, repo, chain] = c.split('/');
+  if (raiz !== PASTA_DOS_REPOSITORIOS || !PADRAO_DO_NOME.test(repo ?? '') || !PADRAO_DA_CORRENTE.test(chain ?? ''))
+    return undefined;
+  return { repo: repo as string, chain: chain as string };
+}
+
 /** Atende um pedido já autenticado (ou anônimo, quando `quem` é `undefined`). */
 export async function atenderNoHub(
   h: ContextoDoHub,
@@ -244,6 +276,7 @@ export async function atenderNoHub(
       geradoEm: h.relogio.agora().toISOString(),
       harness: h.harness,
       recibos: await lerRecibos(h.arquivos),
+      gatesAssinados: c.gatesAssinados,
     });
     return p.rota === '/dashboard' ? resposta(200, html, 'text/html; charset=utf-8') : resposta(200, resumo);
   }
@@ -251,6 +284,12 @@ export async function atenderNoHub(
   if (p.method === 'GET' && p.rota === '/v1/fs/read') {
     const c = caminhoDeLeitura(p.parametros.get('path'));
     if (!c) return recusa(400, 'caminho fora do hub');
+    if (c !== CAMINHO_DO_HUB) {
+      const corrente = correnteDoCaminho(c);
+      if (!corrente) return recusa(400, 'só o cadastro do hub ou arquivos de uma corrente');
+      const dono = await donoDaCorrente(h.arquivos, corrente.repo, corrente.chain);
+      if (dono !== undefined && dono !== idDe(quem)) return recusa(403, 'esta corrente é de outra pessoa');
+    }
     try {
       return resposta(200, await h.arquivos.read(c), 'text/plain; charset=utf-8');
     } catch (e: unknown) {
@@ -260,7 +299,10 @@ export async function atenderNoHub(
   }
   if (p.method === 'GET' && p.rota === '/v1/fs/list') {
     const c = caminhoDeLeitura(p.parametros.get('dir'));
-    if (!c || c === CAMINHO_DO_HUB) return recusa(400, 'pasta fora do hub');
+    const corrente = c ? correnteDoCaminho(c) : undefined;
+    if (!c || !corrente) return recusa(400, 'só pastas de uma corrente: repos/<repo>/<corrente>');
+    const dono = await donoDaCorrente(h.arquivos, corrente.repo, corrente.chain);
+    if (dono !== undefined && dono !== idDe(quem)) return recusa(403, 'esta corrente é de outra pessoa');
     try {
       return resposta(200, { files: await h.arquivos.listar(c, { aoPular: () => undefined }) });
     } catch (e: unknown) {
@@ -281,6 +323,8 @@ export async function atenderNoHub(
     if (!hub.ok) return recusa(500, 'o hub deste servidor não tem ez-ai-hub.json válido');
     if (!hub.hub.repositories.some((r) => r.name === alvo.repo))
       return recusa(403, `o repositório "${escaparInvisiveis(alvo.repo)}" não está cadastrado no hub`);
+    const dono = await donoDaCorrente(h.arquivos, alvo.repo, alvo.chain);
+    if (dono !== undefined && dono !== idDe(quem)) return recusa(403, 'esta corrente é de outra pessoa');
     const caminho = `${PASTA_DOS_REPOSITORIOS}/${alvo.repo}/${alvo.chain}/${alvo.pasta}`;
     const manifesto = `${caminho}/${ARQUIVO_DO_MANIFESTO_DO_PACOTE}`;
     if (alvo.arquivo !== ARQUIVO_DO_MANIFESTO_DO_PACOTE) {
@@ -298,6 +342,17 @@ export async function atenderNoHub(
           `o pacote não fecha a corrente: ${escaparInvisiveis(corrente.problemas[0] ?? 'não é o último pacote')}`,
         );
       }
+      // Gate assinado com chave que não confere com as chaves do hub não entra (a chave local é autodeclarada).
+      const chaves = await carregarChavesDoHub(h.arquivos);
+      if (!chaves.ok) return recusa(500, 'approver-keys.json do hub é inválido');
+      const novo = corrente.pacotes.at(-1);
+      const ruim =
+        chaves.chaves && novo ? conferirGatesAssinados(novo.eventos, chaves.chaves).find((g) => !g.ok) : undefined;
+      if (ruim)
+        return recusa(
+          422,
+          `seq ${ruim.seq}: ${escaparInvisiveis(ruim.item)} ${ruim.step} com assinatura de chave que não confere com as chaves do hub`,
+        );
       if (!(await h.arquivos.criarExclusivo(manifesto, corpo))) return recusa(409, 'já existe; nada é sobrescrito');
       const recibo: ReciboDoServidor & { readonly receivedAt: string; readonly manifestSha256: string } = {
         repository: alvo.repo,

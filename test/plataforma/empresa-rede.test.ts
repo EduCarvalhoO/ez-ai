@@ -60,7 +60,7 @@ describe('página local da chave externa', () => {
       '{"signature":"s"}',
     );
     expect(ok.status).toBe(200);
-    await expect(espera).resolves.toEqual({ signature: 's' });
+    await expect(espera).resolves.toEqual({ signature: 's', expectedOrigin: `http://${host}` });
   });
 
   it('erro informado pelo navegador e prazo esgotado rejeitam', async () => {
@@ -133,6 +133,7 @@ describe('servidor do hub (HTTP)', () => {
       expect(
         (await pedir(porta, 'PUT', '/v1/fs/create?path=x', { authorization: 'Bearer token-da-diretoria' }, 'x')).status,
       ).toBe(403);
+      expect((await pedir(porta, 'PUT', '/v1/fs/create?path=x', {}, 'x')).status).toBe(401);
       expect(linhas.some((l) => l.includes('GET /dashboard 200 token:dir'))).toBe(true);
     } finally {
       await new Promise((r) => s.close(r));
@@ -153,7 +154,13 @@ describe('servidor do hub (HTTP)', () => {
       return `${base}.${sign('sha256', Buffer.from(base), privateKey).toString('base64url')}`;
     };
     const agora = Math.floor(Date.now() / 1000);
-    const claims = { iss: 'https://login.empresa.com', aud: 'ez-ai-hub', sub: 's1', exp: agora + 600 };
+    const claims = {
+      iss: 'https://login.empresa.com',
+      aud: 'ez-ai-hub',
+      sub: 's1',
+      exp: agora + 600,
+      email_verified: true,
+    };
     const cfg = validarConfiguracaoDoServidor(
       JSON.stringify({
         serverVersion: 0,
@@ -176,6 +183,9 @@ describe('servidor do hub (HTTP)', () => {
     });
     expect(await conferir(emitir({ ...claims, email: 'ana@empresa.com', email_verified: false }))).toBeUndefined();
     expect(await conferir(emitir({ ...claims, email: 'x@outra.com' }))).toBeUndefined();
+    const { email_verified: _ev, ...semVerificacao } = claims;
+    expect(await conferir(emitir({ ...semVerificacao, email: 'ana@empresa.com' }))).toBeUndefined();
+    expect(await conferir(emitir({ ...claims, email: 'x@empresa.com@evil.com' }))).toBeUndefined();
     expect(await conferir(emitir({ ...claims, aud: 'outro', email: 'ana@empresa.com' }))).toBeUndefined();
     expect(await conferir('nao-e-jwt')).toBeUndefined();
     expect(await conferir(undefined)).toBeUndefined();

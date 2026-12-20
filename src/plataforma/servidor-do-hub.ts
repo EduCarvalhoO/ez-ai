@@ -83,8 +83,8 @@ export function criarConferenciaDeCredencial(
         audience: oidc.audience,
         agora: new Date(),
       });
-      // E-mail não verificado pelo provedor não vale como identidade corporativa.
-      if (id.emailVerified === false) return undefined;
+      // E-mail só vale como identidade corporativa se o provedor diz que o verificou (ausente = não verificado).
+      if (id.emailVerified !== true) return undefined;
       const roles: PapelNoServidor[] = [];
       if (emailPermitido(id.email, oidc.shippers)) roles.push('ship');
       if (emailPermitido(id.email, oidc.viewers)) roles.push('view');
@@ -116,12 +116,20 @@ export function iniciarServidorDoHub(o: OpcoesDoServidorDoHub): Promise<Server> 
     if (tls) res.setHeader('strict-transport-security', 'max-age=31536000');
     try {
       const url = new URL(req.url ?? '/', 'http://hub.invalid');
+      // Autentica antes de ler o corpo: pedido anônimo ou sem papel de envio não ocupa memória.
+      const quem = await conferir(tokenDoPedido(req.headers.authorization));
+      if (req.method === 'PUT' && !quem?.roles.includes('ship')) {
+        res
+          .writeHead(quem ? 403 : 401, { 'content-type': 'application/json' })
+          .end('{"error":"sem permissão de envio"}\n');
+        req.destroy();
+        return;
+      }
       const corpo = req.method === 'PUT' ? await lerCorpo(req) : undefined;
       if (req.method === 'PUT' && corpo === undefined) {
         res.writeHead(413, { 'content-type': 'application/json' }).end('{"error":"corpo grande demais"}\n');
         return;
       }
-      const quem = await conferir(tokenDoPedido(req.headers.authorization));
       const r = await atenderNoHub(
         o.hub,
         {
@@ -154,6 +162,7 @@ export function iniciarServidorDoHub(o: OpcoesDoServidorDoHub): Promise<Server> 
   servidor.requestTimeout = 60_000;
   servidor.headersTimeout = 15_000;
   servidor.maxHeadersCount = 50;
+  servidor.maxConnections = 256;
   return new Promise((resolver, rejeitar) => {
     servidor.once('error', rejeitar);
     servidor.listen(o.porta, o.host, () => resolver(servidor));
