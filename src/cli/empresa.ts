@@ -7,13 +7,13 @@ import { join, resolve } from 'node:path';
 import {
   aprovarComChave,
   arquivarNoHub,
-  enviarAoHubComDetalhes,
-  cadastrarChave,
   CAMINHO_DAS_CHAVES,
-  carregarDestinoDoHub,
   type ConfiguracaoDoDestino,
   type Contexto,
   type ContextoDoHub,
+  cadastrarChave,
+  carregarDestinoDoHub,
+  enviarAoHubComDetalhes,
   type OpcoesDeEtapa,
   type PedirChaveExterna,
   type ResultadoDoComando,
@@ -23,6 +23,7 @@ import {
 } from '../core/index.js';
 import {
   apagarToken,
+  cloneForaDoProjeto,
   criarArquivos,
   criarHubNoServidor,
   criarHubS3,
@@ -32,7 +33,6 @@ import {
   guardarToken,
   iniciarServidorDoHub,
   lerToken,
-  cloneForaDoProjeto,
   limparPacotesIncompletos,
   loginPorDispositivo,
   pastaDosTokens,
@@ -192,7 +192,10 @@ function destinoEmLoopback(cfg: ConfiguracaoDoDestino): boolean {
   }
 }
 
-/** Trava exclusiva por projeto em ~/.ez-ai/sync/<id>.lock; trava com mais de 10 minutos é de um envio que morreu. */
+/** Maior que o pior caso do envio (até 9 chamadas git de 120 s): trava mais velha que isso é de um envio que morreu. */
+const TRAVA_VENCIDA_MS = 30 * 60 * 1000;
+
+/** Trava exclusiva por projeto em ~/.ez-ai/sync/<id>.lock. */
 async function travar(ctx: Contexto, deps: DependenciasDaEmpresa): Promise<(() => Promise<void>) | undefined> {
   if (deps.pastaDoEstado === null) return async () => undefined;
   const pasta = deps.pastaDoEstado ?? pastaDosTokens();
@@ -203,14 +206,20 @@ async function travar(ctx: Contexto, deps: DependenciasDaEmpresa): Promise<(() =
       const fd = await open(caminho, 'wx', 0o600);
       await fd.close();
       return () => rm(caminho, { force: true });
-    } catch {
+    } catch (e: unknown) {
+      // Só "já existe" é outro envio; sem permissão ou disco só leitura é erro de verdade (vai para o estado).
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
       const info = await stat(caminho).catch(() => undefined);
-      if (info && Date.now() - info.mtimeMs > 10 * 60 * 1000) await rm(caminho, { force: true });
+      if (info && Date.now() - info.mtimeMs > TRAVA_VENCIDA_MS) await rm(caminho, { force: true });
       else return undefined;
     }
   }
   return undefined;
 }
+
+/** Só para teste: o envio sem a trava nem a conferência do clone. */
+export const enviarEPublicarSemTravaParaTeste = (...a: Parameters<typeof enviarEPublicarSemTrava>) =>
+  enviarEPublicarSemTrava(...a);
 
 async function enviarEPublicarSemTrava(
   ctx: Contexto,
@@ -258,7 +267,7 @@ async function enviarEPublicarSemTrava(
       erros.push(...arq.erros);
     }
   }
-  return { code: erros.some((e) => !e.startsWith('aviso')) && h.push ? 1 : 0, output: linhas, erros };
+  return { code: erros.some((e) => !e.startsWith('aviso')) ? 1 : 0, output: linhas, erros };
 }
 
 /** Arquivo do último envio automático deste projeto, fora do projeto (nada a versionar, nada que o agente esconda). */

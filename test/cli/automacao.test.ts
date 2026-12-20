@@ -191,6 +191,16 @@ describe('push automático do hub em Git', () => {
     expect(await cloneDentroDoProjeto(join(raiz, 'link-hub'), raiz, git)).toBe(true);
     const { cloneForaDoProjeto } = await import('../../src/plataforma/index.js');
     expect(await cloneForaDoProjeto(join(fora, '.'), raiz, git)).toBe(realpathSync.native(fora));
+    // Pasta do projeto que começa com ".." continua dentro; o projeto dentro do clone (clone "..") também é recusado.
+    mkdirSync(join(raiz, '..hub'));
+    expect(await cloneDentroDoProjeto(join(raiz, '..hub'), raiz, git)).toBe(true);
+    expect(await cloneDentroDoProjeto(join(raiz, '..'), raiz, git)).toBe(true);
+    const { relativoDentro } = await import('../../src/plataforma/git-do-hub.js');
+    expect([relativoDentro('..hub'), relativoDentro('..'), relativoDentro(join('..', 'x'))]).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   it('tira só pacote incompleto e nunca commitado (Git de verdade)', async () => {
@@ -316,6 +326,19 @@ describe('envio automático com auto: always, audit sync e hooks de sessão', ()
       },
     });
     expect(atualizou).toBe(1);
+    // Data ilegível conta como vencida; falha (rede fora) não marca o dia, então a próxima sessão tenta de novo.
+    const gravadas: string[] = [];
+    const controleRuim = { ler: async () => 'lixo', gravar: async (v: string) => void gravadas.push(v) };
+    await executar(['hook', 'session-start'], c, {
+      ...deps,
+      ultimaAtualizacao: controleRuim,
+      atualizarOficiais: async () => {
+        atualizou++;
+        return { code: 0, output: [], erros: ['aviso: a atualização automática dos pacotes oficiais parou'] };
+      },
+    });
+    expect(atualizou).toBe(2);
+    expect(gravadas).toEqual([]);
     expect((await executar(['hook', 'outro'], c)).c).toBe(1);
     // Entrada ruim não trava a sessão.
     expect((await executar(['hook', 'session-end'], c, { ...deps, lerEntrada: async () => '{x' })).c).toBe(0);
@@ -360,6 +383,38 @@ describe('arquivamento automático e trava', () => {
       { pastaDoEstado: null },
     );
     expect(rl.output.join('\n')).toContain('loopback');
+    // Pessoa + servidor remoto: o envio aceito confirma e o arquivamento roda (sem mês fechado, nada a tirar).
+    let arquivou = false;
+    const remoto = await enviarEPublicar(
+      c,
+      { ok: true, hub, repo: 'api', destino: destino.valor, push: false },
+      { dryRun: false, arquivar: true },
+      { pastaDoEstado: null },
+    );
+    arquivou = !remoto.output.join('\n').includes('fica para quando') && !remoto.output.join('\n').includes('loopback');
+    expect(arquivou).toBe(true);
+    expect(remoto.output.join('\n')).toMatch(/arquiv/i);
+    // Git com push que não confirmou: não arquiva e sai com erro.
+    const semConfirmar: ExecutorDoHub = async (a) =>
+      a.includes('push') ? { code: 1, stdout: '', stderr: 'fatal: rede fora' } : { code: 0, stdout: '', stderr: '' };
+    const gitDestino = validarDestino(
+      JSON.stringify({
+        auditHubVersion: 0,
+        repo: 'api',
+        archive: 'after-ship',
+        destination: { kind: 'git', path: '../fora', push: true },
+      }),
+    );
+    if (!gitDestino.ok) throw new Error('destino');
+    const { enviarEPublicarSemTravaParaTeste } = await import('../../src/cli/empresa.js');
+    const g = await enviarEPublicarSemTravaParaTeste(
+      c,
+      { ok: true, hub, repo: 'api', destino: gitDestino.valor, clone: '/fora-do-projeto', push: true },
+      { dryRun: false, arquivar: true },
+      { pastaDoEstado: null, gitDoHub: semConfirmar },
+    );
+    expect(g.code).toBe(1);
+    expect(g.output.join('\n')).not.toMatch(/arquivad/i);
     const dentro = await enviarEPublicar(
       c,
       { ok: true, hub, repo: 'api', clone: `${c.arquivos.raiz}/hub`, push: true },

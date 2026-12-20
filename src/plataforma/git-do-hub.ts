@@ -34,7 +34,7 @@ const TRAVAS = [
 /** Ambiente sem `GIT_*` herdado (mudariam o repositório ou desfariam as travas), sem prompt de senha no terminal. */
 export function ambienteDoHub(herdado: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const limpo = Object.fromEntries(Object.entries(herdado).filter(([k]) => !/^GIT_/i.test(k)));
-  return { ...limpo, GIT_ALLOW_PROTOCOL: 'https:ssh', GIT_TERMINAL_PROMPT: '0' };
+  return { ...limpo, GIT_ALLOW_PROTOCOL: 'https:ssh', GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
 }
 
 export const executorDoHub: ExecutorDoHub = (argumentos, cwd) =>
@@ -217,8 +217,9 @@ async function caminhoReal(p: string): Promise<string> {
   }
 }
 
-function relativoDentro(rel: string): boolean {
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+/** `rel` (de `path.relative`) fica dentro da base? Uma pasta chamada `..hub` está dentro; `..` e `../x`, não. */
+export function relativoDentro(rel: string): boolean {
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !rel.startsWith('../') && !isAbsolute(rel));
 }
 
 async function dentroDe(alvo: string, raiz: string): Promise<boolean> {
@@ -238,6 +239,8 @@ export async function cloneForaDoProjeto(
 ): Promise<string | undefined> {
   if (relativoDentro(relative(semCaixa(resolve(raizDoProjeto)), semCaixa(resolve(clone))))) return undefined;
   if (await dentroDe(clone, raizDoProjeto)) return undefined;
+  // O projeto dentro do clone (ex.: clone ".." num monorepo): o push levaria o branch de código da pessoa.
+  if (await dentroDe(raizDoProjeto, clone)) return undefined;
   const real = await realpath(clone).catch(() => resolve(clone));
   for (const pedido of ['--absolute-git-dir', '--git-common-dir']) {
     const r = await git(['rev-parse', pedido], real);

@@ -6,8 +6,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute } from 'node:path';
 import {
   atualizarOficiais,
-  carregarDestinoDoHub,
   type Contexto,
+  carregarDestinoDoHub,
   PASTA_DO_CONSUMO_DAS_SESSOES,
   type ResultadoDoComando,
 } from '../core/index.js';
@@ -138,9 +138,16 @@ export async function executarHookDeSessao(
         deps.ultimaAtualizacao === undefined ? controleEmArquivo(ctx.arquivos.raiz) : deps.ultimaAtualizacao;
       const ultima = controle ? await controle.ler().catch(() => undefined) : undefined;
       const agora = ctx.relogio.agora();
-      if (controle === null || !ultima || agora.getTime() - Date.parse(ultima) > UM_DIA) {
-        somar(await (deps.atualizarOficiais ?? atualizarOficiais)(ctx));
-        await controle?.gravar(agora.toISOString()).catch(() => undefined);
+      // Data ilegível ou no futuro conta como vencida (senão nunca mais atualizaria).
+      if (
+        controle === null ||
+        !ultima ||
+        !(agora.getTime() - Date.parse(ultima) <= UM_DIA && Date.parse(ultima) <= agora.getTime())
+      ) {
+        const r = await (deps.atualizarOficiais ?? atualizarOficiais)(ctx);
+        somar(r);
+        // Só marca o dia se deu certo: com a rede fora (ou bloqueio a resolver), tenta e avisa de novo na próxima sessão.
+        if (r.code === 0 && r.erros.length === 0) await controle?.gravar(agora.toISOString()).catch(() => undefined);
       }
     }
     const envio = await sincronizar(ctx, deps);
