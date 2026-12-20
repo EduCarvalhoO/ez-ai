@@ -120,9 +120,9 @@ export function iniciarServidorDoHub(o: OpcoesDoServidorDoHub): Promise<Server> 
       const quem = await conferir(tokenDoPedido(req.headers.authorization));
       if (req.method === 'PUT' && !quem?.roles.includes('ship')) {
         res
-          .writeHead(quem ? 403 : 401, { 'content-type': 'application/json' })
+          .writeHead(quem ? 403 : 401, { 'content-type': 'application/json', connection: 'close' })
           .end('{"error":"sem permissão de envio"}\n');
-        req.destroy();
+        // `connection: close` fecha a conexão depois que a resposta sai, sem ler o corpo (destruir antes cortava a resposta).
         return;
       }
       const corpo = req.method === 'PUT' ? await lerCorpo(req) : undefined;
