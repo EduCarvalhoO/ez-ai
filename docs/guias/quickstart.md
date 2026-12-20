@@ -25,12 +25,12 @@ Cada feature é um "item" (aqui `f-soma`). Cada etapa e cada gate é registrado 
 ```bash
 npx ez-ai workflow step f-soma E1 executado --agent arquiteto
 npx ez-ai workflow step f-soma G0 verificado --agent revisor
-npx ez-ai workflow step f-soma G1 verificado --agent eduardo
+npx ez-ai workflow step f-soma G1 verificado --agent seu-nome
 npx ez-ai workflow step f-soma E3 executado --agent implementador
 npx ez-ai workflow step f-soma G2 verificado --agent revisor
 npx ez-ai workflow step f-soma E4 verificado --agent revisor
 npx ez-ai workflow step f-soma E5 executado --agent implementador
-npx ez-ai workflow step f-soma G3 verificado --agent eduardo
+npx ez-ai workflow step f-soma G3 verificado --agent seu-nome
 npx ez-ai workflow status f-soma
 ```
 G1 e G3 são decisões de pessoa: pela CLI só funcionam num terminal interativo, e o ez-ai pede que você digite o nome do item (`f-soma`) para confirmar. Sem terminal (agente, script, CI) o comando é recusado e nada é gravado; na IDE, use o clique ([ADR-0045](../adr/0045-aprovacao-de-g1-e-g3-por-clique-na-ide.md)). Detalhe em [ADR-0048](../adr/0048-endurecimento-pos-code-review.md).
@@ -39,6 +39,11 @@ G1 e G3 são decisões de pessoa: pela CLI só funcionam num terminal interativo
 - `workflow status <item>` mostra as próximas etapas aceitas e as ignoradas.
 - `npx ez-ai cost` mostra tokens por agente, ou "indisponível" quando o ambiente não informou a medida.
 - `npx ez-ai export` só envia algo com a telemetria ligada; desligada, sai com código 0 e avisa.
+
+## Próximos passos
+- O que o ez-ai faz sozinho (atualização dos oficiais, envio do log, custo por sessão): [automação do dev](automacao-do-dev.md).
+- Empresa com várias pessoas: [auditoria central](auditoria-central.md) e [recursos para empresas](recursos-para-empresas.md); relatório para auditor: [relatório de evidência](relatorio-de-evidencia.md).
+- Versão ilustrada para enviar a clientes: [manual do usuário](manual-do-usuario.md) e [PDF](../manual/manual-ez-ai.pdf).
 
 ## Níveis de confiança
 `official` e `verified` exigem assinatura conferida; `community` não tem; `local` é uma pasta sua (o dono do pacote local vem do manifesto, não de uma conta verificada; o `add` avisa). Para só aceitar pacotes assinados, ponha `minTrust: "verificado"` no `config.json`.

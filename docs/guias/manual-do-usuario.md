@@ -23,7 +23,7 @@ Abra o terminal **na pasta do projeto** e rode:
 2. Se o setup parar pedindo aprovação ou permissão, leia e rode o comando que ele mostrar (decisão sua, no terminal).
 3. `npx ez-ai list` e `npx ez-ai doctor` → conferem pacotes, nível de confiança e saúde da instalação. Esperado: pacote com confiança `official` e doctor sem pendências.
 
-Os pacotes oficiais se atualizam sozinhos no início da sessão, uma vez por dia, só quando a assinatura confere e não há permissão nova; o diff vai para o seu PR. Detalhes: [automação do dev](automacao-do-dev.md). Passo a passo antigo (pacote de terceiro): `init`, URL em `allowedSources`, `add --range`, `plan`, `apply`.
+Os pacotes oficiais se atualizam sozinhos no início da sessão, uma vez por dia, só quando a assinatura confere e não há permissão nova; o diff vai para o seu PR. Detalhes: [automação do dev](automacao-do-dev.md). Passo a passo à mão (PDF, página 5; pacote de terceiro ou da empresa): `init`, URL em `allowedSources`, `add --range`, `plan`, `apply`.
 
 Dica: `--dry-run` em qualquer comando mostra o efeito sem gravar.
 
@@ -34,10 +34,10 @@ Dica: `--dry-run` em qualquer comando mostra o efeito sem gravar.
 ```
 npx ez-ai workflow step f-soma E1 executado --agent arquiteto
 npx ez-ai workflow step f-soma G0 verificado --agent revisor
-npx ez-ai workflow step f-soma G1 verificado --agent eduardo   # você aprova o plano
+npx ez-ai workflow step f-soma G1 verificado --agent seu-nome   # você aprova o plano
 npx ez-ai workflow step f-soma E3 executado --agent implementador
 npx ez-ai workflow step f-soma G2 verificado --agent revisor
-npx ez-ai workflow step f-soma G3 verificado --agent eduardo   # você aprova a entrega
+npx ez-ai workflow step f-soma G3 verificado --agent seu-nome   # você aprova a entrega
 npx ez-ai workflow status f-soma
 ```
 Gates (portões) G1 e G3 são **seus**; só passam com `verificado`. Desde a Sprint 30 (ADR-0048), pela CLI eles só funcionam em terminal interativo e pedem que você digite o nome do item (`f-soma`); agente, script e CI são recusados e nada é gravado. Na IDE, aprove pelo clique (ADR-0045). Reprovou: use `falhou` e o comando diz para onde voltar.
@@ -73,10 +73,10 @@ Fonte: docs/guias/auditoria-central.md (Sprint 31, ADR-0049). O log de cada pess
 **Quem cuida da auditoria:** `ez-ai hub verify`; `ez-ai hub evidence --from AAAA-MM-DD --to AAAA-MM-DD` (guardar o hash); o auditor roda `ez-ai evidence verify <pasta> --expect sha256:<hash>`.
 **Arquivar meses fechados (opcional):** fazer `git push` do hub antes; `ez-ai audit archive --hub ... --repo api --dry-run` e depois sem `--dry-run`; só pessoa, nunca agente.
 **Envio interrompido:** com o push ligado, o próximo envio tira sozinho o pacote incompleto não commitado. Sem push: `git status`, `git clean -n repos/`, `git clean -fd <pasta-incompleta>` e refazer o `ship`. Pacote já commitado nunca se apaga.
-No PDF: páginas 11 a 14.
+No PDF: páginas 12 a 15.
 
 ## 7d. Criar e publicar pacotes da empresa
-Fonte: docs/guias/pacotes-da-empresa.md (Sprint 32, ADR-0050); no PDF, páginas 15 e 16. A IA também faz o fluxo (skills `pacotes-da-empresa` e `ajuda-ez-ai`, workflow-feature v0.10.0); texto de cada tópico: `ez-ai package guide <overview|publish|sources|signing|trust-roots|hosts|catalog|components>`.
+Fonte: docs/guias/pacotes-da-empresa.md (Sprint 32, ADR-0050); no PDF, páginas 16 e 17. A IA também faz o fluxo (skills `pacotes-da-empresa` e `ajuda-ez-ai`, workflow-feature v0.10.0); texto de cada tópico: `ez-ai package guide <overview|publish|sources|signing|trust-roots|hosts|catalog|components>`.
 1. Criar: `npx ez-ai package new pacotes/padroes --name acme/padroes --repository https://github.com/acme/padroes`; acrescentar: `npx ez-ai package add pacotes/padroes .claude/skills/relatorio-mensal`; conferir: `npx ez-ai package check pacotes/padroes` (termina em `PRONTO`; cada `[erro]` traz o conserto).
 2. Assinar: repositório público = Sigstore público via GitHub Actions (projeto não configura nada); privado = chave da empresa (EC P-256 ou RSA, não Ed25519), CI assina com o segredo `EZ_AI_SIGNING_KEY`, projeto cadastra a chave pública em `trustRoots` (`.harness/trust/`); Sigstore da empresa/GHES = raiz `sigstore` em `trustRoots`.
 3. Publicar: repositório próprio com o conteúdo na raiz, `git tag vX.Y.Z` e push da tag; a action grava `harness-package.sigstore.json` e move a tag.
@@ -85,7 +85,7 @@ Fonte: docs/guias/pacotes-da-empresa.md (Sprint 32, ADR-0050); no PDF, páginas 
 Atenção: nova origem, host ou raiz exige review de aprovador no PR; trocar a raiz de pacote instalado = `remove` e `add`.
 
 ## 7e. Recursos para empresas
-Fonte: [recursos-para-empresas.md](recursos-para-empresas.md) (Sprint 33, ADR-0051); no PDF, páginas 17 a 19.
+Fonte: [recursos-para-empresas.md](recursos-para-empresas.md) (Sprint 33, ADR-0051); no PDF, páginas 18 a 20.
 - **Destino do envio:** `.harness/audit-hub.json` no repositório de código (PR com review de aprovador) com `destination` `git`, `server` ou `s3`; `"auto": "after-gate"` envia sozinho depois de cada G3 (se falhar, só avisa). `ez-ai audit ship` sem opções usa esse arquivo.
 - **S3 ou MinIO:** bucket privado com Object Lock (modo Compliance) e política que nega `s3:DeleteObject` aos devs; devs com `GetObject`, `PutObject` e `ListBucket` só no prefixo; para conferir, `aws s3 sync` e depois `ez-ai hub verify` e `hub evidence` na pasta.
 - **Servidor do hub:** `ez-ai hub token ana --role ship`; `servidor-do-hub.json` fora da pasta do hub; `ez-ai hub serve --project <hub> --config servidor-do-hub.json --bind 0.0.0.0 --port 8443 --tls-cert cert.pem --tls-key chave.pem` (fora do 127.0.0.1, TLS é obrigatório). O servidor só acrescenta, confere a corrente e grava recibos em `receipts/`; fazer backup da pasta.
@@ -94,7 +94,7 @@ Fonte: [recursos-para-empresas.md](recursos-para-empresas.md) (Sprint 33, ADR-00
 - **Chave de aprovação (G1/G3):** `ez-ai approver enroll --id ana-yubikey --owner ana@empresa.com` e PR de `.harness/approver-keys.json`; aprovar com `ez-ai workflow step <item> G1 verified --agent human --with-key`; copiar o arquivo aprovado para `approver-keys.json` na **raiz do hub** (é a cópia que vale); `"approval": { "requireKey": true }` no `workflow.json` obriga a chave; proteger a cópia com CODEOWNERS ou `ez-ai hub verify --keys` no CI do hub (no S3, só o administrador escreve na raiz); conferir com `ez-ai audit approvals --keys`.
 
 ## 7f. Automação do dev (Sprint 34)
-Fonte: [automacao-do-dev.md](automacao-do-dev.md) (ADR-0052).
+Fonte: [automacao-do-dev.md](automacao-do-dev.md) (ADR-0052); no PDF, página 11.
 - `"auto": "always"`: envia o log depois de cada etapa, no início e no fim da sessão (hooks do workflow-feature 0.11.0) e no `ez-ai audit sync`; o que falhar vai de novo.
 - `"push": true` (destino git): commit só da pasta da sua corrente e `git push` do clone, com a sua credencial Git.
 - `"archive": "after-ship"` (opcional): arquiva meses fechados depois do envio confirmado, só no `audit ship` que você roda no terminal.
