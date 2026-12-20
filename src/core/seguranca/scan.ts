@@ -401,10 +401,15 @@ export function escanearTexto(arquivo: string, texto: string): Achado[] {
   for (let i = 0; i < linhas.length && saida.length < MAX_ACHADOS; i++) {
     const bruta = linhas[i] ?? '';
     achadosDeUnicode(arquivo, bruta, i + 1, saida);
-    // Linha terminada em "\" continua na seguinte: o padrão é testado sobre a linha lógica (até 5 emendas).
+    // Linha que continua na seguinte vira uma linha lógica (até 5 emendas; B7): "\" (sh) e "`" (PowerShell) são
+    // tirados; "|", "&&" e "||" no fim ficam, porque o shell espera o resto do comando na linha de baixo. É heurística:
+    // o scan aponta padrões conhecidos, não interpreta o shell.
     let logica = bruta;
-    for (let j = i; logica.trimEnd().endsWith('\\') && j + 1 < linhas.length && j - i < 5; j++) {
-      logica = `${logica.trimEnd().slice(0, -1)} ${linhas[j + 1] ?? ''}`;
+    for (let j = i; j + 1 < linhas.length && j - i < 5; j++) {
+      const fim = logica.trimEnd();
+      if (fim.endsWith('\\') || fim.endsWith('`')) logica = `${fim.slice(0, -1)} ${linhas[j + 1] ?? ''}`;
+      else if (/(?:\||&&)$/u.test(fim)) logica = `${fim} ${linhas[j + 1] ?? ''}`;
+      else break;
     }
     for (const trecho of janelas(logica)) {
       for (const p of PADROES) {

