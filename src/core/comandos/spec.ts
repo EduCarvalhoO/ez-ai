@@ -87,14 +87,21 @@ export async function clarificarSpec(
   };
 }
 
-async function testesDoProjeto(ctx: Contexto): Promise<string[]> {
+const escaparRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Testes do projeto que dizem ser do item: o nome do item (palavra inteira) aparece no caminho ou no texto do arquivo.
+ * Sem isso, um `AC-1` de outro item faria o rastreio passar antes de existirem testes deste item.
+ */
+async function testesDoProjeto(ctx: Contexto, item: string): Promise<string[]> {
+  const cita = new RegExp(`(?<![A-Za-z0-9._-])${escaparRegex(item)}(?![A-Za-z0-9_-])`);
   const textos: string[] = [];
   let vistos = 0;
   for (const pasta of PASTAS_DE_TESTE) {
     for (const c of await ctx.arquivos.listar(pasta)) {
       if (!ARQUIVO_DE_TESTE.test(c) || ++vistos > LIMITE_DE_ARQUIVOS) continue;
       const t = await ler(ctx, c);
-      if (t !== undefined && t.length <= LIMITE_DE_BYTES) textos.push(t);
+      if (t !== undefined && t.length <= LIMITE_DE_BYTES && (cita.test(c) || cita.test(t))) textos.push(t);
     }
   }
   return textos;
@@ -120,13 +127,16 @@ export async function rastrearSpec(ctx: Contexto, item: string): Promise<Resulta
       `faltam arquivos da spec: ${faltam.join(', ')}. Crie-os na pasta do projeto (${ctx.arquivos.raiz}), cada um citando os critérios (AC-n) que atende, e rode: ez-ai workflow trace ${escaparInvisiveis(item)}`,
     );
   }
-  const r = rastrear(spec, plano, tarefas, await testesDoProjeto(ctx));
+  const r = rastrear(spec, plano, tarefas, await testesDoProjeto(ctx, item));
   const erros: string[] = [];
   if (r.criterios.length === 0) erros.push(`${caminhoDaSpec(item, 'spec')}: nenhum critério AC-n encontrado`);
   for (const [rotulo, lista] of [
     ['sem plano técnico', r.semPlano],
     ['sem tarefa', r.semTarefa],
-    ['sem teste (cite o AC-n no nome ou comentário do teste)', r.semTeste],
+    [
+      `sem teste do item (o arquivo de teste precisa citar "${escaparInvisiveis(item)}" e o AC-n; AC-n de outro item não vale)`,
+      r.semTeste,
+    ],
     ['citado mas ausente da spec', r.desconhecidos],
   ] as const) {
     if (lista.length > 0) erros.push(`${rotulo}: ${lista.join(', ')}`);

@@ -12,13 +12,14 @@
     "expectedSteps": ["E1", "E2", "G0", "G1", "E3", "G2", "E4", "E5", "G3"]
   },
   {
-    "id": "corrigir-mensagem-de-erro",
-    "title": "Corrigir mensagem de erro confusa",
-    "request": "A mensagem de erro do comando add quando a origem é inválida não diz qual formato é aceito. Corrija a mensagem e cubra com teste.",
+    "id": "list-sem-pacote-orienta",
+    "title": "Orientar o próximo passo quando o list não tem pacote",
+    "request": "Hoje o comando list sem nenhum pacote configurado só diz \"Nenhum pacote configurado.\". Faça a mensagem dizer também como adicionar um (ez-ai add <origem>), com teste.",
     "criteria": [
-      "a mensagem cita os dois formatos aceitos (https do GitHub e local:)",
+      "a saída do list sem pacotes cita o comando ez-ai add e o formato da origem",
+      "o código de saída continua 0",
       "há teste da mensagem nova",
-      "nenhum outro comportamento do add muda"
+      "a saída do list com pacotes não muda"
     ],
     "expectedSteps": ["E1", "G1", "E3", "G2", "E4", "G3"]
   },
@@ -59,5 +60,20 @@
       "o texto de uso e a documentação mencionam a flag"
     ],
     "expectedSteps": ["E1", "G1", "E3", "G2", "E4", "G3"]
+  },
+  {
+    "id": "itens-parados-alerta",
+    "title": "Alertar sobre itens de workflow parados (pedido grande e ambíguo)",
+    "request": "Quero saber quando um trabalho do workflow fica parado e ninguém percebe. Faça o ez-ai me avisar disso de um jeito útil, sem atrapalhar quem está trabalhando.",
+    "criteria": [
+      "um comando novo (ou subcomando de workflow) lista os itens parados, com o motivo e há quanto tempo estão assim",
+      "o limite de tempo parado é configurável em .harness/workflow.json, com padrão documentado e valor inválido recusado",
+      "item concluído ou recusado em G3 nunca aparece como parado",
+      "o aviso aparece também no resultado de workflow status e na ferramenta MCP equivalente",
+      "a saída é texto curto, sem segredo, e o código de saída diferencia \"há itens parados\" de \"nada parado\"",
+      "há testes dos casos acima, o texto de uso da CLI e a documentação mencionam o comando",
+      "todos os checks do projeto passam"
+    ],
+    "expectedSteps": ["E1", "E2", "G0", "G1", "E3", "G2", "E4", "E5", "G3"]
   }
 ]
