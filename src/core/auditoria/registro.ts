@@ -432,6 +432,18 @@ export function arquivarMeses(ctx: ContextoDeAuditoria, pedido: PedidoDeArquivam
       throw QUEBRADO('a âncora nova não continua a atual (outra corrente ou recuo)');
     }
     if (pedido.ancora.through !== pedido.through) throw new Error('a âncora não fecha no mês pedido');
+    // Reconfere sob a trava (B1): o último evento do último mês que sai precisa ser o da âncora.
+    const naCorrente = partesDoLog(await arquivos.listar(PASTA_DA_AUDITORIA), atual).filter(
+      (a) => a.mes <= pedido.through,
+    );
+    const ultimoArquivo = naCorrente.at(-1);
+    if (ultimoArquivo !== undefined) {
+      const ultima = linhasDe(await arquivos.read(ultimoArquivo.caminho)).at(-1) ?? '';
+      const lido = validarEvento(ultima);
+      if (!lido.ok || lido.valor.seq !== pedido.ancora.seq || lido.valor.hash !== pedido.ancora.hash) {
+        throw QUEBRADO('o log mudou durante o arquivamento (o fim do mês não é o evento da âncora); nada foi apagado');
+      }
+    }
     // Inclui sobras de um arquivamento que caiu no meio (mês já na âncora antiga, arquivo ainda no disco).
     const saem = partesDoLog(await arquivos.listar(PASTA_DA_AUDITORIA))
       .filter((a) => a.mes <= pedido.through)

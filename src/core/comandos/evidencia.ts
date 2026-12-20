@@ -156,6 +156,8 @@ export async function gerarEvidencia(ctx: Contexto, opcoes: OpcoesDeEvidencia): 
 export const MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA = 20;
 /** Evidência da empresa: 4 arquivos por corrente, mais o resumo; folga para centenas de repositórios e devs. */
 export const MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA_DA_EMPRESA = 20_000;
+/** Teto de tamanho total (caracteres) lido pelo `evidence verify` da empresa (B4). */
+export const MAXIMO_DE_BYTES_NA_EVIDENCIA_DA_EMPRESA = 512 * 1024 * 1024;
 
 async function verificarEvidenciaDaEmpresa(
   arquivos: SistemaDeArquivos,
@@ -168,7 +170,17 @@ async function verificarEvidenciaDaEmpresa(
     );
   }
   const mapa = new Map<string, string>();
-  for (const caminho of nomes) mapa.set(caminho, await arquivos.read(caminho));
+  let bytes = 0;
+  for (const caminho of nomes) {
+    const conteudo = await arquivos.read(caminho);
+    bytes += conteudo.length;
+    if (bytes > MAXIMO_DE_BYTES_NA_EVIDENCIA_DA_EMPRESA) {
+      return erro(
+        `Evidência da empresa NÃO confere: a pasta passa de ${MAXIMO_DE_BYTES_NA_EVIDENCIA_DA_EMPRESA} bytes.`,
+      );
+    }
+    mapa.set(caminho, conteudo);
+  }
   const hash = `sha256:${sha256(mapa.get(ARQUIVO_DO_MANIFESTO_DA_EMPRESA) ?? '')}`;
   if (esperado !== undefined && esperado !== hash) {
     return erro(

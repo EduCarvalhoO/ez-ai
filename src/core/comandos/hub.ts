@@ -22,6 +22,7 @@ import {
 } from '../hub/hub.js';
 import { sha256 } from '../evidencia/relatorio.js';
 import { ARQUIVO_DO_MANIFESTO_DA_EMPRESA, montarEvidenciaDaEmpresa } from '../hub/evidencia-da-empresa.js';
+import { validarLockfile } from '../lockfile/lockfile.js';
 import type { Relogio, SistemaDeArquivos } from '../portas/index.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { estadoDoItem } from '../workflow/motor.js';
@@ -30,7 +31,6 @@ import {
   CAMINHO_DO_LOCKFILE,
   type Contexto,
   carregarConfiguracao,
-  carregarLockfile,
   formatarErros,
   lerSeExiste,
   passoAPasso,
@@ -141,16 +141,22 @@ export async function incluirNoHub(
   };
 }
 
+/** Teto de pacotes lidos numa conferência do hub (B4): acima disso, divida o hub por período ou por área. */
+export const MAXIMO_DE_PACOTES_POR_CONFERENCIA = 100_000;
+
 interface Conferencia {
   readonly linhas: string[];
   readonly problemas: string[];
+  readonly avisos: string[];
   readonly correntes: Awaited<ReturnType<typeof lerCorrente>>[];
 }
 
 async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferencia> {
   const linhas: string[] = [`Hub "${t(hub.name)}": ${hub.repositories.length} repositório(s) cadastrado(s)`];
   const problemas: string[] = [];
+  const avisos: string[] = [];
   const correntes: Conferencia['correntes'] = [];
+  let pacotes = 0;
   for (const nome of await repositoriosNaoCadastrados(h.arquivos, hub)) {
     problemas.push(`repos/${t(nome)}: repositório não cadastrado em ${CAMINHO_DO_HUB}`);
   }
@@ -165,6 +171,19 @@ async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferencia> {
       const c = await lerCorrente(h.arquivos, repo.name, chain);
       correntes.push(c);
       problemas.push(...c.problemas.map(t));
+      pacotes += c.pacotes.length;
+      if (pacotes > MAXIMO_DE_PACOTES_POR_CONFERENCIA) {
+        problemas.push(`o hub passa de ${MAXIMO_DE_PACOTES_POR_CONFERENCIA} pacotes; conferência interrompida`);
+        return { linhas, problemas, avisos, correntes };
+      }
+      // Uma corrente é de uma máquina: remetente que muda no meio pode ser âncora forjada para continuar a corrente
+      // de outra pessoa (M1). Aviso, não erro: o e-mail do Git também muda por motivo legítimo.
+      const remetentes = [...new Set(c.pacotes.map((p) => p.manifesto.shippedBy.id))];
+      if (remetentes.length > 1) {
+        avisos.push(
+          `aviso: ${t(repo.name)}/${chain} tem mais de um remetente (${remetentes.map(t).join(', ')}); confira no histórico do Git do hub quem enviou cada pacote`,
+        );
+      }
       const ultimo = c.pacotes.at(-1)?.manifesto;
       const situacao = c.problemas.length === 0 ? 'íntegra' : 'COM PROBLEMA';
       linhas.push(
@@ -172,14 +191,14 @@ async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferencia> {
       );
     }
   }
-  return { linhas, problemas, correntes };
+  return { linhas, problemas, avisos, correntes };
 }
 
 export async function statusDoHub(h: ContextoDoHub): Promise<ResultadoDoComando> {
   const hub = await carregarHub(h.arquivos);
   if (!hub.ok) return erro(...hub.erros);
   const c = await conferirHub(h, hub.hub);
-  return { code: c.problemas.length === 0 ? 0 : 1, output: c.linhas, erros: c.problemas };
+  return { code: c.problemas.length === 0 ? 0 : 1, output: c.linhas, erros: [...c.problemas, ...c.avisos] };
 }
 
 export async function verificarHub(h: ContextoDoHub): Promise<ResultadoDoComando> {
@@ -187,7 +206,11 @@ export async function verificarHub(h: ContextoDoHub): Promise<ResultadoDoComando
   if (!hub.ok) return erro(...hub.erros);
   const c = await conferirHub(h, hub.hub);
   if (c.problemas.length > 0)
-    return { code: 1, output: c.linhas, erros: ['Hub NÃO confere:', ...c.problemas.map((p) => `  - ${p}`)] };
+    return {
+      code: 1,
+      output: c.linhas,
+      erros: ['Hub NÃO confere:', ...c.problemas.map((p) => `  - ${p}`), ...c.avisos],
+    };
   const eventos = c.correntes.reduce((s, x) => s + x.pacotes.reduce((n, p) => n + p.eventos.length, 0), 0);
   return {
     code: 0,
@@ -195,7 +218,7 @@ export async function verificarHub(h: ContextoDoHub): Promise<ResultadoDoComando
       ...c.linhas,
       `Hub confere: ${c.correntes.length} corrente(s), ${eventos} evento(s), hashes e continuidade corretos.`,
     ],
-    erros: [],
+    erros: c.avisos,
   };
 }
 
@@ -340,10 +363,11 @@ export async function enviarAoHub(
   }
   const config = await carregarConfiguracao(ctx.arquivos);
   if (!config.ok) return erro(...config.erros);
+  // Uma leitura só: o texto enviado é o mesmo que foi validado.
   const lockfile =
     (await lerSeExiste(ctx.arquivos, CAMINHO_DO_LOCKFILE)) ?? serializarLockfile({ lockfileVersion: 0, packages: [] });
-  const lock = await carregarLockfile(ctx.arquivos);
-  if (!lock.ok) return erro(...lock.erros);
+  const lock = validarLockfile(lockfile);
+  if (!lock.ok) return erro(...formatarErros(CAMINHO_DO_LOCKFILE, lock.erros));
   const { regras, avisos } = await regrasAtivas(ctx.arquivos, lock.valor, config.valor.organizationPolicy);
   const pacotes = lotesDeEventos(novos).map((eventos) =>
     montarPacote({
@@ -402,14 +426,28 @@ export async function enviarAoHub(
 const mesDe = (d: Date): string => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 
 /** Primeiro e último `seq` de cada mês local (lidos da primeira e da última linha dos arquivos, já conferidos). */
-async function faixasPorMes(arquivos: SistemaDeArquivos): Promise<{ mes: string; primeiro: number; ultimo: number }[]> {
+async function faixasPorMes(
+  arquivos: SistemaDeArquivos,
+  seqsConferidos: ReadonlySet<number>,
+): Promise<{ mes: string; primeiro: number; ultimo: number }[]> {
   const faixas: { mes: string; primeiro: number; ultimo: number }[] = [];
+  const seqDe = (linha: string): number => {
+    let seq = Number.NaN;
+    try {
+      seq = Number((JSON.parse(linha) as { seq?: unknown }).seq);
+    } catch {
+      /* conferido abaixo */
+    }
+    // O arquivo mudou depois da leitura conferida: para, sem arquivar nada.
+    if (!seqsConferidos.has(seq)) throw new Error('o log local mudou durante o arquivamento; rode de novo');
+    return seq;
+  };
   for (const [mes, caminhos] of await mesesDoLog(arquivos)) {
     const seqs: number[] = [];
     for (const c of caminhos) {
       const linhas = (await arquivos.read(c)).split('\n').filter((l) => l !== '');
       for (const l of [linhas[0], linhas.at(-1)]) {
-        if (l !== undefined) seqs.push(Number((JSON.parse(l) as { seq: number }).seq));
+        if (l !== undefined) seqs.push(seqDe(l));
       }
     }
     if (seqs.length > 0) faixas.push({ mes, primeiro: Math.min(...seqs), ultimo: Math.max(...seqs) });
@@ -435,6 +473,14 @@ export async function arquivarNoHub(
       `o hub ainda não tem nada desta corrente; rode antes "ez-ai audit ship --hub ${hubArquivos.raiz} --repo ${o.repo}".`,
     );
   }
+  // O hub precisa ter a corrente inteira, contínua desde o seq 1, e o mesmo hash em cada evento que vai sair (A1):
+  // conferir só o último pacote deixaria apagar eventos de um pacote que sumiu ou foi plantado.
+  const noHub = await lerCorrente(hubArquivos, o.repo, r.chain);
+  if (noHub.problemas.length > 0) {
+    return erro('o hub não confere; nada foi arquivado:', ...noHub.problemas.map((p) => `  - ${t(p)}`));
+  }
+  const hashNoHub = new Map<number, string>();
+  for (const p of noHub.pacotes) for (const e of p.eventos) hashNoHub.set(e.seq, e.hash);
   const wf = await carregarConfiguracaoDoWorkflow(ctx);
   if (!wf.ok) return erro(...wf.erros);
   const abertos = new Set<string>();
@@ -450,7 +496,8 @@ export async function arquivarNoHub(
   const atual = mesDe(ctx.relogio.agora());
   let ate: { mes: string; ultimo: number } | undefined;
   let motivo = 'não há mês fechado na máquina';
-  for (const f of await faixasPorMes(ctx.arquivos)) {
+  const seqsLocais = new Set(r.eventos.map((e) => e.seq));
+  for (const f of await faixasPorMes(ctx.arquivos, seqsLocais)) {
     if (f.mes >= atual) {
       motivo = ate ? motivo : `só há o mês corrente (${atual}), que ainda não fechou`;
       break;
@@ -466,6 +513,11 @@ export async function arquivarNoHub(
     ate = { mes: f.mes, ultimo: f.ultimo };
   }
   if (ate === undefined) return { code: 0, output: [`Nada a arquivar: ${motivo}.`], erros: [] };
+  const limite = ate.ultimo;
+  const diferente = r.eventos.find((e) => e.seq <= limite && hashNoHub.get(e.seq) !== e.hash);
+  if (diferente) {
+    return erro(`o hub não tem o seq ${diferente.seq} com o mesmo hash do log local; nada foi arquivado.`);
+  }
   const evento = r.eventos.find((e) => e.seq === ate.ultimo);
   if (evento === undefined) return erro('evento do fim do mês não encontrado na corrente local');
   const ancora: AncoraDoLog = {
@@ -486,6 +538,7 @@ export async function arquivarNoHub(
     output: [
       `Arquivado: ${resumo} saíram da máquina; ficou a âncora .harness/audit/anchor.json (seq ${evento.seq}).`,
       `Os eventos continuam no hub em ${t(pastaDaCorrente(o.repo, r.chain))}/.`,
+      'Atenção: se o push do hub ainda não foi feito, faça agora (git push na pasta do hub); até lá, o clone local do hub é a única cópia desses meses.',
     ],
     erros: [],
   };

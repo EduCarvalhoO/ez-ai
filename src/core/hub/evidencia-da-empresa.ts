@@ -249,6 +249,11 @@ export function conferirEvidenciaDaEmpresa(arquivos: ReadonlyMap<string, string>
     for (const pasta of subpastas.keys()) {
       if (!doResumo.has(pasta)) problemas.push(`pasta fora do resumo: ${limpar(pasta)}`);
     }
+    // Os totais do resumo precisam bater com as pastas (B3): sem isso, mudar números e refazer o manifesto passaria.
+    const totais = ehObjeto(relatorio.totals) ? relatorio.totals : {};
+    if (totais.events !== eventos || totais.chains !== subpastas.size) {
+      problemas.push('os totais do resumo não batem com as pastas das correntes');
+    }
   } else if (relatorio !== undefined) problemas.push('o resumo não tem a lista "repositories"');
   return { ok: problemas.length === 0, problemas, eventos, correntes: subpastas.size };
 }

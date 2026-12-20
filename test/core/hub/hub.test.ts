@@ -307,6 +307,45 @@ describe('hub de auditoria (ADR-0049)', () => {
     expect((await enviarAoHub(c2, h.arquivos, { repo: 'api', dryRun: false })).code).toBe(1);
   });
 
+  it('archive recusa quando o hub não tem a corrente inteira (pacote do meio sumiu)', async () => {
+    const relogio = relogioMovel('2026-10-10T12:00:00.000Z');
+    const h = await hubCom('api');
+    const ctx = await projeto('ana@acme.com', relogio);
+    await registrarEvento(ctx, operacao);
+    await registrarEvento(ctx, operacao);
+    expect((await enviarAoHub(ctx, h.arquivos, { repo: 'api', dryRun: false })).code).toBe(0);
+    relogio.ir('2026-11-10T12:00:00.000Z');
+    await registrarEvento(ctx, operacao);
+    expect((await enviarAoHub(ctx, h.arquivos, { repo: 'api', dryRun: false })).code).toBe(0);
+    relogio.ir('2026-12-10T12:00:00.000Z');
+    const m = mapa(h.arquivos);
+    for (const k of [...m.keys()].filter((x) => x.includes('/00000001-00000002/'))) m.delete(k);
+    const r = await arquivarNoHub(ctx, h.arquivos, { repo: 'api', dryRun: false });
+    expect(r.code).toBe(1);
+    expect(r.erros.join()).toContain('não confere');
+    expect(mapa(ctx.arquivos).has('.harness/audit/2026-10.jsonl')).toBe(true);
+  });
+
+  it('avisa quando uma corrente tem mais de um remetente e acusa totais trocados no resumo', async () => {
+    const relogio = relogioMovel('2026-11-02T12:00:00.000Z');
+    const h = await hubCom('api');
+    const ctx = await projeto('ana@acme.com', relogio);
+    await registrarEvento(ctx, operacao);
+    expect((await enviarAoHub(ctx, h.arquivos, { repo: 'api', dryRun: false })).code).toBe(0);
+    const outro = { ...ctx, identity: identidadeFixa('intruso@acme.com') };
+    await registrarEvento(outro, operacao);
+    expect((await enviarAoHub(outro, h.arquivos, { repo: 'api', dryRun: false })).code).toBe(0);
+    const v = await verificarHub(h);
+    expect(v.code).toBe(0);
+    expect(v.erros.join()).toContain('mais de um remetente');
+    expect((await evidenciaDoHub(h, { output: 'ev', dryRun: false })).code).toBe(0);
+    const pasta = new Map([...mapa(h.arquivos)].filter(([k]) => k.startsWith('ev/')).map(([k, c]) => [k.slice(3), c]));
+    const resumo = JSON.parse(pasta.get('company-report.json') ?? '');
+    resumo.totals.events = 99;
+    pasta.set('company-report.json', JSON.stringify(resumo));
+    expect(conferirEvidenciaDaEmpresa(pasta).problemas.join()).toContain('totais');
+  });
+
   it('valida a âncora e o manifesto do pacote', () => {
     const base = {
       anchorVersion: 0,

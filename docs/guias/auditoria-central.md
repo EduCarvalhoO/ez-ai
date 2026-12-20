@@ -69,9 +69,19 @@ Depois que o hub recebeu o mês e o push foi feito, na pasta do código:
 2. `ez-ai audit archive --hub ../ez-ai-auditoria --repo api`
    Esperado: "Arquivado: meses até AAAA-MM ... ficou a âncora .harness/audit/anchor.json".
 
-Só saem meses fechados, já enviados com o mesmo hash e sem etapa de item de workflow aberto. O mês corrente nunca sai. Só a pessoa roda este comando, nunca um agente. A âncora guarda o `seq` e o hash do último evento arquivado; a corrente local continua dela, e os meses arquivados ficam no hub.
+**Faça o `git push` do hub antes de arquivar.** O ez-ai confere o clone do hub, não o servidor: sem push, o clone na sua máquina é a única cópia.
+
+Só saem meses fechados, com a corrente inteira no hub (contínua desde o seq 1), o mesmo hash em cada evento e sem etapa de item de workflow aberto. O mês corrente nunca sai. Só a pessoa roda este comando, nunca um agente. A âncora guarda o `seq` e o hash do último evento arquivado; a corrente local continua dela, e os meses arquivados ficam no hub.
+
+## Recuperar um envio interrompido
+Se o `audit ship` caiu no meio (ou dois rodaram ao mesmo tempo no mesmo clone), o `hub verify` acusa o pacote incompleto e o próximo `ship` recusa. Se esse pacote **ainda não foi commitado**, ele pode sair com segurança. Na pasta do hub:
+1. `git status` (o pacote incompleto aparece como pasta não rastreada em `repos/<repo>/<corrente>/`).
+2. `git clean -n repos/` (mostra o que seria apagado) e depois `git clean -fd repos/<repo>/<corrente>/<pasta-incompleta>`.
+3. Na pasta do código, rode de novo `ez-ai audit ship ...`.
+Esperado: o pacote é recriado inteiro e o `hub verify` volta a conferir. Pacote **já commitado** nunca se apaga: abra um chamado com quem cuida da auditoria.
 
 ## Gotchas
+- Se o `hub verify` avisar "mais de um remetente" numa corrente, confira no histórico do Git do hub quem enviou cada pacote: pode ser troca de e-mail do Git ou alguém continuando a corrente de outra pessoa com uma âncora forjada.
 - O ez-ai não usa rede: o `git pull` e o `git push` do hub são seus (ou de um script seu).
 - O ator e o `shippedBy` do pacote são o e-mail do Git, autodeclarado. Quem prova quem enviou é o provedor Git do hub (o commit e o push autenticados).
 - O que ainda não foi enviado ao hub continua só na máquina, com o limite T-aud1 do [modelo de ameaças](../arquitetura/modelo-de-ameacas.md). Envie com frequência.
