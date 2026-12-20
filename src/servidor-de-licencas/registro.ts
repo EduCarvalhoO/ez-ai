@@ -1,7 +1,7 @@
 // Registro privado do pacote de empresa (ADR-0053): o mínimo do protocolo do npm (packument + tarball) para
 // `npm install @ez-ai/empresa` com a licença como senha (`_authToken` no .npmrc).
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { copyFile, link, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
@@ -60,14 +60,7 @@ export async function publicarTarball(pasta: string, nomeEsperado: string, arqui
   if (typeof versao !== 'string' || !SEMVER.test(versao)) throw new Error('versão do pacote inválida');
   await mkdir(pasta, { recursive: true, mode: 0o700 });
   const destino = join(pasta, `${base(nomeEsperado)}-${versao}.tgz`);
-  // Republicar a mesma versão mudaria a integridade que os clientes já viram (EINTEGRITY): suba uma versão nova.
-  if (
-    await stat(destino).then(
-      () => true,
-      () => false,
-    )
-  )
-    throw new Error(`${nomeEsperado}@${versao} já foi publicado; publique uma versão nova`);
+  const destinoDoJson = join(pasta, `${base(nomeEsperado)}-${versao}.json`);
   const util = Object.fromEntries(CAMPOS.filter((c) => manifesto[c] !== undefined).map((c) => [c, manifesto[c]]));
   const sidecar = {
     ...util,
@@ -76,13 +69,31 @@ export async function publicarTarball(pasta: string, nomeEsperado: string, arqui
       integrity: `sha512-${createHash('sha512').update(bytes).digest('base64')}`,
     },
   };
+  // Cada arquivo nasce por `link` de um temporário: o link falha se o destino já existe (nada de checar e depois gravar).
+  // Republicar a mesma versão mudaria a integridade que os clientes já viram (EINTEGRITY): suba uma versão nova.
   // O manifesto vai primeiro: o tarball é o que torna a versão visível, então um corte no meio não deixa versão pela metade.
   const temporarioDoJson = join(pasta, `.${base(nomeEsperado)}-${versao}.json.tmp`);
-  await writeFile(temporarioDoJson, `${JSON.stringify(sidecar, null, 2)}\n`);
-  await rename(temporarioDoJson, join(pasta, `${base(nomeEsperado)}-${versao}.json`));
   const temporarioDoTgz = join(pasta, `.${base(nomeEsperado)}-${versao}.tgz.tmp`);
-  await copyFile(arquivoTgz, temporarioDoTgz);
-  await rename(temporarioDoTgz, destino);
+  try {
+    await writeFile(temporarioDoJson, `${JSON.stringify(sidecar, null, 2)}\n`);
+    await copyFile(arquivoTgz, temporarioDoTgz);
+    for (const [de, para] of [
+      [temporarioDoJson, destinoDoJson],
+      [temporarioDoTgz, destino],
+    ] as const) {
+      try {
+        await link(de, para);
+      } catch (e: unknown) {
+        if ((e as NodeJS.ErrnoException).code === 'EEXIST') {
+          throw new Error(`${nomeEsperado}@${versao} já foi publicado; publique uma versão nova`);
+        }
+        throw e;
+      }
+    }
+  } finally {
+    await rm(temporarioDoJson, { force: true });
+    await rm(temporarioDoTgz, { force: true });
+  }
   return versao;
 }
 

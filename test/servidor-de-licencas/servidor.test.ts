@@ -122,6 +122,16 @@ const arg = (...a: string[]) => {
   return r;
 };
 
+/** Ativa pela API e devolve a licença da resposta (rede), para usar como senha do registro e em chamadas diretas. */
+async function tokenDe(a: Ambiente, codigo: string, maquina: string): Promise<string> {
+  const r = await fetch(`${a.url}/v1/activate`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ codigo, maquina, nome: 'teste' }),
+  });
+  return ((await r.json()) as { licenca: string }).licenca;
+}
+
 async function post(url: string, caminho: string, corpo: unknown, cabecalhos: Record<string, string> = {}) {
   const r = await fetch(`${url}${caminho}`, {
     method: 'POST',
@@ -443,7 +453,7 @@ describe('servidor de licenças: registro privado do pacote', () => {
     expect(pub.code, pub.err).toBe(0);
     const d = deps(a, a.maquinaA);
     await executarLicenca(arg('license', 'activate', '--server', a.url, '--code', codigo), d);
-    const token = (await lerArquivoDaLicenca(d.pasta))?.token as string;
+    const token = await tokenDe(a, codigo, a.maquinaA);
     return { a, id, token, tgz };
   }
 
@@ -671,7 +681,7 @@ describe('revisão: correções do code review e da revisão de segurança', () 
     const { codigo } = await novaConta(a);
     const d = deps(a, a.maquinaA);
     await executarLicenca(arg('license', 'activate', '--server', a.url, '--code', codigo), d);
-    const token = (await lerArquivoDaLicenca(d.pasta))?.token as string;
+    const token = await tokenDe(a, codigo, a.maquinaA);
     a.relogio.agora = new Date(a.relogio.agora.getTime() + 200 * DIA);
     const des = await post(a.url, '/v1/deactivate', { licenca: token });
     expect(des.status).toBe(403);
@@ -708,7 +718,7 @@ describe('revisão: correções do code review e da revisão de segurança', () 
     const { codigo } = await novaConta(a);
     const d = deps(a, a.maquinaA);
     await executarLicenca(arg('license', 'activate', '--server', a.url, '--code', codigo), d);
-    const token = (await lerArquivoDaLicenca(d.pasta))?.token as string;
+    const token = await tokenDe(a, codigo, a.maquinaA);
     const r = await fetch(`${a.url}/npm/%E0%A4%A`, { headers: { authorization: `Bearer ${token}` } });
     expect(r.status).toBe(404);
   });
@@ -725,7 +735,7 @@ describe('revisão: correções do code review e da revisão de segurança', () 
     expect((await admin(a, ['pacote', 'publicar', repetido])).err).toContain('já foi publicado');
     const d = deps(a, a.maquinaA);
     await executarLicenca(arg('license', 'activate', '--server', a.url, '--code', codigo), d);
-    const token = (await lerArquivoDaLicenca(d.pasta))?.token as string;
+    const token = await tokenDe(a, codigo, a.maquinaA);
     const p = (await (
       await fetch(`${a.url}/npm/@ez-ai%2fempresa`, { headers: { authorization: `Bearer ${token}` } })
     ).json()) as {

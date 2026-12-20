@@ -1,7 +1,7 @@
 // Armazém do servidor de licenças (ADR-0053): um arquivo JSON com trava de arquivo e gravação atômica.
 // Serve a dezenas de clientes por processo; quem precisar de mais troca este módulo por um banco, o resto não muda.
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 export interface Ativacao {
@@ -134,15 +134,21 @@ export class Armazem {
 
 /** Trava de um processo que morreu (neste computador) ou parada há mais de 30 s. */
 async function travaAbandonada(trava: string): Promise<boolean> {
-  const info = await stat(trava).catch(() => undefined);
-  if (info === undefined) return false;
-  if (Date.now() - info.mtimeMs > TRAVA_VELHA_MS) return true;
-  const pid = Number.parseInt((await readFile(trava, 'utf8').catch(() => '')).split(':')[0] ?? '', 10);
-  if (!Number.isInteger(pid) || pid <= 0) return false;
+  // Um handle só: o tamanho, a idade e o conteúdo vêm do mesmo arquivo, sem checar e depois reabrir o caminho.
+  const arquivo = await open(trava, 'r').catch(() => undefined);
+  if (arquivo === undefined) return false;
   try {
-    process.kill(pid, 0);
-    return false;
-  } catch (e: unknown) {
-    return (e as NodeJS.ErrnoException).code === 'ESRCH';
+    const info = await arquivo.stat();
+    if (Date.now() - info.mtimeMs > TRAVA_VELHA_MS) return true;
+    const pid = Number.parseInt((await arquivo.readFile('utf8')).split(':')[0] ?? '', 10);
+    if (!Number.isInteger(pid) || pid <= 0) return false;
+    try {
+      process.kill(pid, 0);
+      return false;
+    } catch (e: unknown) {
+      return (e as NodeJS.ErrnoException).code === 'ESRCH';
+    }
+  } finally {
+    await arquivo.close();
   }
 }
