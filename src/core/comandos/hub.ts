@@ -191,6 +191,10 @@ export async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferenc
   const chaves =
     h.chavesConfiaveis !== undefined ? lerChaves(h.chavesConfiaveis, '--keys') : await carregarChavesDoHub(h.arquivos);
   if (!chaves.ok) problemas.push(chaves.erro);
+  if (h.chavesConfiaveis === undefined && chaves.ok && chaves.chaves !== undefined)
+    avisos.push(
+      'chaves de aprovador lidas da raiz do hub: proteja approver-keys.json (CODEOWNERS ou política do bucket) ou use --keys com o arquivo aprovado no repositório de código',
+    );
   let semChaves = 0;
   let pacotes = 0;
   for (const nome of await repositoriosNaoCadastrados(h.arquivos, hub)) {

@@ -233,7 +233,9 @@ async function donoDaCorrente(arquivos: SistemaDeArquivos, repo: string, chain: 
   let lista: readonly string[];
   try {
     lista = await arquivos.listar(`${PASTA_DOS_RECIBOS}/${repo}/${chain}`, { aoPular: () => undefined });
-  } catch {
+  } catch (e) {
+    // Só "não existe" quer dizer corrente nova; outro erro (permissão, disco) falha fechado.
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return 'sem-dono';
     lista = [];
   }
   const primeiro = [...lista].sort()[0];
@@ -242,7 +244,8 @@ async function donoDaCorrente(arquivos: SistemaDeArquivos, repo: string, chain: 
     // servidor. O administrador migra gravando o recibo do dono (guia de recursos para empresas).
     const arquivosDaCorrente = await arquivos
       .listar(`${PASTA_DOS_REPOSITORIOS}/${repo}/${chain}`, { aoPular: () => undefined })
-      .catch(() => [] as readonly string[]);
+      .catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? ([] as readonly string[]) : undefined));
+    if (arquivosDaCorrente === undefined) return 'sem-dono';
     return arquivosDaCorrente.some((c) => c.endsWith(`/${ARQUIVO_DO_MANIFESTO_DO_PACOTE}`)) ? 'sem-dono' : undefined;
   }
   try {
