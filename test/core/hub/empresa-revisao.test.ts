@@ -110,14 +110,35 @@ describe('revisão de segurança da Sprint 33', () => {
     ).rejects.toThrow(/422.*não confere com as chaves do hub/);
   });
 
-  it('hub sem approver-keys.json avisa que as assinaturas não foram conferidas', async () => {
+  it('hub sem chaves confiáveis falha fechado; --keys de fora do hub vale no lugar', async () => {
+    const real = autenticadorFalso('ec', 'real');
     const h = await hub();
-    await enviarAoHub(await projetoComG1(), h.arquivos, { repo: 'api', dryRun: false });
+    const c = await projetoComG1(real);
+    await enviarAoHub(c, h.arquivos, { repo: 'api', dryRun: false });
     const v = await verificarHub(h);
-    expect(v.code).toBe(0);
-    expect(v.erros.join('\n')).toContain('não foram conferidos');
-    await h.arquivos.gravar('approver-keys.json', '{}');
-    expect((await verificarHub(h)).code).toBe(1);
+    expect(v.code).toBe(1);
+    expect(v.erros.join('\n')).toContain('sem chaves confiáveis');
+    const chaves = await c.arquivos.read('.harness/approver-keys.json');
+    expect((await verificarHub({ ...h, chavesConfiaveis: chaves })).code).toBe(0);
+    // O --keys vence o arquivo do hub: um approver-keys.json plantado no hub não salva a chave forjada.
+    const forjada = autenticadorFalso('ec', 'forjada');
+    const f = await projetoComG1(forjada, 'agente@empresa.com');
+    await h.arquivos.gravar('approver-keys.json', await f.arquivos.read('.harness/approver-keys.json'));
+    await enviarAoHub(f, h.arquivos, { repo: 'api', dryRun: false });
+    expect((await verificarHub({ ...h, chavesConfiaveis: chaves })).code).toBe(1);
+    expect((await verificarHub({ ...h, chavesConfiaveis: '{}' })).erros.join('\n')).toContain('--keys é inválido');
+  });
+
+  it('servidor: corrente que veio do Git (com pacote e sem recibo) não é tomada por ninguém', async () => {
+    const s = await hub();
+    await enviarAoHub(await projetoComG1(), s.arquivos, { repo: 'api', dryRun: false });
+    const manifesto = (await s.arquivos.listar('repos')).find((x) => x.endsWith('manifest.json')) as string;
+    const r = await atenderNoHub(
+      s,
+      { method: 'GET', rota: '/v1/fs/read', parametros: new URLSearchParams({ path: manifesto }) },
+      BOB,
+    );
+    expect(r.status).toBe(403);
   });
 
   it('servidor: a corrente é de quem enviou primeiro; outra pessoa não lê, não lista, não continua', async () => {

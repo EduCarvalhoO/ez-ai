@@ -268,6 +268,7 @@ export async function main(
         arquivos: await criar(lido.project),
         relogio: deps.relogio ?? relogioDoSistema,
         harness: lerVersao(),
+        ...(lido.keys ? { chavesConfiaveis: readFileSync(resolve(lido.keys), 'utf8') } : {}),
       };
       resultado =
         lido.posicionais[0] === 'serve' && lido.posicionais.length === 1
@@ -401,7 +402,7 @@ const USO_DO_HUB = [
   'uso (dentro do clone do hub de auditoria, ou com --project <pasta-do-hub>):',
   '     ez-ai hub init <nome>',
   '     ez-ai hub add <repo> [--description <texto>]',
-  '     ez-ai hub status | verify',
+  '     ez-ai hub status | verify [--keys <approver-keys.json aprovado>]',
   '     ez-ai hub evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD] [--output <pasta>]',
   '     ez-ai hub dashboard [--output <arquivo.html>]',
   '     ez-ai hub serve --config <servidor.json> [--port 8443] [--bind 127.0.0.1] [--tls-cert <pem> --tls-key <pem>]',

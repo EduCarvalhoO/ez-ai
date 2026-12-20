@@ -48,6 +48,11 @@ export interface ContextoDoHub {
   readonly arquivos: SistemaDeArquivos;
   readonly relogio: Relogio;
   readonly harness: string;
+  /**
+   * Texto do arquivo de chaves confiável vindo de fora do hub (`--keys`, por exemplo o `approver-keys.json` da branch
+   * protegida do repositório de código, lido pelo CI). Tem precedência sobre o `approver-keys.json` do hub (ADR-0051).
+   */
+  readonly chavesConfiaveis?: string;
 }
 
 const erro = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
@@ -164,10 +169,17 @@ export async function carregarChavesDoHub(
 ): Promise<{ ok: true; chaves?: ChavesDeAprovadores } | { ok: false; erro: string }> {
   const texto = await lerSeExiste(arquivos, CAMINHO_DAS_CHAVES_DO_HUB);
   if (texto === undefined) return { ok: true };
+  return lerChaves(texto, `${CAMINHO_DAS_CHAVES_DO_HUB} do hub`);
+}
+
+function lerChaves(
+  texto: string,
+  rotulo: string,
+): { ok: true; chaves: ChavesDeAprovadores } | { ok: false; erro: string } {
   const r = validarChaves(texto);
   return r.ok
     ? { ok: true, chaves: r.valor }
-    : { ok: false, erro: `${CAMINHO_DAS_CHAVES_DO_HUB} do hub é inválido: ${r.erros[0]?.mensagem ?? ''}` };
+    : { ok: false, erro: `${rotulo} é inválido: ${r.erros[0]?.mensagem ?? ''}` };
 }
 
 export async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferencia> {
@@ -176,7 +188,8 @@ export async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferenc
   const avisos: string[] = [];
   const correntes: Conferencia['correntes'] = [];
   const gatesAssinados = new Map<string, boolean>();
-  const chaves = await carregarChavesDoHub(h.arquivos);
+  const chaves =
+    h.chavesConfiaveis !== undefined ? lerChaves(h.chavesConfiaveis, '--keys') : await carregarChavesDoHub(h.arquivos);
   if (!chaves.ok) problemas.push(chaves.erro);
   let semChaves = 0;
   let pacotes = 0;
@@ -224,9 +237,10 @@ export async function conferirHub(h: ContextoDoHub, hub: Hub): Promise<Conferenc
       );
     }
   }
+  // Falha fechada: gate que diz ter chave externa sem chave confiável para conferir não passa como conferido.
   if (semChaves > 0)
-    avisos.push(
-      `aviso: ${semChaves} gate(s) assinado(s) com chave externa não foram conferidos: o hub não tem ${CAMINHO_DAS_CHAVES_DO_HUB} (copie para a raiz do hub as chaves aprovadas; veja o guia de recursos para empresas)`,
+    problemas.push(
+      `${semChaves} gate(s) assinado(s) com chave externa sem chaves confiáveis para conferir: ponha no hub o ${CAMINHO_DAS_CHAVES_DO_HUB} aprovado (protegido por review) ou passe --keys`,
     );
   return { linhas, problemas, avisos, correntes, gatesAssinados };
 }

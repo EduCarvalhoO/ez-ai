@@ -234,10 +234,17 @@ async function donoDaCorrente(arquivos: SistemaDeArquivos, repo: string, chain: 
   try {
     lista = await arquivos.listar(`${PASTA_DOS_RECIBOS}/${repo}/${chain}`, { aoPular: () => undefined });
   } catch {
-    return undefined;
+    lista = [];
   }
   const primeiro = [...lista].sort()[0];
-  if (primeiro === undefined) return undefined;
+  if (primeiro === undefined) {
+    // Corrente com pacote fechado e sem recibo (veio de um hub em Git, ou de antes do servidor): ninguém a toma pelo
+    // servidor. O administrador migra gravando o recibo do dono (guia de recursos para empresas).
+    const arquivosDaCorrente = await arquivos
+      .listar(`${PASTA_DOS_REPOSITORIOS}/${repo}/${chain}`, { aoPular: () => undefined })
+      .catch(() => [] as readonly string[]);
+    return arquivosDaCorrente.some((c) => c.endsWith(`/${ARQUIVO_DO_MANIFESTO_DO_PACOTE}`)) ? 'sem-dono' : undefined;
+  }
   try {
     const r = JSON.parse(await arquivos.read(primeiro)) as ReciboDoServidor;
     return `${r.identity.method}:${r.identity.subject}`;
@@ -335,6 +342,9 @@ export async function atenderNoHub(
         : recusa(409, 'já existe; nada é sobrescrito');
     }
     return emSerie(async () => {
+      // Reconfere o dono dentro da fila: dois primeiros envios simultâneos não tomam a mesma corrente.
+      const donoAgora = await donoDaCorrente(h.arquivos, alvo.repo, alvo.chain);
+      if (donoAgora !== undefined && donoAgora !== idDe(quem)) return recusa(403, 'esta corrente é de outra pessoa');
       const corrente = await lerCorrente(comManifesto(h.arquivos, manifesto, corpo), alvo.repo, alvo.chain);
       if (corrente.problemas.length > 0 || corrente.pacotes.at(-1)?.pasta !== alvo.pasta) {
         return recusa(

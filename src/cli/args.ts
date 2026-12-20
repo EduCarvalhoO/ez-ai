@@ -343,7 +343,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--id' && valor !== undefined && (cmd === 'package' || cmd === 'approver'))
       idDoComponente = resto[++i];
     else if (a === '--with-key' && cmd === 'workflow') comChave = true;
-    else if (a === '--keys' && valor !== undefined && cmd === 'audit') chaves = resto[++i];
+    else if (a === '--keys' && valor !== undefined && (cmd === 'audit' || cmd === 'hub')) chaves = resto[++i];
     else if (a === '--owner' && valor !== undefined && cmd === 'approver') dono = resto[++i];
     else if (a === '--config' && valor !== undefined && cmd === 'hub') configuracao = resto[++i];
     else if (a === '--port' && valor !== undefined && cmd === 'hub') porta = Number(resto[++i]);

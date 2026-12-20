@@ -67,6 +67,8 @@ O token fica em `~/.ez-ai/`, fora do projeto. No CI, use `EZ_AI_HUB_TOKEN`.
 4. Depois do merge, copie o `.harness/approver-keys.json` aprovado para a **raiz do hub** (`approver-keys.json`, com commit no hub ou na pasta do servidor). É a cópia que vale: o arquivo do projeto, na máquina do dev, pode ser trocado por um agente; o `hub verify`, o servidor e o painel conferem cada assinatura contra a cópia do hub.
 5. Para obrigar a chave em todo G1/G3: `"approval": { "requireKey": true }` no `.harness/workflow.json` (desligar depois exige review).
 6. Para conferir no repositório: `ez-ai audit approvals --keys <clone-do-hub>/approver-keys.json`. No hub: `ez-ai hub verify`.
+7. **Proteja a cópia do hub.** No hub Git, ponha `approver-keys.json` no `CODEOWNERS` com review obrigatório, e no CI do hub rode `ez-ai hub verify --keys <approver-keys.json do repositório de código, já aprovado>`: assim um dev que commita no hub não planta uma chave. No S3, a política de escrita dos devs vale só para `repos/*`; a raiz fica com o administrador. Com gate assinado e nenhuma chave confiável, o `hub verify` falha (não só avisa).
+8. Corrente vinda do Git para o servidor: ela não tem recibo, então ninguém a continua até o administrador gravar `receipts/<repo>/<corrente>/<pacote>.json` com a identidade do dono.
 
 ## Problemas comuns
 | Sintoma | Causa | O que fazer |
