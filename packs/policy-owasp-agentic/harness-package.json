@@ -4,7 +4,11 @@
   "version": "0.1.0",
   "description": "Regras de policy alinhadas ao OWASP Agentic Skills Top 10 (AST01, AST03, AST05, AST06, AST08)",
   "license": "FSL-1.1-ALv2",
-  "repository": "https://github.com/educarvalhoo/ez-ai",
+  "repository": "https://github.com/educarvalhoo/policy-owasp-agentic",
+  "signature": {
+    "identity": "https://github.com/educarvalhoo/policy-owasp-agentic/.github/workflows/release-assinada.yml@refs/tags/v0.1.0",
+    "issuer": "https://token.actions.githubusercontent.com"
+  },
   "components": [
     {
       "id": "owasp-agentic",

@@ -393,7 +393,7 @@ async function preparar(
       } else {
         lido = await obterPacote(ctx, p.source, p.name, { ...(p.version ? { intervalo: p.version } : {}) });
       }
-      const desvios = conferirManifesto(p, lido.manifesto);
+      const desvios = conferirManifesto(p, lido.manifesto, config.trustedHosts);
       if (desvios.length > 0) {
         erros.push(...desvios.map(e));
         continue;

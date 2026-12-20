@@ -29,7 +29,7 @@ describe('lerCatalogo', () => {
     ['sem lista', JSON.stringify({ catalogVersion: 0 })],
     ['entrada que não é objeto', catalogo(['x'])],
     ['nome inválido', catalogo([entrada({ name: 'semdono' })])],
-    ['repositório de outro host', catalogo([entrada({ repository: 'https://evil.example/ana/x' })])],
+    ['repositório em IP literal', catalogo([entrada({ repository: 'https://10.0.0.1/ana/x' })])],
     ['repositório sem https', catalogo([entrada({ repository: 'http://github.com/ana/x' })])],
     ['repositório de outro dono', catalogo([entrada({ repository: 'https://github.com/outro/x' })])],
     ['repositório que não é texto', catalogo([entrada({ repository: 3 })])],

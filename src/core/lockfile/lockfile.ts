@@ -7,6 +7,7 @@ import { lerOrigem, type Origem } from '../configuracao/origem.js';
 import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
 import { criarValidador } from '../contratos/validar-schema.js';
 import {
+  assinanteDe,
   type Componente,
   componenteDe,
   type Falha,
@@ -64,14 +65,7 @@ function lockfileDe(dado: Json): Lockfile {
           ...(typeof e.tag === 'string' ? { tag: e.tag } : {}),
           ...(typeof e.commit === 'string' ? { commit: e.commit } : {}),
           hash: String(e.hash),
-          ...(e.signature
-            ? {
-                signature: {
-                  identity: String((e.signature as Json).identity),
-                  issuer: String((e.signature as Json).issuer),
-                },
-              }
-            : {}),
+          ...(e.signature ? { signature: assinanteDe(e.signature as Json) } : {}),
           ownApprovals: lista<Json>(e.ownApprovals).map((a) => ({
             id: String(a.id),
             fingerprint: String(a.fingerprint),

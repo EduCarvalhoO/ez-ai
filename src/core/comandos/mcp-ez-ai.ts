@@ -12,6 +12,7 @@ import type { Contexto, ResultadoDoComando } from './base.js';
 import { relatarCusto } from './custo.js';
 import { diagnosticar, listar, planejar, validar } from './leitura.js';
 import { conferirFichaDoProjeto, gerarFicha } from './perfil.js';
+import { adicionarAoPacote, conferirPacote, mostrarGuia, novoPacote } from './pacote.js';
 import { escanear } from './scan.js';
 import { clarificarSpec, rastrearSpec } from './spec.js';
 import {
@@ -141,6 +142,34 @@ export const FERRAMENTAS_DO_EZ_AI = [
     description: 'Varre o conteúdo de pacotes atrás de risco. Equivale a "ez-ai scan".',
     inputSchema: objeto({ target: texto }),
   },
+  {
+    name: 'ez_pacote_guia',
+    description:
+      'Ajuda sobre pacotes da empresa: criar, publicar, allowedSources, assinatura, raízes de confiança, GitHub Enterprise/espelho, catálogo. Chame quando a pessoa perguntar como configurar ou publicar pacotes. Tópicos: overview, publish, sources, signing, trust-roots, hosts, catalog, components. Equivale a "ez-ai package guide".',
+    inputSchema: objeto({ topic: texto }),
+  },
+  {
+    name: 'ez_pacote_criar',
+    description:
+      'Cria o esqueleto de um pacote da empresa numa pasta do projeto (manifesto, README e workflow de assinatura). Use quando a pessoa quiser compartilhar skills/agentes com a empresa e ainda não houver pacote. Equivale a "ez-ai package new".',
+    inputSchema: objeto({ folder: texto, name: texto, repository: texto, trustRoot: texto, description: texto }, [
+      'folder',
+      'name',
+      'repository',
+    ]),
+  },
+  {
+    name: 'ez_pacote_adicionar',
+    description:
+      'Copia uma skill (pasta com SKILL.md), um agente ou uma instrução para o pacote e registra no manifesto. Use quando a pessoa disser "criei a skill X e quero pôr nos pacotes da empresa". Depois chame ez_pacote_conferir. Equivale a "ez-ai package add".',
+    inputSchema: objeto({ folder: texto, source: texto, type: texto, id: texto }, ['folder', 'source']),
+  },
+  {
+    name: 'ez_pacote_conferir',
+    description:
+      'Laudo "pronto para publicar?" de um pacote: manifesto, componentes, scan, qualidade, assinatura e origem. Cada erro vem com o conserto. Equivale a "ez-ai package check".',
+    inputSchema: objeto({ folder: texto }, ['folder']),
+  },
 ] as const;
 
 const AJUDA = [
@@ -153,6 +182,8 @@ const AJUDA = [
   '- "essa ficha está completa?" -> ez_documento',
   '- "o que vai mudar se eu aplicar?" -> ez_plano',
   '- "quanto gastamos?" -> ez_custo',
+  '- "criei a skill X e quero pôr nos pacotes da empresa" -> ez_pacote_adicionar (ou ez_pacote_criar se não houver pacote), depois ez_pacote_conferir, depois mostre ez_pacote_guia { topic: publish }',
+  '- "como configuro/publico pacotes, assinatura, GitHub Enterprise?" -> ez_pacote_guia',
   '- "aprove o plano" / "aprove a entrega" -> ez_aprovar { item, step: G1 ou G3 }: a pessoa vê um diálogo e clica; sem clique nada é gravado',
   'Só na CLI (exigem pessoa): add, remove, apply, update, export, import, audit repair e a decisão depois de uma escala.',
   'Os portões continuam valendo: a ferramenta recusa o que o comando recusaria.',
@@ -258,6 +289,43 @@ export async function chamarFerramentaDoEzAi(
       );
     case 'ez_scan':
       return comoTexto(await escanear(ctx, cadeia(a.target) ? { alvo: cadeia(a.target) as string } : {}));
+    case 'ez_pacote_guia':
+      return comoTexto(mostrarGuia(cadeia(a.topic)));
+    case 'ez_pacote_criar': {
+      const [pasta, nome, repositorio] = [a.folder, a.name, a.repository].map(cadeia);
+      if (!pasta || !nome || !repositorio) return recusa('"folder", "name" e "repository" são obrigatórios.');
+      const raiz = cadeia(a.trustRoot);
+      const descricao = cadeia(a.description);
+      return comoTexto(
+        await novoPacote(ctx, {
+          pasta,
+          name: nome,
+          repository: repositorio,
+          dryRun: false,
+          ...(raiz ? { trustRoot: raiz } : {}),
+          ...(descricao ? { description: descricao } : {}),
+        }),
+      );
+    }
+    case 'ez_pacote_adicionar': {
+      const [pasta, origem] = [a.folder, a.source].map(cadeia);
+      if (!pasta || !origem) return recusa('"folder" e "source" são obrigatórios.');
+      const tipo = cadeia(a.type);
+      const id = cadeia(a.id);
+      return comoTexto(
+        await adicionarAoPacote(ctx, {
+          pasta,
+          origem,
+          dryRun: false,
+          ...(tipo ? { type: tipo } : {}),
+          ...(id ? { id } : {}),
+        }),
+      );
+    }
+    case 'ez_pacote_conferir': {
+      const pasta = cadeia(a.folder);
+      return pasta ? comoTexto(await conferirPacote(ctx, pasta)) : recusa('"folder" é obrigatório.');
+    }
     default:
       return undefined;
   }

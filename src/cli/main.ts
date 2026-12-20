@@ -6,7 +6,7 @@ import { adapterAgentsMd } from '../adapters/agents-md/index.js';
 import { adapterClaudeCode } from '../adapters/claude-code/index.js';
 import { adapterCopilot } from '../adapters/copilot/index.js';
 import { verificar } from '../core/comandos/verificar.js';
-import type { Contexto, ContextoDe, ContextoDoHub, Relogio, SistemaDeArquivos } from '../core/index.js';
+import type { Contexto, ContextoDe, ContextoDoHub, LeitorDaBase, Relogio, SistemaDeArquivos } from '../core/index.js';
 import {
   adicionar,
   aplicar,
@@ -45,6 +45,13 @@ import {
   listarWorkspace,
   mapaDaBase,
   matrizPublica,
+  validarConfiguracao,
+  adicionarAoPacote,
+  assinarPacote,
+  conferirPacote,
+  mostrarGuia,
+  novoPacote,
+  VARIAVEL_DA_CHAVE,
   type OpcoesDeInstalacao,
   planejar,
   procurarPacotes,
@@ -75,6 +82,7 @@ import {
   criarIdentidade,
   criarIndiceSqlite,
   criarLeitorDaBase,
+  API_DO_GHES,
   criarProvedorDoPr,
   criarVerificadorSigstore,
   relogioDoSistema,
@@ -108,6 +116,60 @@ function opcoesDeInstalacao(a: Argumentos): OpcoesDeInstalacao {
     details: a.details,
     dryRun: a.dryRun,
   };
+}
+
+/**
+ * API do GitHub Enterprise Server para o job de servidor (ADR-0050): só quando `GITHUB_API_URL` (o runner do GHES
+ * define) aponta para um host `ghes` declarado na configuração da BASE. A head não decide para onde o token vai.
+ */
+export async function apiDoGhes(base: LeitorDaBase, url: string | undefined): Promise<string | undefined> {
+  if (url === undefined || url === '' || url === 'https://api.github.com') return undefined;
+  const host = API_DO_GHES.exec(url)?.[1];
+  const texto = await base.read('.harness/config.json');
+  const config = texto === undefined ? undefined : validarConfiguracao(texto);
+  if (
+    host === undefined ||
+    !config?.ok ||
+    !config.valor.trustedHosts.some((h) => h.host === host && h.kind === 'ghes')
+  ) {
+    throw new Error(`GITHUB_API_URL "${url}" não é a API de um host "ghes" declarado na configuração da base.`);
+  }
+  return url;
+}
+
+const USO_DO_PACOTE = [
+  'uso: ez-ai package new <pasta> --name <login/pacote> --repository <url> [--trust-root <raiz>]',
+  '     ez-ai package add <pasta> <arquivo-ou-pasta-da-skill> [--type <tipo>] [--id <id>]',
+  '     ez-ai package check <pasta> | sign <pasta> | guide [tópico]',
+];
+
+function comandoDePacote(ctx: Contexto, a: Argumentos): Promise<ResultadoDoComando> {
+  const [sub, pasta, origem] = a.posicionais;
+  if (sub === 'guide' && origem === undefined) return Promise.resolve(mostrarGuia(pasta));
+  if (sub === 'check' && pasta && origem === undefined) return conferirPacote(ctx, pasta);
+  if (sub === 'sign' && pasta && origem === undefined) {
+    return assinarPacote(ctx, pasta, process.env[VARIAVEL_DA_CHAVE]);
+  }
+  if (sub === 'new' && pasta && origem === undefined && a.name && a.repository) {
+    return novoPacote(ctx, {
+      pasta,
+      name: a.name,
+      repository: a.repository,
+      dryRun: a.dryRun,
+      ...(a.description ? { description: a.description } : {}),
+      ...(a.trustRoot ? { trustRoot: a.trustRoot } : {}),
+    });
+  }
+  if (sub === 'add' && pasta && origem) {
+    return adicionarAoPacote(ctx, {
+      pasta,
+      origem,
+      dryRun: a.dryRun,
+      ...(a.type ? { type: a.type } : {}),
+      ...(a.id ? { id: a.id } : {}),
+    });
+  }
+  return Promise.resolve({ code: 1, output: [], erros: USO_DO_PACOTE });
 }
 
 /** Liga as camadas reais ao núcleo (só src/cli compõe as camadas). */
@@ -179,7 +241,10 @@ export async function main(
         return 2;
       }
       const criar = deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p)));
-      resultado = await verificarEvidencia(await criar(pasta), lido.expect);
+      const emissor = lido.key
+        ? { verificador: criarVerificadorSigstore(), chavePublica: readFileSync(resolve(lido.key), 'utf8') }
+        : undefined;
+      resultado = await verificarEvidencia(await criar(pasta), lido.expect, emissor);
       for (const l of resultado.output) saidas.stdout(`${l}\n`);
       for (const l of resultado.erros) saidas.stderr(`${l}\n`);
       return resultado.code;
@@ -380,17 +445,21 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       return listar(ctx);
     case 'validate':
       if (a.server) {
-        return validarNoServidor(ctx, {
-          base: criarLeitorDaBase(a.base ?? '', ctx.arquivos.raiz),
-          pr: criarProvedorDoPr({
-            repository: a.repo ?? '',
-            ...(a.pr !== undefined ? { pr: a.pr } : {}),
-            ...(a.sha ? { sha: a.sha } : {}),
-            token: process.env.GITHUB_TOKEN ?? '',
+        const base = criarLeitorDaBase(a.base ?? '', ctx.arquivos.raiz);
+        return apiDoGhes(base, process.env.GITHUB_API_URL).then((api) =>
+          validarNoServidor(ctx, {
+            base,
+            pr: criarProvedorDoPr({
+              repository: a.repo ?? '',
+              ...(a.pr !== undefined ? { pr: a.pr } : {}),
+              ...(a.sha ? { sha: a.sha } : {}),
+              token: process.env.GITHUB_TOKEN ?? '',
+              ...(api ? { api } : {}),
+            }),
+            requireEvidence: a.requireEvidence,
+            checksExigidos: a.checks,
           }),
-          requireEvidence: a.requireEvidence,
-          checksExigidos: a.checks,
-        });
+        );
       }
       return validar(ctx, { ci: a.ci, requireEvidence: a.requireEvidence });
     case 'plan':
@@ -440,6 +509,7 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       return a.posicionais.length === 0
         ? gerarEvidencia(ctx, {
             dryRun: a.dryRun,
+            ...(a.sign ? { chaveDeAssinatura: process.env[VARIAVEL_DA_CHAVE] ?? '' } : {}),
             ...(a.from ? { from: a.from } : {}),
             ...(a.to ? { to: a.to } : {}),
             ...(a.output ? { output: a.output } : {}),
@@ -455,6 +525,8 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       return Promise.resolve({ code: 1, output: [], erros: USO_DO_HUB });
     case 'matrix':
       return matrizPublica(ctx);
+    case 'package':
+      return comandoDePacote(ctx, a);
     case 'learn':
       return a.posicionais[0] === 'accept' || a.posicionais[0] === 'reject'
         ? decidirProposta(ctx, a.posicionais[0], a.posicionais[1])

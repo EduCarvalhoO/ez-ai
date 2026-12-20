@@ -55,6 +55,7 @@
 | [0047](0047-evidencia-conformidade-e-workspace.md) | Evidência para auditor, pacotes de policy por norma, matriz pública, leitura do APM e workspace de vários repositórios | Aceito |
 | [0048](0048-endurecimento-pos-code-review.md) | Endurecimento pós code review: último push pelo ruleset, G1/G3 só com terminal e confirmação, log que só acrescenta | Aceito |
 | [0049](0049-hub-de-auditoria-da-empresa.md) | Hub de auditoria da empresa num repositório Git, envio por dev, evidência da empresa e arquivamento com âncora | Aceito |
+| [0050](0050-pacotes-da-empresa-hosts-e-raizes-de-confianca.md) | Pacotes da empresa: hosts confiáveis, raízes de confiança, assinatura por chave, comando `package` e afrouxamento do workflow | Aceito |
 
 ## Decisões em aberto
 

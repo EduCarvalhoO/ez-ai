@@ -5,7 +5,9 @@ import { LIMITES, LIMITES_AJUSTAVEIS } from '../manifesto/schema.js';
 import type { ModoDeBloqueio } from '../seguranca/scan.js';
 import { problemaNoEndpoint } from '../telemetria/endpoint.js';
 import { atendeConfiancaMinima, type NIVEIS_DE_CONFIANCA, nivelDeConfianca } from './confianca.js';
+import { type HostConfiavel, hostConfiavel, partesDaUrl, problemasNosHosts, type TipoDeHost } from './hosts.js';
 import { canonizarRepositorio, lerOrigem, ORIGENS_OFICIAIS, type Origem, pastaDentroDe } from './origem.js';
+import { problemasNasRaizes, type RaizDeConfianca, type TipoDeRaiz } from './raizes.js';
 import { SCHEMA_DA_CONFIGURACAO } from './schema.js';
 
 export type LimiteAjustavel = (typeof LIMITES_AJUSTAVEIS)[number];
@@ -42,10 +44,19 @@ export interface Configuracao {
   /** Catálogo assinado de pacotes (ADR-0039); ausente = `search` indisponível. */
   readonly catalog?: {
     readonly repository: string;
-    readonly repositoryId: string;
-    readonly workflow: string;
+    /** Assinado por workflow: ID do repositório e arquivo do workflow (ADR-0040). */
+    readonly repositoryId?: string;
+    readonly workflow?: string;
+    /** Assinado por raiz de chave da empresa (ADR-0050). */
+    readonly trustRoot?: string;
     readonly minVersion?: string;
   };
+  /** Hosts Git confiáveis além do github.com (ADR-0050). */
+  readonly trustedHosts: readonly HostConfiavel[];
+  /** Raízes de confiança da assinatura além do Sigstore público (ADR-0050). */
+  readonly trustRoots: readonly RaizDeConfianca[];
+  /** Sigstore público aceito (padrão `true`). */
+  readonly publicSigstore: boolean;
 }
 
 type Json = Record<string, unknown>;
@@ -92,15 +103,36 @@ function configuracaoDe(dado: Json): Configuracao {
       ? {
           catalog: {
             repository: canonizarRepositorio(String((dado.catalog as Json).repository)),
-            repositoryId: String((dado.catalog as Json).repositoryId),
-            workflow: String((dado.catalog as Json).workflow),
-            ...(typeof (dado.catalog as Json).minVersion === 'string'
-              ? { minVersion: String((dado.catalog as Json).minVersion) }
-              : {}),
+            ...textos(dado.catalog as Json, ['repositoryId', 'workflow', 'trustRoot', 'minVersion']),
           },
         }
       : {}),
+    trustedHosts: hostsDe(dado.trustedHosts),
+    trustRoots: raizesDe(dado.trustRoots),
+    publicSigstore: dado.publicSigstore !== false,
   };
+}
+
+/** Copia só os campos de texto presentes. */
+function textos(o: Json, chaves: readonly string[]): Record<string, string> {
+  return Object.fromEntries(chaves.filter((k) => typeof o[k] === 'string').map((k) => [k, String(o[k])]));
+}
+
+function hostsDe(dado: unknown): HostConfiavel[] {
+  return lista<Json>(dado).map((h) => ({
+    host: String(h.host),
+    kind: String(h.kind) as TipoDeHost,
+    ...(typeof h.mirrorOf === 'string' ? { mirrorOf: h.mirrorOf } : {}),
+  }));
+}
+
+function raizesDe(dado: unknown): RaizDeConfianca[] {
+  return lista<Json>(dado).map((r) => ({
+    name: String(r.name),
+    kind: String(r.kind) as TipoDeRaiz,
+    file: String(r.file),
+    owners: lista<unknown>(r.owners).map((o) => canonizarRepositorio(String(o))),
+  }));
 }
 
 function telemetriaDe(t: Json): NonNullable<Configuracao['telemetry']> {
@@ -128,11 +160,43 @@ function regrasSemanticas(dado: Json, config: Configuracao): ErroDeContrato[] {
   const erros: ErroDeContrato[] = [];
   const falha: Falha = (caminho, regra, mensagem) => erros.push({ caminho, rule: regra, mensagem });
 
+  for (const p of problemasNosHosts(config.trustedHosts))
+    falha(`/trustedHosts/${p.indice}`, 'host-confiavel', p.mensagem);
+  for (const p of problemasNasRaizes(config.trustRoots))
+    falha(`/trustRoots/${p.indice}`, 'raiz-de-confianca', p.mensagem);
+  // Host fora da lista: só o github.com e os declarados em `trustedHosts` (ADR-0050).
+  const hostRecusado = (url: string): string | undefined => {
+    const partes = partesDaUrl(url);
+    if (!partes || hostConfiavel(partes.host, config.trustedHosts)) return undefined;
+    return `o host "${partes.host}" não é confiável; declare-o em "trustedHosts" (GitHub Enterprise ou espelho interno) ou use github.com`;
+  };
+  if (!config.publicSigstore && config.trustRoots.length === 0) {
+    falha(
+      '/publicSigstore',
+      'sem-raiz',
+      'com "publicSigstore": false é preciso declarar ao menos uma raiz em "trustRoots"',
+    );
+  }
+  if (config.catalog) {
+    const noHost = hostRecusado(config.catalog.repository);
+    if (noHost) falha('/catalog/repository', 'host-confiavel', noHost);
+    const raiz = config.catalog.trustRoot;
+    if (raiz !== undefined && !config.trustRoots.some((r) => r.name === raiz && r.kind === 'key')) {
+      falha(
+        '/catalog/trustRoot',
+        'raiz-de-confianca',
+        `"${raiz}" precisa ser uma raiz "key" declarada em "trustRoots"`,
+      );
+    }
+  }
+
   const permitidas = new Set<string>();
   lista<string>(dado.allowedSources).forEach((texto, i) => {
     const { source: origem, problema } = lerOrigem(String(texto));
     if (problema) falha(`/allowedSources/${i}`, 'url-canonica', problema);
     if (origem.type !== 'github') return;
+    const noHost = hostRecusado(origem.url);
+    if (noHost) falha(`/allowedSources/${i}`, 'host-confiavel', noHost);
     if (permitidas.has(origem.url)) {
       falha(`/allowedSources/${i}`, 'origem-repetida', `"${texto}" repete outra origem (a caixa não conta)`);
     }

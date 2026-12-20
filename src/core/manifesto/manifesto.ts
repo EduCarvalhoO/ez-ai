@@ -1,5 +1,6 @@
 // Validação do manifesto de pacote v0 (docs/specs/manifesto-de-pacote.md): bytes → JSON seguro → schema →
 // regras semânticas → objeto tipado montado campo a campo. Sem I/O: recebe o texto já lido.
+import type { IdentidadeAssinante } from '../assinatura/assinatura.js';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
 import { criarValidador, type ValidarContraSchema } from '../contratos/validar-schema.js';
@@ -51,7 +52,11 @@ export interface Manifesto {
   readonly license: string;
   readonly repository: string;
   /** Autodeclarada: não prova nada até a verificação Sigstore da F7. */
-  readonly signature?: { readonly identity: string; readonly issuer: string };
+  /**
+   * Assinante declarado. Por workflow: `identity` + `issuer` (e `trustRoot` quando é um Sigstore privado). Por chave da
+   * empresa: só `trustRoot`; a leitura normaliza para `identity` `key:<raiz>` e `issuer` `key` (ADR-0050).
+   */
+  readonly signature?: IdentidadeAssinante;
   readonly compatibility?: { readonly harness?: string; readonly environments?: readonly Ambiente[] };
   readonly components: readonly Componente[];
 }
@@ -165,6 +170,14 @@ export function componenteDe(valor: unknown): Componente {
   };
 }
 
+/** Lê o assinante (manifesto ou lockfile), normalizando a forma só-chave. */
+export function assinanteDe(a: Json): IdentidadeAssinante {
+  const raiz = typeof a.trustRoot === 'string' ? a.trustRoot : undefined;
+  if (raiz !== undefined && typeof a.identity !== 'string')
+    return { identity: `key:${raiz}`, issuer: 'key', trustRoot: raiz };
+  return { identity: String(a.identity), issuer: String(a.issuer), ...(raiz !== undefined ? { trustRoot: raiz } : {}) };
+}
+
 function manifestoDe(dado: Json): Manifesto {
   const nome = String(dado.name);
   const [login = '', pacote = ''] = nome.split('/');
@@ -179,7 +192,7 @@ function manifestoDe(dado: Json): Manifesto {
     description: String(dado.description),
     license: String(dado.license),
     repository: String(dado.repository),
-    ...(assinatura ? { signature: { identity: String(assinatura.identity), issuer: String(assinatura.issuer) } } : {}),
+    ...(assinatura ? { signature: assinanteDe(assinatura) } : {}),
     ...(compat
       ? {
           compatibility: {
@@ -203,14 +216,17 @@ export function problemaNoNomeDoPacote(pacote: string): string | undefined {
   return undefined;
 }
 
-/** Separa `https://github.com/<login>/<repo>` (já aceito pelo schema) e confere a forma canônica. */
-export function partesDoRepositorio(url: string): { login: string; repo: string; problema?: string } {
-  const partes = /^https:\/\/github\.com\/([a-z0-9-]+)\/([A-Za-z0-9._-]+)$/.exec(url);
-  if (!partes) return { login: '', repo: '', problema: 'use exatamente https://github.com/<login>/<repo>' };
-  const [, login = '', repo = ''] = partes;
-  if (repo === '.' || repo === '..') return { login, repo, problema: 'nome de repositório inválido' };
-  if (repo.toLowerCase().endsWith('.git')) return { login, repo, problema: 'use a URL sem o sufixo .git' };
-  return { login, repo };
+/**
+ * Separa `https://<host>/<login>/<repo>` (já aceito pelo schema) e confere a forma canônica. O host pode ser o
+ * github.com ou outro; se é confiável, decide a configuração (`trustedHosts`, ADR-0050).
+ */
+export function partesDoRepositorio(url: string): { login: string; repo: string; host: string; problema?: string } {
+  const partes = /^https:\/\/([a-z0-9.-]+)\/([a-z0-9-]+)\/([A-Za-z0-9._-]+)$/.exec(url);
+  if (!partes) return { login: '', repo: '', host: '', problema: 'use exatamente https://<host>/<login>/<repo>' };
+  const [, host = '', login = '', repo = ''] = partes;
+  if (repo === '.' || repo === '..') return { login, repo, host, problema: 'nome de repositório inválido' };
+  if (repo.toLowerCase().endsWith('.git')) return { login, repo, host, problema: 'use a URL sem o sufixo .git' };
+  return { login, repo, host };
 }
 
 function regrasSemanticas(m: Manifesto): ErroDeContrato[] {
@@ -219,12 +235,16 @@ function regrasSemanticas(m: Manifesto): ErroDeContrato[] {
 
   const noNome = problemaNoNomeDoPacote(m.package);
   if (noNome) falha('/name', 'nome-de-pasta', noNome);
-  const { login: donoRepo, repo, problema } = partesDoRepositorio(m.repository);
+  const { login: donoRepo, repo, host, problema } = partesDoRepositorio(m.repository);
   if (donoRepo !== m.login) {
     falha('/repository', 'mesmo-dono', `o repositório precisa ser da conta "${m.login}", dona do pacote (ADR-0017)`);
   }
   if (problema) falha('/repository', 'url-canonica', problema);
-  if (m.signature && !m.signature.identity.startsWith(`https://github.com/${donoRepo}/${repo}/.github/workflows/`)) {
+  if (
+    m.signature &&
+    m.signature.trustRoot === undefined &&
+    !m.signature.identity.startsWith(`https://${host}/${donoRepo}/${repo}/.github/workflows/`)
+  ) {
     falha(
       '/signature/identity',
       'mesmo-repositorio',

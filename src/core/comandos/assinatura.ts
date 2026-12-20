@@ -1,5 +1,13 @@
 // Decisão de assinatura no `add`/`apply`/`update`/`validate` (ADR-0035). Uma regra só, usada pelos quatro comandos.
-import { conferirAssinatura, descreverAssinatura, type IdentidadeAssinante } from '../assinatura/assinatura.js';
+import {
+  assinanteEstavel,
+  type ConfiancaDoProjeto,
+  conferirAssinatura,
+  descreverAssinatura,
+  type IdentidadeAssinante,
+  type RaizCarregada,
+} from '../assinatura/assinatura.js';
+import { LIMITE_DO_ARQUIVO_DA_RAIZ } from '../configuracao/raizes.js';
 import type { Configuracao } from '../configuracao/configuracao.js';
 import type { Origem } from '../configuracao/origem.js';
 import { problemaNaPastaLocal } from '../configuracao/origem.js';
@@ -8,7 +16,7 @@ import { arquivosParaHash } from '../lockfile/integridade.js';
 import type { PacoteTravado } from '../lockfile/lockfile.js';
 import type { Manifesto } from '../manifesto/manifesto.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
-import { type Contexto, lerPastaLocal, type ResultadoDoComando } from './base.js';
+import { type Contexto, lerPastaLocal, lerSeExiste, type ResultadoDoComando } from './base.js';
 
 const e = escaparInvisiveis;
 
@@ -16,6 +24,32 @@ export interface DecisaoDeAssinatura {
   /** Assinante conferido agora; vai para o lockfile. Ausente = pacote sem assinatura válida (nível comunidade). */
   readonly signature?: IdentidadeAssinante;
   readonly erros: readonly string[];
+}
+
+/**
+ * Lê os arquivos das raízes de `trustRoots` (ADR-0050). Arquivo ausente, grande demais ou vazio vira erro: a raiz foi
+ * declarada e não pode ser ignorada em silêncio (falha fechada).
+ */
+export async function carregarConfianca(
+  ctx: Contexto,
+  config: Configuracao,
+): Promise<
+  { readonly ok: true; readonly valor: ConfiancaDoProjeto } | { readonly ok: false; readonly erros: string[] }
+> {
+  const raizes: RaizCarregada[] = [];
+  const erros: string[] = [];
+  for (const raiz of config.trustRoots) {
+    const conteudo = await lerSeExiste(ctx.arquivos, raiz.file);
+    if (conteudo === undefined) erros.push(`raiz "${e(raiz.name)}": ${e(raiz.file)} não existe.`);
+    else if (conteudo.length > LIMITE_DO_ARQUIVO_DA_RAIZ || conteudo.trim() === '') {
+      erros.push(`raiz "${e(raiz.name)}": ${e(raiz.file)} vazio ou maior que ${LIMITE_DO_ARQUIVO_DA_RAIZ} caracteres.`);
+    } else raizes.push({ ...raiz, conteudo });
+  }
+  if (erros.length > 0) return { ok: false, erros };
+  return {
+    ok: true,
+    valor: { hosts: config.trustedHosts, publicSigstore: config.publicSigstore, raizes },
+  };
 }
 
 /**
@@ -35,15 +69,24 @@ export async function decidirAssinatura(
   lido: { readonly manifesto: Manifesto; readonly arquivos: ReadonlyMap<string, string>; readonly hash: string },
 ): Promise<DecisaoDeAssinatura> {
   if (origem.type !== 'github') return { erros: [] };
-  const r = await conferirAssinatura(ctx.verificador, origem, lido.manifesto, lido.arquivos, lido.hash);
+  const confianca = await carregarConfianca(ctx, config);
+  if (!confianca.ok) return { erros: confianca.erros };
+  const r = await conferirAssinatura(
+    ctx.verificador,
+    origem,
+    lido.manifesto,
+    lido.arquivos,
+    lido.hash,
+    confianca.valor,
+  );
   const exige = config.minTrust === 'verified' || config.minTrust === 'official';
   if (r.estado === 'verificada') {
     const antes = travado?.signature;
-    // O ref (`@refs/tags/vX`) muda a cada versão; o assinante é o repositório + o arquivo do workflow.
-    if (antes && antes.identity.split('@')[0] !== r.signature.identity.split('@')[0]) {
+    // O ref (`@refs/tags/vX`) muda a cada versão; o assinante é o repositório + o arquivo do workflow + a raiz.
+    if (antes && assinanteEstavel(antes) !== assinanteEstavel(r.signature)) {
       return {
         erros: [
-          `${e(nome)}: o assinante mudou de "${e(antes.identity)}" para "${e(r.signature.identity)}"; troca de dono exige aprovação explícita (faça "remove" e depois "add").`,
+          `${e(nome)}: o assinante mudou de "${e(assinanteEstavel(antes))}" para "${e(assinanteEstavel(r.signature))}"; troca de dono ou de raiz exige aprovação explícita (faça "remove" e depois "add").`,
         ],
       };
     }

@@ -1,7 +1,8 @@
 // Verificador Sigstore (ADR-0035). Só confere um bundle contra a raiz de confiança fixada no código: sem rede,
 // sem TUF, sem assinar. O artefato assinado é o hash do conteúdo do pacote (texto `sha256:<hex>`).
+import { createPublicKey } from 'node:crypto';
 import type { Verifier } from '@sigstore/verify';
-import type { PedidoDeVerificacao, VerificadorDeAssinatura } from '../core/index.js';
+import { type PedidoDeVerificacao, TIPOS_DE_CHAVE, type VerificadorDeAssinatura } from '../core/index.js';
 import { RAIZ_DE_CONFIANCA_JSON } from './raiz-de-confianca.js';
 
 export interface OpcoesDoVerificador {
@@ -48,26 +49,66 @@ export function oidDoCommit(commit: string): { oid: { id: number[] }; value: Buf
   };
 }
 
+// Raiz vazia (sem CA, logs nem TSA): só a chave da empresa conta. Uma assinatura com certificado não fecha a cadeia.
+const RAIZ_SO_CHAVE = JSON.stringify({
+  mediaType: 'application/vnd.dev.sigstore.trustedroot+json;version=0.1',
+  tlogs: [],
+  certificateAuthorities: [],
+  ctlogs: [],
+  timestampAuthorities: [],
+});
+
 export function criarVerificadorSigstore(o: OpcoesDoVerificador = {}): VerificadorDeAssinatura {
-  let verificador: Verifier | undefined;
+  // Um verificador por raiz (pelo conteúdo): a pública fixada no código e as da empresa, lidas de `.harness/trust/`.
+  const cache = new Map<string, Verifier>();
   // As bibliotecas carregam só quando há o que verificar: o @sigstore/verify pede Node >= 22.22.2, e num Node mais
   // antigo a importação falha aqui dentro (vira recusa) em vez de derrubar a CLI inteira.
-  const obter = async () => {
+  const obter = async (raiz: PedidoDeVerificacao['raiz']) => {
     const { bundleFromJSON } = await import('@sigstore/bundle');
     const verify = await import('@sigstore/verify');
     // O JSON da raiz traz bytes em base64; o verificador espera a mensagem protobuf com Buffers e datas.
     const { TrustedRoot } = await import('@sigstore/protobuf-specs');
-    verificador ??= new verify.Verifier(
-      verify.toTrustMaterial(TrustedRoot.fromJSON(JSON.parse(o.raiz ?? RAIZ_DE_CONFIANCA_JSON))),
-    );
-    return { bundleFromJSON, toSignedEntity: verify.toSignedEntity, verificador };
+    const chave = raiz ? `${raiz.kind}:${raiz.conteudo}` : 'publica';
+    let v = cache.get(chave);
+    if (!v) {
+      if (raiz?.kind === 'key') {
+        const publica = createPublicKey(raiz.conteudo);
+        if (publica.type !== 'public') throw new Error('a raiz de chave precisa ser uma chave PÚBLICA (PEM)');
+        if (!TIPOS_DE_CHAVE.includes(publica.asymmetricKeyType ?? '')) {
+          throw new Error('a raiz de chave precisa ser EC (P-256) ou RSA');
+        }
+        // Chave da empresa sem log de transparência nem carimbo de tempo: a assinatura vale pela chave só.
+        v = new verify.Verifier(
+          verify.toTrustMaterial(TrustedRoot.fromJSON(JSON.parse(RAIZ_SO_CHAVE)), () => ({
+            publicKey: publica,
+            validFor: () => true,
+          })),
+          { tlogThreshold: 0, ctlogThreshold: 0, timestampThreshold: 0 },
+        );
+      } else {
+        const json = raiz?.kind === 'sigstore' ? raiz.conteudo : (o.raiz ?? RAIZ_DE_CONFIANCA_JSON);
+        v = new verify.Verifier(verify.toTrustMaterial(TrustedRoot.fromJSON(JSON.parse(json))));
+      }
+      cache.set(chave, v);
+    }
+    return { bundleFromJSON, toSignedEntity: verify.toSignedEntity, verificador: v };
   };
   return {
     async verificar(pedido: PedidoDeVerificacao) {
       try {
-        const { bundleFromJSON, toSignedEntity, verificador: v } = await obter();
+        const { bundleFromJSON, toSignedEntity, verificador: v } = await obter(pedido.raiz);
         const bundle = bundleFromJSON(JSON.parse(pedido.bundle));
+        // Só assinatura de mensagem: um envelope DSSE (atestação in-toto) é verificado pelo próprio payload e não pelo
+        // artefato, então valeria para qualquer conteúdo (revisão de segurança da Sprint 32).
+        if (bundle.content.$case !== 'messageSignature')
+          throw new Error('o bundle não é assinatura de mensagem (DSSE recusado)');
         const entidade = toSignedEntity(bundle, Buffer.from(pedido.artefato, 'utf8'));
+        if (pedido.raiz?.kind === 'key') {
+          // Só bundle de chave (dica de chave pública), nunca certificado: a política de identidade não se aplica.
+          if (bundle.verificationMaterial.content.$case !== 'publicKey') throw new Error('o bundle não é de chave');
+          v.verify(entidade);
+          return { ok: true as const };
+        }
         // Identidade e emissor exatos (sem regex): o certificado precisa ser do workflow esperado.
         v.verify(entidade, {
           // O @sigstore/verify trata o valor como regex sem âncora: escapa e ancora para valer só a identidade inteira.

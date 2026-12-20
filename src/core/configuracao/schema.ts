@@ -13,6 +13,8 @@ import {
 } from '../manifesto/schema.js';
 import { MODOS_DE_BLOQUEIO } from '../seguranca/scan.js';
 import { NIVEIS_DE_CONFIANCA } from './confianca.js';
+import { PADRAO_HOST, TIPOS_DE_HOST } from './hosts.js';
+import { TIPOS_DE_RAIZ } from './raizes.js';
 
 export const ID_DO_SCHEMA_DA_CONFIGURACAO =
   'https://raw.githubusercontent.com/EduCarvalhoO/ez-ai/main/schemas/config.v0.schema.json';
@@ -23,12 +25,17 @@ export const NOME_DE_PACOTE = {
   maxLength: 104,
   pattern: `^${PADRAO_LOGIN}/${PADRAO_PACOTE}$`,
 } as const;
-/** Repositório do GitHub na forma do `repositorio` do manifesto. */
+/**
+ * Repositório Git na forma do `repository` do manifesto: o github.com ou um host confiável declarado em `trustedHosts`
+ * (ADR-0050); o host é conferido na validação semântica.
+ */
 export const ORIGEM_GITHUB = {
   type: 'string',
-  maxLength: 160,
-  pattern: `^https://github\\.com/${PADRAO_LOGIN}/${PADRAO_REPO}$`,
+  maxLength: 220,
+  pattern: `^https://${PADRAO_HOST}/${PADRAO_LOGIN}/${PADRAO_REPO}$`,
 } as const;
+/** Nome de raiz de confiança: minúsculas, dígitos e hífen. */
+export const NOME_DE_RAIZ = { type: 'string', pattern: '^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$' } as const;
 /** `local:<caminho relativo>`; as regras de segmento ficam na validação semântica. */
 export const ORIGEM_LOCAL = {
   type: 'string',
@@ -109,17 +116,59 @@ export const SCHEMA_DA_CONFIGURACAO = {
     catalog: {
       type: 'object',
       additionalProperties: false,
-      required: ['repository', 'repositoryId', 'workflow'],
+      required: ['repository'],
+      // Assinado por workflow (ID do repositório + arquivo do workflow) ou por uma raiz de chave da empresa.
+      anyOf: [{ required: ['repositoryId', 'workflow'] }, { required: ['trustRoot'] }],
       properties: {
-        repository: { type: 'string', pattern: `^https://github\\.com/${PADRAO_LOGIN}/${PADRAO_REPO}$` },
+        repository: ORIGEM_GITHUB,
         // ID numérico imutável do repositório (GitHub `databaseId`), que o certificado Sigstore carrega: renomear ou
         // recriar o repositório com o mesmo nome não herda a confiança.
         repositoryId: { type: 'string', pattern: '^[1-9][0-9]{0,19}$' },
         workflow: { type: 'string', pattern: '^[A-Za-z0-9._-]{1,100}\\.ya?ml$' },
         // Piso de versão: o `search` recusa um catálogo de tag menor (defesa contra voltar a uma versão antiga assinada).
         minVersion: { type: 'string', pattern: '^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$' },
+        // Raiz de chave da empresa que assina o catálogo (ADR-0050), no lugar do workflow do GitHub público.
+        trustRoot: NOME_DE_RAIZ,
       },
     },
+    // Hosts Git além do github.com (ADR-0050): GitHub Enterprise Server ou espelho interno. Sem isto, só github.com.
+    trustedHosts: {
+      type: 'array',
+      maxItems: 20,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['host', 'kind'],
+        properties: {
+          host: { type: 'string', maxLength: 200, pattern: `^${PADRAO_HOST}$` },
+          kind: { enum: TIPOS_DE_HOST },
+          mirrorOf: { type: 'string', maxLength: 200, pattern: `^${PADRAO_HOST}$` },
+        },
+      },
+    },
+    // Raízes de confiança da assinatura além do Sigstore público (ADR-0050).
+    trustRoots: {
+      type: 'array',
+      maxItems: 20,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'kind', 'file'],
+        properties: {
+          name: NOME_DE_RAIZ,
+          kind: { enum: TIPOS_DE_RAIZ },
+          file: { type: 'string', maxLength: 200, pattern: '^\\.harness/trust/[A-Za-z0-9._-]{1,100}$' },
+          owners: {
+            type: 'array',
+            maxItems: 50,
+            uniqueItems: true,
+            items: { type: 'string', maxLength: 260, pattern: `^https://${PADRAO_HOST}/${PADRAO_LOGIN}$` },
+          },
+        },
+      },
+    },
+    // `false` desliga o Sigstore público: só as raízes de `trustRoots` valem (empresa com repositório privado).
+    publicSigstore: { type: 'boolean' },
     limits: {
       type: 'object',
       additionalProperties: false,

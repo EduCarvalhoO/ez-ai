@@ -24,7 +24,8 @@ function lerPasta(pasta: string): Map<string, string> {
 
 // Metas numéricas do ADR-0039. Subir um teto exige justificar no PR.
 const METAS = {
-  pacoteOficial: { limpos: 9, tokensDeMetadadosMax: 700, tokensDeCorpoMax: 3500 },
+  // Sprint 32 (ADR-0050): +2 skills (pacotes-da-empresa, ajuda-ez-ai) subiram limpos e o teto de tokens.
+  pacoteOficial: { limpos: 11, tokensDeMetadadosMax: 900, tokensDeCorpoMax: 4200 },
   repository: { components: 14, errosMax: 0, avisosMax: 0 },
   scripts: { errosMax: 0 },
 };
