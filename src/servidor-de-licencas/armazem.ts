@@ -1,5 +1,6 @@
 // Armazém do servidor de licenças (ADR-0053): um arquivo JSON com trava de arquivo e gravação atômica.
 // Serve a dezenas de clientes por processo; quem precisar de mais troca este módulo por um banco, o resto não muda.
+import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
@@ -103,19 +104,16 @@ export class Armazem {
 
   private async comTrava<T>(fn: (dados: Dados) => T | Promise<T>): Promise<T> {
     const trava = `${this.arquivo}.lock`;
+    const meu = `${process.pid}:${randomBytes(8).toString('hex')}`;
     await mkdir(dirname(this.arquivo), { recursive: true, mode: 0o700 });
     const limite = Date.now() + ESPERA_DA_TRAVA_MS;
     for (;;) {
       try {
-        await writeFile(trava, String(process.pid), { flag: 'wx', mode: 0o600 });
+        await writeFile(trava, meu, { flag: 'wx', mode: 0o600 });
         break;
       } catch (e: unknown) {
         if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-        const idade = await stat(trava).then(
-          (s) => Date.now() - s.mtimeMs,
-          () => 0,
-        );
-        if (idade > TRAVA_VELHA_MS) await rm(trava, { force: true });
+        if (await travaAbandonada(trava)) await rm(trava, { force: true });
         else if (Date.now() > limite) throw new Error('o armazém de licenças está ocupado; tente de novo');
         else await dormir(25);
       }
@@ -128,7 +126,23 @@ export class Armazem {
       await rename(temporario, this.arquivo);
       return resultado;
     } finally {
-      await rm(trava, { force: true });
+      // Só solta a trava que é sua: uma trava velha apagada por outro processo não leva a dele junto.
+      if ((await readFile(trava, 'utf8').catch(() => '')) === meu) await rm(trava, { force: true });
     }
+  }
+}
+
+/** Trava de um processo que morreu (neste computador) ou parada há mais de 30 s. */
+async function travaAbandonada(trava: string): Promise<boolean> {
+  const info = await stat(trava).catch(() => undefined);
+  if (info === undefined) return false;
+  if (Date.now() - info.mtimeMs > TRAVA_VELHA_MS) return true;
+  const pid = Number.parseInt((await readFile(trava, 'utf8').catch(() => '')).split(':')[0] ?? '', 10);
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (e: unknown) {
+    return (e as NodeJS.ErrnoException).code === 'ESRCH';
   }
 }

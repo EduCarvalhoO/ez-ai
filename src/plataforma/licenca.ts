@@ -93,7 +93,12 @@ async function identificadorDoSistema(): Promise<string | undefined> {
  * sorteado uma vez e guardado na pasta de estado. Nunca é enviado em claro: só a impressão (sha256).
  */
 export async function identificadorDaMaquina(pasta: string): Promise<string> {
-  const doSistema = await identificadorDoSistema();
+  let doSistema = await identificadorDoSistema();
+  if (!doSistema && process.platform !== 'linux') {
+    // Windows e macOS sempre têm identificador: uma falha de consulta (tempo, política) não vira máquina nova.
+    doSistema = await identificadorDoSistema();
+    if (!doSistema) throw new Error('não consegui ler o identificador desta máquina (tente de novo)');
+  }
   if (doSistema) return doSistema;
   const caminho = join(pasta, ARQUIVO_DA_MAQUINA);
   const guardado = (await readFile(caminho, 'utf8').catch(() => '')).trim();
@@ -144,8 +149,17 @@ export const chamarServidorDeLicencas: ChamarServidorDeLicencas = async (servido
     redirect: 'error',
     signal: AbortSignal.timeout(PRAZO_DA_CHAMADA_MS),
   });
-  const bytes = Buffer.from(await resposta.arrayBuffer());
-  if (bytes.length > LIMITE_DA_RESPOSTA) throw new Error('resposta grande demais do servidor de licenças');
+  const partes: Buffer[] = [];
+  let total = 0;
+  if (resposta.body) {
+    for await (const parte of resposta.body) {
+      total += parte.length;
+      // Para de ler assim que passa do teto: um servidor hostil não enche a memória.
+      if (total > LIMITE_DA_RESPOSTA) throw new Error('resposta grande demais do servidor de licenças');
+      partes.push(Buffer.from(parte));
+    }
+  }
+  const bytes = Buffer.concat(partes);
   let json: unknown;
   try {
     json = JSON.parse(bytes.toString('utf8'));

@@ -46,7 +46,7 @@ scp .tmp/license-signing-key.pem usuario@IP-DO-SERVIDOR:~/ez-ai/ops/licencas/dad
 ```bash
 cd ~/ez-ai/ops/licencas
 sudo chown 1000:1000 dados/license-signing-key.pem && chmod 600 dados/license-signing-key.pem
-openssl rand -hex 32          # copie o resultado: é o segredo do webhook da Efí
+openssl rand -hex 32          # copie o resultado: é o segredo do webhook da Efí (o servidor recusa segredo com menos de 32 caracteres ou o texto do exemplo)
 nano dados/servidor.json      # troque urlPublica (https://licencas.seudominio.com.br) e segredoDoWebhook
 nano Caddyfile                # troque licencas.SEU-DOMINIO.com.br pelo seu domínio
 ```

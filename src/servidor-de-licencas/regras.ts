@@ -122,15 +122,26 @@ export function ativar(
   return { ok: true, valor: { licenca: emitir(e, cliente, plano, pedido.maquina, id) } };
 }
 
-/** Confere uma licença emitida por este servidor e a ativação dela. `tolerancia`: aceita até o fim da tolerância. */
-function conferir(
-  dados: Dados,
-  e: Emissor,
-  licenca: unknown,
-  tolerancia: boolean,
-): Resultado<{ cliente: Cliente; plano: Plano; dados: DadosDaLicenca }> {
+const publicas = new WeakMap<Emissor, string>();
+function chavesDoEmissor(e: Emissor): { kid: string; pem: string }[] {
+  let pem = publicas.get(e);
+  if (pem === undefined) {
+    pem = chavePublicaDe(e.chavePrivadaPem);
+    publicas.set(e, pem);
+  }
+  return [{ kid: e.config.kid, pem }];
+}
+
+interface Localizada {
+  readonly cliente: Cliente;
+  readonly plano: Plano;
+  readonly dados: DadosDaLicenca;
+}
+
+/** Assinatura, ativação ainda existente e plano: o que vale para qualquer pedido com uma licença. */
+function localizar(dados: Dados, e: Emissor, licenca: unknown): Resultado<Localizada> {
   if (typeof licenca !== 'string') return recusa(400, 'licença ausente');
-  const lida = lerLicenca(licenca, [{ kid: e.config.kid, pem: chavePublicaDe(e.chavePrivadaPem) }]);
+  const lida = lerLicenca(licenca, chavesDoEmissor(e));
   if (!lida.ok) return recusa(403, 'licença inválida');
   const cliente = dados.clientes[lida.dados.cliente];
   const ativacao = cliente?.ativacoes[lida.dados.maquina];
@@ -139,13 +150,27 @@ function conferir(
   }
   const plano = planoDe(e.config, cliente);
   if (plano === undefined) return recusa(500, 'plano do cliente não existe na configuração do servidor');
+  return { ok: true, valor: { cliente, plano, dados: lida.dados } };
+}
+
+/** A licença já passou do vencimento mais a tolerância: papel dela como senha (registro, desativação) acabou. */
+function vencidaDeVez(l: Localizada, e: Emissor): boolean {
+  return Date.parse(l.dados.expiraEm) + l.dados.toleranciaDias * UM_DIA < e.agora().getTime();
+}
+
+/** Confere uma licença emitida por este servidor e o pagamento. `tolerancia`: aceita até o fim da tolerância. */
+function conferir(dados: Dados, e: Emissor, licenca: unknown, tolerancia: boolean): Resultado<Localizada> {
+  const l = localizar(dados, e, licenca);
+  if (!l.ok) return l;
+  const { cliente, plano } = l.valor;
   if (cliente.suspenso) return recusa(402, 'conta suspensa; fale com o suporte');
   const agora = e.agora().getTime();
   const folga = tolerancia ? plano.toleranciaDias * UM_DIA : 0;
   if (cliente.pagoAte === null || Date.parse(cliente.pagoAte) + folga <= agora) {
     return recusa(402, 'pagamento pendente: pague o próximo período e a licença volta a renovar sozinha');
   }
-  return { ok: true, valor: { cliente, plano, dados: lida.dados } };
+  if (tolerancia && vencidaDeVez(l.valor, e)) return recusa(403, 'licença vencida: renove ou ative de novo');
+  return l;
 }
 
 export function renovar(armazem: Armazem, dados: Dados, e: Emissor, licenca: unknown): Resultado<{ licenca: string }> {
@@ -159,20 +184,13 @@ export function renovar(armazem: Armazem, dados: Dados, e: Emissor, licenca: unk
   return { ok: true, valor: { licenca: emitir(e, cliente, plano, antiga.maquina, antiga.id) } };
 }
 
+/** Devolver a vaga vale mesmo sem pagamento em dia, mas não com uma licença vencida de vez (vazada num log, por exemplo). */
 export function desativar(armazem: Armazem, dados: Dados, e: Emissor, licenca: unknown): Resultado<{ ok: true }> {
-  const c = conferir(dados, e, licenca, true);
-  if (!c.ok && c.status !== 402) return c;
-  // Mesmo sem pagamento em dia, quem quer devolver a vaga pode (conferir() já checou a assinatura e a ativação).
-  const lida =
-    typeof licenca === 'string'
-      ? lerLicenca(licenca, [{ kid: e.config.kid, pem: chavePublicaDe(e.chavePrivadaPem) }])
-      : undefined;
-  if (!lida?.ok) return recusa(403, 'licença inválida');
-  const cliente = dados.clientes[lida.dados.cliente];
-  if (cliente?.ativacoes[lida.dados.maquina]?.id === lida.dados.id) {
-    delete cliente.ativacoes[lida.dados.maquina];
-    armazem.registrar(dados, 'desativacao', cliente.id);
-  }
+  const l = localizar(dados, e, licenca);
+  if (!l.ok) return l;
+  if (vencidaDeVez(l.valor, e)) return recusa(403, 'licença vencida: peça ao suporte para liberar a vaga');
+  delete l.valor.cliente.ativacoes[l.valor.dados.maquina];
+  armazem.registrar(dados, 'desativacao', l.valor.cliente.id);
   return { ok: true, valor: { ok: true } };
 }
 
@@ -204,7 +222,10 @@ export function confirmarPix(
       ignorados++;
       continue;
     }
-    if (cobranca.valor !== undefined && (p.valor === undefined || Number(p.valor) < Number(cobranca.valor))) {
+    if (
+      cobranca.valor !== undefined &&
+      (p.valor === undefined || !Number.isFinite(Number(p.valor)) || Number(p.valor) < Number(cobranca.valor))
+    ) {
       armazem.registrar(dados, 'pix-valor-menor', cliente.id, p.txid);
       ignorados++;
       continue;

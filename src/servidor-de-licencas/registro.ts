@@ -1,7 +1,7 @@
 // Registro privado do pacote de empresa (ADR-0053): o mínimo do protocolo do npm (packument + tarball) para
 // `npm install @ez-ai/empresa` com a licença como senha (`_authToken` no .npmrc).
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
@@ -50,7 +50,7 @@ export function lerManifestoDoTarball(tgz: Buffer): Record<string, unknown> {
   throw new Error('o tarball não tem package/package.json');
 }
 
-/** Admin: confere o tarball e o guarda na pasta de pacotes com o manifesto ao lado. */
+/** Admin: confere o tarball e o guarda na pasta de pacotes com o manifesto e os hashes ao lado. Nunca sobrescreve. */
 export async function publicarTarball(pasta: string, nomeEsperado: string, arquivoTgz: string): Promise<string> {
   const bytes = await readFile(arquivoTgz);
   const manifesto = lerManifestoDoTarball(bytes);
@@ -59,9 +59,30 @@ export async function publicarTarball(pasta: string, nomeEsperado: string, arqui
   const versao = manifesto.version;
   if (typeof versao !== 'string' || !SEMVER.test(versao)) throw new Error('versão do pacote inválida');
   await mkdir(pasta, { recursive: true, mode: 0o700 });
-  await copyFile(arquivoTgz, join(pasta, `${base(nomeEsperado)}-${versao}.tgz`));
+  const destino = join(pasta, `${base(nomeEsperado)}-${versao}.tgz`);
+  // Republicar a mesma versão mudaria a integridade que os clientes já viram (EINTEGRITY): suba uma versão nova.
+  if (
+    await stat(destino).then(
+      () => true,
+      () => false,
+    )
+  )
+    throw new Error(`${nomeEsperado}@${versao} já foi publicado; publique uma versão nova`);
   const util = Object.fromEntries(CAMPOS.filter((c) => manifesto[c] !== undefined).map((c) => [c, manifesto[c]]));
-  await writeFile(join(pasta, `${base(nomeEsperado)}-${versao}.json`), `${JSON.stringify(util, null, 2)}\n`);
+  const sidecar = {
+    ...util,
+    _hashes: {
+      shasum: createHash('sha1').update(bytes).digest('hex'),
+      integrity: `sha512-${createHash('sha512').update(bytes).digest('base64')}`,
+    },
+  };
+  // O manifesto vai primeiro: o tarball é o que torna a versão visível, então um corte no meio não deixa versão pela metade.
+  const temporarioDoJson = join(pasta, `.${base(nomeEsperado)}-${versao}.json.tmp`);
+  await writeFile(temporarioDoJson, `${JSON.stringify(sidecar, null, 2)}\n`);
+  await rename(temporarioDoJson, join(pasta, `${base(nomeEsperado)}-${versao}.json`));
+  const temporarioDoTgz = join(pasta, `.${base(nomeEsperado)}-${versao}.tgz.tmp`);
+  await copyFile(arquivoTgz, temporarioDoTgz);
+  await rename(temporarioDoTgz, destino);
   return versao;
 }
 
@@ -69,6 +90,10 @@ export interface RegistroDePacotes {
   readonly packument: () => Promise<Record<string, unknown> | undefined>;
   /** Bytes do tarball de uma versão; só abre arquivos cujo nome sai da lista da pasta (nunca do pedido). */
   readonly tarball: (versao: string) => Promise<Buffer | undefined>;
+}
+
+function comparar(a: string, b: string): number {
+  return a.localeCompare(b, 'en', { numeric: true });
 }
 
 export function criarRegistro(pasta: string, nome: string, urlPublica: string): RegistroDePacotes {
@@ -85,22 +110,22 @@ export function criarRegistro(pasta: string, nome: string, urlPublica: string): 
       const lista = await versoes();
       if (lista.length === 0) return undefined;
       const mapa: Record<string, unknown> = {};
+      const curto = nome.split('/').pop() ?? nome;
       for (const v of lista) {
-        const bytes = await readFile(join(pasta, `${prefixo}${v}.tgz`));
-        const manifesto: unknown = JSON.parse(await readFile(join(pasta, `${prefixo}${v}.json`), 'utf8'));
-        const curto = nome.split('/').pop() ?? nome;
+        const { _hashes, ...manifesto } = JSON.parse(
+          await readFile(join(pasta, `${prefixo}${v}.json`), 'utf8'),
+        ) as Record<string, unknown>;
         mapa[v] = {
-          ...(manifesto as Record<string, unknown>),
+          ...manifesto,
           _id: `${nome}@${v}`,
-          dist: {
-            shasum: createHash('sha1').update(bytes).digest('hex'),
-            integrity: `sha512-${createHash('sha512').update(bytes).digest('base64')}`,
-            tarball: `${urlPublica}/npm/${nome}/-/${curto}-${v}.tgz`,
-          },
+          dist: { ...(_hashes as object), tarball: `${urlPublica}/npm/${nome}/-/${curto}-${v}.tgz` },
         };
       }
-      const ordenadas = lista.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-      return { name: nome, 'dist-tags': { latest: ordenadas[ordenadas.length - 1] }, versions: mapa };
+      // "latest" é a maior versão estável; pré-release só vira latest se não houver nenhuma estável.
+      const estaveis = lista.filter((v) => !v.includes('-')).sort(comparar);
+      const todas = [...lista].sort(comparar);
+      const latest = estaveis[estaveis.length - 1] ?? todas[todas.length - 1];
+      return { name: nome, 'dist-tags': { latest }, versions: mapa };
     },
     tarball: async (versao) => {
       if (!(await versoes()).includes(versao)) return undefined;

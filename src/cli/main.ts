@@ -93,7 +93,7 @@ import {
 } from '../plataforma/index.js';
 import { type Argumentos, lerArgumentos, USO } from './args.js';
 import { gravarConsumoDoTranscript } from './consumo.js';
-import { executarLicenca, negar, portaoDeLicencaPadrao, recursoExigido } from './licenca.js';
+import { executarLicenca, negar, normasNovas, portaoDeLicencaPadrao, recursoExigido } from './licenca.js';
 import { type DependenciasDaSessao, executarHookDeSessao, lembretes } from './sessao.js';
 import {
   abrirHubDoRepositorio,
@@ -308,6 +308,14 @@ export async function main(
       return resultado.code;
     }
     const ctx = await deps.criarContexto(lido.project);
+    if ((lido.command === 'apply' || lido.command === 'update') && (await normasNovas(ctx))) {
+      const decisao = await (deps.licenca ?? portaoDeLicencaPadrao(deps.licencaDeps)).exigir('pacotes-de-conformidade');
+      if (!decisao.ok) {
+        saidas.stderr(`${decisao.mensagem}\n`);
+        return 1;
+      }
+      if (decisao.aviso) saidas.stderr(`${decisao.aviso}\n`);
+    }
     if (lido.command === 'knowledge' && lido.posicionais[0] === 'serve' && lido.posicionais.length === 1) {
       const linhas = deps.linhasDeEntrada ?? (() => createInterface({ input: process.stdin, crlfDelay: Infinity }));
       await servirMcp(ctx, linhas(), saidas.stdout);

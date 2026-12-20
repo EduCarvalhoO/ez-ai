@@ -10,9 +10,11 @@ import {
   decidirPortao,
   impressaoDaMaquina,
   lerLicenca,
+  type Contexto,
   type Recurso,
   type ResultadoDoComando,
 } from '../core/index.js';
+import { CAMINHO_DA_CONFIGURACAO, CAMINHO_DO_LOCKFILE } from '../core/comandos/base.js';
 import {
   apagarArquivoDaLicenca,
   type ArquivoDaLicenca,
@@ -84,7 +86,10 @@ async function carregar(r: Resolvidas): Promise<Carregada> {
 
 function mensagemDoServidor(corpo: unknown, padrao: string): string {
   if (typeof corpo === 'object' && corpo !== null && 'erro' in corpo && typeof corpo.erro === 'string') {
-    return corpo.erro.slice(0, 300);
+    // O texto vem do servidor (que pode ser falso): sem caracteres de controle, para não injetar sequências no terminal.
+    return Array.from(corpo.erro.slice(0, 300))
+      .filter((c) => c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127)
+      .join('');
   }
   return padrao;
 }
@@ -207,21 +212,36 @@ export function ehPacoteDeConformidade(texto: string): boolean {
   return ultimo !== undefined && PACOTES_DE_CONFORMIDADE.includes(ultimo);
 }
 
+const SUBCOMANDOS_PAGOS_DO_HUB = ['init', 'add', 'dashboard', 'serve', 'token', 'fetch'];
+
+/**
+ * Pacotes de norma que o `apply`/`update` vão adquirir agora: citados na configuração e ainda fora do lockfile.
+ * Quem já os tem instalados segue usando (o portão é na aquisição, ADR-0053). Reconhece pelo nome, não por fork.
+ */
+export async function normasNovas(ctx: Contexto): Promise<boolean> {
+  const ler = async (c: string) => (await ctx.arquivos.read(c).catch(() => undefined)) ?? '';
+  const config = await ler(CAMINHO_DA_CONFIGURACAO);
+  const trava = await ler(CAMINHO_DO_LOCKFILE);
+  const nomes = (t: string) =>
+    new Set((t.match(/policy-(?:owasp-agentic|iso27001|soc2)/gi) ?? []).map((n) => n.toLowerCase()));
+  const noLock = nomes(trava);
+  return [...nomes(config)].some((n) => !noLock.has(n));
+}
+
 /** Qual recurso pago o comando usa, se algum. Função pura: só olha os argumentos. */
 export function recursoExigido(a: Argumentos): Recurso | undefined {
   const [sub] = a.posicionais;
   switch (a.command) {
     case 'hub':
-      return 'hub';
+      // Conferir o que já existe (status, verify, evidence) é grátis: o auditor e o CI do hub não pagam para ler.
+      return sub !== undefined && SUBCOMANDOS_PAGOS_DO_HUB.includes(sub) ? 'hub' : undefined;
     case 'audit':
-      if (sub === 'ship' || sub === 'archive') return 'hub';
-      return sub === 'sync' ? 'envio-automatico' : undefined;
+      // `audit sync` fica de fora: sem licença o envio automático só avisa (enviarAutomaticamente), nunca falha.
+      return sub === 'ship' || sub === 'archive' ? 'hub' : undefined;
     case 'login':
       return sub === undefined ? 'oidc' : undefined;
     case 'approver':
       return sub === 'enroll' ? 'chave-externa' : undefined;
-    case 'workflow':
-      return a.withKey ? 'chave-externa' : undefined;
     case 'evidence':
       return a.sign && sub !== 'verify' ? 'relatorio-assinado' : undefined;
     case 'add':

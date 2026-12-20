@@ -45,7 +45,7 @@ function lerCorpo(req: IncomingMessage): Promise<unknown> {
       total += p.length;
       if (total > LIMITE_DO_CORPO) {
         falha(new Error('corpo grande demais'));
-        req.destroy();
+        req.pause();
         return;
       }
       partes.push(p);
@@ -140,6 +140,10 @@ export function criarServidorDeLicencas(o: OpcoesDoServidor): Server {
 
   async function rotaDaEfi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
     const { segredoDoWebhook, ipsPermitidos } = o.config.efi;
+    if (!dentroDoLimite(`efi:${ipDe(req)}`, o.config.limitePorMinuto * 10)) {
+      responder(res, 429, { erro: 'muitos pedidos' });
+      return;
+    }
     const hmac = url.searchParams.get('hmac') ?? '';
     // Webhook desligado (sem segredo) ou segredo errado: 404, sem dizer qual dos dois.
     if (segredoDoWebhook === '' || !iguais(hmac, segredoDoWebhook)) {
@@ -169,12 +173,18 @@ export function criarServidorDeLicencas(o: OpcoesDoServidor): Server {
     const aut = token === undefined ? undefined : autorizarRegistro(dados, emissor, token);
     if (aut === undefined || !aut.ok) {
       res.setHeader('www-authenticate', 'Bearer realm="ez-ai"');
-      responder(res, aut && aut.status === 402 ? 402 : 401, {
+      responder(res, aut && !aut.ok && aut.status !== 403 ? aut.status : 401, {
         erro: aut && !aut.ok ? aut.erro : 'licença necessária (npm: _authToken)',
       });
       return;
     }
-    const nome = decodeURIComponent(caminho.slice('/npm/'.length));
+    let nome: string;
+    try {
+      nome = decodeURIComponent(caminho.slice('/npm/'.length));
+    } catch {
+      responder(res, 404, { erro: 'não encontrado' });
+      return;
+    }
     const curto = o.config.pacote.split('/').pop() ?? o.config.pacote;
     if (nome === o.config.pacote) {
       const p = await registro.packument();
@@ -213,10 +223,12 @@ export function criarServidorDeLicencas(o: OpcoesDoServidor): Server {
         return;
       }
       const msg = e instanceof Error ? e.message : '';
-      const ruim = msg === 'JSON inválido' || msg === 'corpo grande demais';
+      const grande = msg === 'corpo grande demais';
+      const ruim = msg === 'JSON inválido' || grande;
       // Erro interno nunca vaza detalhe para fora; o motivo vai para o log do processo.
       if (!ruim) process.stderr.write(`erro interno: ${msg}\n`);
-      responder(res, ruim ? 400 : 500, { erro: ruim ? msg : 'erro interno' });
+      res.setHeader('connection', 'close');
+      responder(res, grande ? 413 : ruim ? 400 : 500, { erro: ruim ? msg : 'erro interno' });
     });
   });
   servidor.requestTimeout = 15_000;

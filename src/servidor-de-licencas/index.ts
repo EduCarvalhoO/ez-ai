@@ -109,6 +109,11 @@ export async function principal(
       if (cliente === undefined) throw new Error(`cliente "${alvo ?? ''}" não existe (veja "cliente listar")`);
       if (sub === 'cobranca') {
         const txid = opcao(args, 'txid');
+        const valor = opcao(args, 'valor');
+        if (valor !== undefined && !/^\d+(\.\d{1,2})?$/.test(valor))
+          throw new Error('--valor precisa ser em reais com ponto, ex.: 49.90');
+        if (txid && Object.hasOwn(cliente.cobrancas, txid))
+          throw new Error('esse txid já foi registrado; use um txid novo para cada cobrança');
         if (!txid || !/^[A-Za-z0-9]{26,35}$/.test(txid))
           throw new Error('--txid precisa ter 26 a 35 letras e números (padrão do Pix)');
         cliente.cobrancas[txid] = {

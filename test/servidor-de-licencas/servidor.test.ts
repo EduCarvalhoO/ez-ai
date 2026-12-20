@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -7,14 +7,15 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { lerArgumentos } from '../../src/cli/args.js';
-import { criarPortaoDeLicenca, executarLicenca } from '../../src/cli/licenca.js';
+import { criarPortaoDeLicenca, executarLicenca, recursoExigido } from '../../src/cli/licenca.js';
 import { main } from '../../src/cli/main.js';
 import { chavePublicaDe, impressaoDaMaquina } from '../../src/core/licenca/licenca.js';
 import { Armazem } from '../../src/servidor-de-licencas/armazem.js';
 import { principal } from '../../src/servidor-de-licencas/index.js';
 import { criarServidorDeLicencas } from '../../src/servidor-de-licencas/servidor.js';
 import { lerConfiguracao } from '../../src/servidor-de-licencas/config.js';
-import { lerArquivoDaLicenca } from '../../src/plataforma/licenca.js';
+import { chamarServidorDeLicencas, lerArquivoDaLicenca } from '../../src/plataforma/licenca.js';
+import type { Contexto } from '../../src/core/index.js';
 
 const privada = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 const chaves = [{ kid: 'k1', pem: chavePublicaDe(privada) }];
@@ -62,7 +63,7 @@ async function subir(extra: Record<string, unknown> = {}): Promise<Ambiente> {
     kid: 'k1',
     urlPublica: url,
     planos: { empresa: { maxAtivacoes: 2, validadeDias: 30, toleranciaDias: 5 } },
-    efi: { segredoDoWebhook: 'segredo-do-webhook', ipsPermitidos: [], periodoDias: 30 },
+    efi: { segredoDoWebhook: 'segredo-do-webhook-com-mais-de-32-caracteres', ipsPermitidos: [], periodoDias: 30 },
     limitePorMinuto: 1000,
     ...extra,
   };
@@ -209,7 +210,6 @@ describe('servidor de licenças: ciclo de vida da licença', () => {
     writeFileSync(join(dB.pasta, 'license.json'), JSON.stringify(copiada));
     const r = await criarPortaoDeLicenca(dB).exigir('hub');
     expect(r).toMatchObject({ ok: false, mensagem: expect.stringContaining('outra máquina') });
-    // E o servidor também recusa renovar a licença de A a partir de B? Ele só confere a licença e a ativação de A.
     expect((await executarLicenca(arg('license', 'status'), dB)).code).toBe(1);
   });
 
@@ -330,7 +330,7 @@ describe('servidor de licenças: proteção da API', () => {
       method: 'POST',
       body: JSON.stringify({ x: 'a'.repeat(70_000) }),
     }).catch(() => undefined);
-    expect(grande === undefined || grande.status === 400).toBe(true);
+    expect(grande?.status).toBe(413);
     expect((await fetch(`${b.url}/healthz`)).status).toBe(200);
     expect((await fetch(`${b.url}/qualquer`)).status).toBe(404);
   });
@@ -363,14 +363,16 @@ describe('servidor de licenças: webhook de pagamento (Efí Pix)', () => {
     const a = await subir();
     const { id, codigo } = await novaConta(a, false);
     expect((await admin(a, ['cliente', 'cobranca', id, '--txid', TXID, '--valor', '49.90'])).code).toBe(0);
-    const url = '/webhook/efi?hmac=segredo-do-webhook&ignorar=';
+    const url = '/webhook/efi?hmac=segredo-do-webhook-com-mais-de-32-caracteres&ignorar=';
     expect((await post(a.url, url, pix({ valor: '10.00' }))).status).toBe(200);
     expect(
       (await executarLicenca(arg('license', 'activate', '--server', a.url, '--code', codigo), deps(a, a.maquinaA)))
         .erros[0],
     ).toContain('pendente');
     expect((await post(a.url, url, pix())).status).toBe(200);
-    expect((await post(a.url, '/webhook/efi/pix?hmac=segredo-do-webhook', pix())).status).toBe(200); // repetição
+    expect(
+      (await post(a.url, '/webhook/efi/pix?hmac=segredo-do-webhook-com-mais-de-32-caracteres', pix())).status,
+    ).toBe(200); // repetição
     expect((await post(a.url, url, pix({ txid: 'ZZZZZZZZZZZZZZZZZZZZZZZZZZ' }))).status).toBe(200);
     const lista = (await admin(a, ['cliente', 'listar'])).out;
     expect(lista).toContain('pagoAte=2027-01-19');
@@ -387,11 +389,20 @@ describe('servidor de licenças: webhook de pagamento (Efí Pix)', () => {
     const desligado = await subir({ efi: { segredoDoWebhook: '', ipsPermitidos: [], periodoDias: 30 } });
     expect((await post(desligado.url, '/webhook/efi?hmac=', pix())).status).toBe(404);
     const ipErrado = await subir({
-      efi: { segredoDoWebhook: 's', ipsPermitidos: ['34.193.116.226'], periodoDias: 30 },
+      efi: {
+        segredoDoWebhook: 'segredo-do-webhook-com-mais-de-32-caracteres',
+        ipsPermitidos: ['34.193.116.226'],
+        periodoDias: 30,
+      },
     });
-    expect((await post(ipErrado.url, '/webhook/efi?hmac=s', pix())).status).toBe(403);
+    expect(
+      (await post(ipErrado.url, '/webhook/efi?hmac=segredo-do-webhook-com-mais-de-32-caracteres', pix())).status,
+    ).toBe(403);
     // Corpo de teste da Efí (sem "pix") só responde 200.
-    expect((await post(a.url, '/webhook/efi?hmac=segredo-do-webhook', { evento: 'teste_webhook' })).status).toBe(200);
+    expect(
+      (await post(a.url, '/webhook/efi?hmac=segredo-do-webhook-com-mais-de-32-caracteres', { evento: 'teste_webhook' }))
+        .status,
+    ).toBe(200);
   });
 });
 
@@ -488,7 +499,6 @@ describe('servidor de licenças: registro privado do pacote', () => {
     expect((await admin(a, ['pacote', 'publicar', tgz])).err).toContain('precisa se chamar');
     writeFileSync(tgz, 'nao e gzip');
     expect((await admin(a, ['pacote', 'publicar', tgz])).code).toBe(1);
-    mkdirSync(join(a.raiz, 'dados'), { recursive: true });
   });
 });
 
@@ -546,12 +556,11 @@ describe('CLI: o portão de licença antes dos recursos pagos', () => {
     const a = await subir();
     const d = deps(a, a.maquinaA);
     for (const args of [
-      ['hub', 'status'],
+      ['hub', 'dashboard'],
+      ['hub', 'init', 'acme'],
       ['audit', 'ship'],
-      ['audit', 'sync'],
       ['login'],
       ['approver', 'enroll', '--id', 'a', '--owner', 'a@b.c'],
-      ['workflow', 'step', 'x', 'G1', 'approved', '--agent', 'human', '--with-key'],
       ['evidence', '--sign'],
       ['add', 'https://github.com/educarvalhoo/policy-iso27001'],
       ['setup', '--with', 'policy-soc2'],
@@ -583,8 +592,194 @@ describe('CLI: o portão de licença antes dos recursos pagos', () => {
     const { codigo } = await novaConta(a);
     const d = deps(a, a.maquinaA);
     expect((await executarLicenca(arg('license', 'activate', '--server', a.url, '--code', codigo), d)).code).toBe(0);
-    const r = await rodar(['audit', 'sync'], d);
+    const r = await rodar(['evidence', '--sign'], d);
     expect(r.err).toContain('o comando não devia nem chegar ao projeto');
     expect(r.err).not.toContain('precisa de licença');
+  });
+});
+
+describe('revisão: correções do code review e da revisão de segurança', () => {
+  it('mapa de recursos pagos: o que é leitura de evidência ou aprovação segue grátis', () => {
+    const r = (...a: string[]) => recursoExigido(arg(...a));
+    expect(r('hub', 'status')).toBeUndefined();
+    expect(r('hub', 'verify')).toBeUndefined();
+    expect(r('hub', 'evidence')).toBeUndefined();
+    for (const sub of ['init', 'add', 'dashboard', 'serve', 'token', 'fetch']) expect(r('hub', sub)).toBe('hub');
+    expect(r('audit', 'sync')).toBeUndefined();
+    expect(r('audit', 'ship')).toBe('hub');
+    // Aprovar G1/G3 com a chave já cadastrada nunca fica trancado pela licença (requireKey não pode virar armadilha).
+    expect(r('workflow', 'step', 'x', 'G1', 'verified', '--agent', 'human', '--with-key')).toBeUndefined();
+    expect(r('approver', 'enroll', '--id', 'a', '--owner', 'a@b.c')).toBe('chave-externa');
+    expect(r('apply')).toBeUndefined();
+  });
+
+  it('apply/update recusam pacote de norma novo na configuração, mas deixam passar o que já está instalado', async () => {
+    const a = await subir();
+    const d = deps(a, a.maquinaA);
+    const ctxCom = (config: string, lock: string) =>
+      ({
+        arquivos: {
+          read: async (p: string) => (p.endsWith('config.json') ? config : p.endsWith('lock.json') ? lock : undefined),
+        },
+      }) as unknown as Contexto;
+    const rodarCom = async (config: string, lock: string) => {
+      const err: string[] = [];
+      const c = await main(
+        ['apply'],
+        { stdout: () => {}, stderr: (x) => err.push(x) },
+        {
+          criarContexto: async () => ctxCom(config, lock),
+          licencaDeps: d,
+        },
+      );
+      return { c, err: err.join('') };
+    };
+    const novo = await rodarCom('{"packages":["https://github.com/educarvalhoo/policy-soc2"]}', '{}');
+    expect(novo.c).toBe(1);
+    expect(novo.err).toContain('pacotes-de-conformidade');
+    const jaInstalado = await rodarCom(
+      '{"packages":["https://github.com/educarvalhoo/policy-soc2"]}',
+      '{"packages":{"educarvalhoo/policy-soc2":{}}}',
+    );
+    expect(jaInstalado.err).not.toContain('precisa de licença');
+  });
+
+  it('sem licença o envio automático só avisa e não falha o comando', async () => {
+    const a = await subir();
+    const d = deps(a, a.maquinaA);
+    const ctx = {
+      arquivos: {
+        raiz: '.',
+        read: async (p: string) =>
+          p.endsWith('audit-hub.json')
+            ? JSON.stringify({ destination: { kind: 'server', url: 'https://hub.exemplo.com' }, auto: 'always' })
+            : undefined,
+      },
+    } as unknown as Contexto;
+    const err: string[] = [];
+    const c = await main(
+      ['audit', 'sync'],
+      { stdout: () => {}, stderr: (x) => err.push(x) },
+      { criarContexto: async () => ctx, licencaDeps: d },
+    );
+    expect(c).toBe(0);
+    expect(err.join('')).toMatch(/envio automático parado|aviso/);
+  });
+
+  it('desativar e o registro recusam licença vencida de vez (senha vazada num log não serve mais)', async () => {
+    const a = await subir();
+    const { codigo } = await novaConta(a);
+    const d = deps(a, a.maquinaA);
+    await executarLicenca(arg('license', 'activate', '--server', a.url, '--code', codigo), d);
+    const token = (await lerArquivoDaLicenca(d.pasta))?.token as string;
+    a.relogio.agora = new Date(a.relogio.agora.getTime() + 200 * DIA);
+    const des = await post(a.url, '/v1/deactivate', { licenca: token });
+    expect(des.status).toBe(403);
+    const npm = await fetch(`${a.url}/npm/@ez-ai%2fempresa`, { headers: { authorization: `Bearer ${token}` } });
+    expect([401, 402, 403]).toContain(npm.status);
+  });
+
+  it('o Pix só confirma com valor válido e o admin recusa valor e txid mal formados ou repetidos', async () => {
+    const a = await subir();
+    const { id } = await novaConta(a, false);
+    const TX = 'ab12cd34ef56gh78ij90kl12mn34';
+    expect((await admin(a, ['cliente', 'cobranca', id, '--txid', TX, '--valor', '49,90'])).code).toBe(1);
+    expect((await admin(a, ['cliente', 'cobranca', id, '--txid', TX, '--valor', '49.90'])).code).toBe(0);
+    expect((await admin(a, ['cliente', 'cobranca', id, '--txid', TX])).err).toContain('já foi registrado');
+    const url = `/webhook/efi?hmac=${'segredo-do-webhook-com-mais-de-32-caracteres'}`;
+    await post(a.url, url, { pix: [{ txid: TX, endToEndId: 'E1', valor: 'abc' }] });
+    expect((await admin(a, ['cliente', 'listar'])).out).toContain('pagoAte=-');
+    await post(a.url, url, { pix: [{ txid: TX, endToEndId: 'E1', valor: '49.90' }] });
+    expect((await admin(a, ['cliente', 'listar'])).out).not.toContain('pagoAte=-');
+  });
+
+  it('a configuração exige segredo de webhook forte e recusa campo desconhecido em efi e nos planos', () => {
+    expect(() => lerConfiguracao('{"efi": {"segredoDoWebhook": "curto"}}')).toThrow(/32 caracteres/);
+    expect(() => lerConfiguracao('{"efi": {"segredoDoWebhook": "TROQUE-POR-UM-SEGREDO-LONGO-E-ALEATORIO"}}')).toThrow(
+      /exemplo/,
+    );
+    expect(() => lerConfiguracao('{"efi": {"segredoDoWebhok": "x"}}')).toThrow(/desconhecido em efi/);
+    expect(() => lerConfiguracao('{"planos": {"x": {"maxAtivacao": 3}}}')).toThrow(/desconhecido/);
+    expect(lerConfiguracao('{}').efi.segredoDoWebhook).toBe('');
+  });
+
+  it('caminho malformado no registro responde 404, sem erro interno', async () => {
+    const a = await subir();
+    const { codigo } = await novaConta(a);
+    const d = deps(a, a.maquinaA);
+    await executarLicenca(arg('license', 'activate', '--server', a.url, '--code', codigo), d);
+    const token = (await lerArquivoDaLicenca(d.pasta))?.token as string;
+    const r = await fetch(`${a.url}/npm/%E0%A4%A`, { headers: { authorization: `Bearer ${token}` } });
+    expect(r.status).toBe(404);
+  });
+
+  it('registro: não republica a mesma versão e latest ignora pré-release', async () => {
+    const a = await subir();
+    const { codigo } = await novaConta(a);
+    for (const v of ['1.0.0', '1.1.0-beta.1']) {
+      const tgz = join(a.raiz, `p-${v}.tgz`);
+      writeFileSync(tgz, tarball({ name: '@ez-ai/empresa', version: v }));
+      expect((await admin(a, ['pacote', 'publicar', tgz])).code).toBe(0);
+    }
+    const repetido = join(a.raiz, 'p-1.0.0.tgz');
+    expect((await admin(a, ['pacote', 'publicar', repetido])).err).toContain('já foi publicado');
+    const d = deps(a, a.maquinaA);
+    await executarLicenca(arg('license', 'activate', '--server', a.url, '--code', codigo), d);
+    const token = (await lerArquivoDaLicenca(d.pasta))?.token as string;
+    const p = (await (
+      await fetch(`${a.url}/npm/@ez-ai%2fempresa`, { headers: { authorization: `Bearer ${token}` } })
+    ).json()) as {
+      'dist-tags': { latest: string };
+      versions: Record<string, { dist: { integrity: string } }>;
+    };
+    expect(p['dist-tags'].latest).toBe('1.0.0');
+    expect(p.versions['1.0.0']?.dist.integrity).toMatch(/^sha512-/);
+  });
+});
+
+describe('armazém: trava de arquivo', () => {
+  it('trava de processo morto é retomada na hora e a trava própria é solta', async () => {
+    const raiz = mkdtempSync(join(tmpdir(), 'ez-ai-trava-'));
+    pastas.push(raiz);
+    const arquivo = join(raiz, 'licencas.json');
+    writeFileSync(`${arquivo}.lock`, '2147483646:abc');
+    const armazem = new Armazem(arquivo);
+    const inicio = Date.now();
+    await armazem.transacao((dados) => armazem.registrar(dados, 'x'));
+    expect(Date.now() - inicio).toBeLessThan(2000);
+    expect(existsSync(`${arquivo}.lock`)).toBe(false);
+    // Erro dentro da transação não grava nada e também solta a trava.
+    await expect(
+      armazem.transacao(() => {
+        throw new Error('falhou');
+      }),
+    ).rejects.toThrow('falhou');
+    expect(existsSync(`${arquivo}.lock`)).toBe(false);
+    expect((await armazem.ler()).eventos).toHaveLength(1);
+  });
+
+  it('duas transações ao mesmo tempo não perdem atualização', async () => {
+    const raiz = mkdtempSync(join(tmpdir(), 'ez-ai-trava-'));
+    pastas.push(raiz);
+    const a = new Armazem(join(raiz, 'l.json'));
+    const b = new Armazem(join(raiz, 'l.json'));
+    await Promise.all(Array.from({ length: 10 }, (_, i) => (i % 2 ? a : b).transacao((d) => a.registrar(d, `e${i}`))));
+    expect((await a.ler()).eventos).toHaveLength(10);
+  });
+});
+
+describe('cliente HTTP: teto da resposta', () => {
+  it('um servidor que manda resposta enorme é cortado', async () => {
+    const { createServer } = await import('node:http');
+    const s = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('x'.repeat(200_000));
+    });
+    await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok));
+    servidores.push(s);
+    const { port } = s.address() as AddressInfo;
+    await expect(chamarServidorDeLicencas(`http://127.0.0.1:${port}`, '/v1/renew', {})).rejects.toThrow(
+      /grande demais/,
+    );
   });
 });

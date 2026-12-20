@@ -80,6 +80,10 @@ function inteiro(v: unknown, padrao: number, minimo: number, maximo: number, ond
 
 function plano(v: unknown, onde: string): Plano {
   const o = objeto(v, onde);
+  for (const k of Object.keys(o)) {
+    if (!['recursos', 'maxAtivacoes', 'validadeDias', 'toleranciaDias'].includes(k))
+      throw new Error(`campo desconhecido em ${onde}: "${k}"`);
+  }
   const recursos = o.recursos === undefined ? [...RECURSOS] : o.recursos;
   if (!Array.isArray(recursos) || recursos.some((r) => !(RECURSOS as readonly unknown[]).includes(r))) {
     throw new Error(`${onde}.recursos aceita só: ${RECURSOS.join(', ')}`);
@@ -110,6 +114,17 @@ export function lerConfiguracao(textoJson: string): ConfigDoServidor {
   ]);
   for (const k of Object.keys(o)) if (!conhecidos.has(k)) throw new Error(`campo desconhecido na configuração: "${k}"`);
   const efi = o.efi === undefined ? {} : objeto(o.efi, 'efi');
+  for (const k of Object.keys(efi)) {
+    if (!['segredoDoWebhook', 'ipsPermitidos', 'periodoDias'].includes(k))
+      throw new Error(`campo desconhecido em efi: "${k}"`);
+  }
+  const segredo = efi.segredoDoWebhook === undefined ? '' : efi.segredoDoWebhook;
+  if (typeof segredo !== 'string') throw new Error('efi.segredoDoWebhook precisa ser um texto');
+  if (segredo !== '' && (segredo.length < 32 || segredo.startsWith('TROQUE'))) {
+    throw new Error(
+      'efi.segredoDoWebhook precisa ter 32 caracteres ou mais e não pode ser o texto do exemplo (openssl rand -hex 32)',
+    );
+  }
   const planos: Record<string, Plano> = {};
   if (o.planos === undefined) planos.empresa = PLANO_DE_FABRICA;
   else for (const [nome, p] of Object.entries(objeto(o.planos, 'planos'))) planos[nome] = plano(p, `planos.${nome}`);
@@ -131,7 +146,7 @@ export function lerConfiguracao(textoJson: string): ConfigDoServidor {
     confiarNoProxy: o.confiarNoProxy === true,
     planos,
     efi: {
-      segredoDoWebhook: typeof efi.segredoDoWebhook === 'string' ? efi.segredoDoWebhook : '',
+      segredoDoWebhook: segredo,
       ipsPermitidos: ips as string[],
       periodoDias: inteiro(efi.periodoDias, CONFIG_DE_FABRICA.efi.periodoDias, 1, 366, 'efi.periodoDias'),
     },

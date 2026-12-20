@@ -36,6 +36,7 @@ jobs:
       - name: Confere o hub
         run: '"$RUNNER_TEMP/h/node_modules/.bin/ez-ai" hub verify'
       # Gravados dentro do checkout (o ez-ai só grava dentro da pasta do hub); a pasta saida/ nunca é commitada.
+      # O painel (`hub dashboard`) é recurso licenciado (ADR-0053): sem licença no runner, tire a linha do painel; `hub verify` e `hub evidence` são grátis.
       - name: Painel e evidência do mês anterior (dia 1)
         if: github.event_name != 'pull_request'
         run: |
