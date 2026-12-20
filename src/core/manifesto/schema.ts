@@ -46,6 +46,8 @@ export const PADRAO_LOGIN = '[a-z0-9](?:-?[a-z0-9]){0,38}';
 /** Nome do pacote: vira pasta em `.harness/packages/<login>/<pacote>/`. */
 export const PADRAO_PACOTE = '[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?';
 export const PADRAO_REPO = '[A-Za-z0-9._-]{1,100}';
+/** Host do repositório (cópia de `PADRAO_HOST` de configuracao/hosts.ts, sem importar para cá: o manifesto é a base). */
+export const PADRAO_HOST_DO_MANIFESTO = '(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?';
 export const SEMVER = '(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)';
 export const PRERELEASE = '(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?';
 export const COMPARADOR = `(?:>=|<=|>|<|=|\\^|~)?${SEMVER}`;
@@ -88,14 +90,23 @@ export const AMBIENTES_PADRAO = ['claude-code', 'copilot'] as const;
 export const ASSINATURA_DO_PACOTE = {
   type: 'object',
   additionalProperties: false,
-  required: ['identity', 'issuer'],
+  // Por workflow (identidade + emissor, com raiz privada opcional) ou só por chave da empresa (ADR-0050).
+  anyOf: [
+    { required: ['identity', 'issuer'] },
+    { required: ['trustRoot'], not: { anyOf: [{ required: ['identity'] }, { required: ['issuer'] }] } },
+  ],
   properties: {
     identity: {
       type: 'string',
       maxLength: LIMITES.texto,
-      pattern: `^https://github\\.com/${PADRAO_LOGIN}/${PADRAO_REPO}/\\.github/workflows/[A-Za-z0-9._-]+\\.ya?ml@refs/(?:tags|heads)/[A-Za-z0-9._/-]+$`,
+      pattern: `^(?:https://${PADRAO_HOST_DO_MANIFESTO}/${PADRAO_LOGIN}/${PADRAO_REPO}/\\.github/workflows/[A-Za-z0-9._-]+\\.ya?ml@refs/(?:tags|heads)/[A-Za-z0-9._/-]+|key:[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?)$`,
     },
-    issuer: { const: 'https://token.actions.githubusercontent.com' },
+    issuer: {
+      type: 'string',
+      maxLength: 240,
+      pattern: `^(?:https://token\\.actions\\.githubusercontent\\.com|https://${PADRAO_HOST_DO_MANIFESTO}/_services/token|key)$`,
+    },
+    trustRoot: { type: 'string', pattern: '^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$' },
   },
 } as const;
 
@@ -188,8 +199,8 @@ export const SCHEMA_DO_MANIFESTO = {
     },
     repository: {
       type: 'string',
-      maxLength: 160,
-      pattern: `^https://github\\.com/${PADRAO_LOGIN}/${PADRAO_REPO}$`,
+      maxLength: 220,
+      pattern: `^https://${PADRAO_HOST_DO_MANIFESTO}/${PADRAO_LOGIN}/${PADRAO_REPO}$`,
     },
     signature: ASSINATURA_DO_PACOTE,
     compatibility: {

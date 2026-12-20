@@ -1,6 +1,7 @@
 // Verificação de integridade (spec da configuração e do lockfile, "Obrigações da F2"): recalcula o hash do conteúdo
 // lido do commit travado ou da pasta local e confere contra o lockfile, mais a chave e a origem contra o manifesto.
 
+import { type HostConfiavel, repositorioOriginal } from '../configuracao/hosts.js';
 import { ARQUIVO_DA_ASSINATURA } from '../assinatura/assinatura.js';
 import type { Configuracao } from '../configuracao/configuracao.js';
 import type { Manifesto } from '../manifesto/manifesto.js';
@@ -40,12 +41,20 @@ export function verificarIntegridade(
 }
 
 /** O manifesto lido precisa ter o nome da chave e, em pacote do GitHub, o repositório da origem. */
-export function conferirManifesto(travado: Pick<PacoteTravado, 'name' | 'source'>, manifesto: Manifesto): string[] {
+export function conferirManifesto(
+  travado: Pick<PacoteTravado, 'name' | 'source'>,
+  manifesto: Manifesto,
+  hosts: readonly HostConfiavel[] = [],
+): string[] {
   const problemas: string[] = [];
   if (manifesto.name !== travado.name) {
     problemas.push(`${travado.name}: o manifesto se chama "${manifesto.name}"; chave e nome precisam ser iguais`);
   }
-  if (travado.source.type === 'github' && manifesto.repository.toLowerCase() !== travado.source.url) {
+  // Espelho (ADR-0050): o manifesto cita o repositório original, nunca o endereço do espelho.
+  if (
+    travado.source.type === 'github' &&
+    manifesto.repository.toLowerCase() !== repositorioOriginal(travado.source.url, hosts)
+  ) {
     problemas.push(`${travado.name}: o repositório do manifesto não é a origem configurada`);
   }
   return problemas;

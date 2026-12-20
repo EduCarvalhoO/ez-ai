@@ -26,8 +26,8 @@
       "type": "array",
       "items": {
         "type": "string",
-        "maxLength": 160,
-        "pattern": "^https://github\\.com/[a-z0-9](?:-?[a-z0-9]){0,38}/[A-Za-z0-9._-]{1,100}$"
+        "maxLength": 220,
+        "pattern": "^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?/[a-z0-9](?:-?[a-z0-9]){0,38}/[A-Za-z0-9._-]{1,100}$"
       },
       "maxItems": 100,
       "uniqueItems": true
@@ -49,8 +49,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 160,
-                "pattern": "^https://github\\.com/[a-z0-9](?:-?[a-z0-9]){0,38}/[A-Za-z0-9._-]{1,100}$"
+                "maxLength": 220,
+                "pattern": "^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?/[a-z0-9](?:-?[a-z0-9]){0,38}/[A-Za-z0-9._-]{1,100}$"
               },
               {
                 "type": "string",
@@ -114,11 +114,20 @@
     "catalog": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["repository", "repositoryId", "workflow"],
+      "required": ["repository"],
+      "anyOf": [
+        {
+          "required": ["repositoryId", "workflow"]
+        },
+        {
+          "required": ["trustRoot"]
+        }
+      ],
       "properties": {
         "repository": {
           "type": "string",
-          "pattern": "^https://github\\.com/[a-z0-9](?:-?[a-z0-9]){0,38}/[A-Za-z0-9._-]{1,100}$"
+          "maxLength": 220,
+          "pattern": "^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?/[a-z0-9](?:-?[a-z0-9]){0,38}/[A-Za-z0-9._-]{1,100}$"
         },
         "repositoryId": {
           "type": "string",
@@ -131,8 +140,72 @@
         "minVersion": {
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        },
+        "trustRoot": {
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$"
         }
       }
+    },
+    "trustedHosts": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["host", "kind"],
+        "properties": {
+          "host": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+          },
+          "kind": {
+            "enum": ["ghes", "mirror"]
+          },
+          "mirrorOf": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+          }
+        }
+      }
+    },
+    "trustRoots": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "kind", "file"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$"
+          },
+          "kind": {
+            "enum": ["sigstore", "key"]
+          },
+          "file": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^\\.harness/trust/[A-Za-z0-9._-]{1,100}$"
+          },
+          "owners": {
+            "type": "array",
+            "maxItems": 50,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 260,
+              "pattern": "^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?/[a-z0-9](?:-?[a-z0-9]){0,38}$"
+            }
+          }
+        }
+      }
+    },
+    "publicSigstore": {
+      "type": "boolean"
     },
     "limits": {
       "type": "object",

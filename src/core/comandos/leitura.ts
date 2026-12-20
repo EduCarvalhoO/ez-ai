@@ -103,7 +103,7 @@ export function validar(ctx: Contexto, opcoes: OpcoesDeValidacao = {}): Promise<
         });
         const integridade = verificarIntegridade(t, p.arquivos);
         if (!integridade.ok) problemas.push(e(integridade.reason));
-        problemas.push(...conferirManifesto(t, p.manifesto).map(e));
+        problemas.push(...conferirManifesto(t, p.manifesto, config.valor.trustedHosts).map(e));
         problemas.push(...(await decidirAssinatura(ctx, config.valor, t.name, t.source, t, p)).erros);
         if (p.manifesto.version !== t.version) {
           problemas.push(`${e(t.name)}: o manifesto declara ${e(p.manifesto.version)} e o lockfile ${e(t.version)}.`);
@@ -204,7 +204,7 @@ export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } =
       }
       try {
         const lido = await obterPacote(ctx, p.source, p.name, { ...(p.version ? { intervalo: p.version } : {}) });
-        const desvios = conferirManifesto(p, lido.manifesto);
+        const desvios = conferirManifesto(p, lido.manifesto, config.trustedHosts);
         if (desvios.length > 0) {
           erros.push(...desvios.map(e));
           continue;

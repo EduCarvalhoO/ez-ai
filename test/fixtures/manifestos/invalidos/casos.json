@@ -51,7 +51,7 @@
   },
   {
     "file": "assinatura-emissor-errado.json",
-    "rule": "const",
+    "rule": "pattern",
     "caminho": "/signature/issuer"
   },
   {

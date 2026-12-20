@@ -33,6 +33,7 @@ export const COMANDOS = [
   'workspace',
   'matrix',
   'hub',
+  'package',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -52,6 +53,9 @@ export const USO = [
   '                                        registra etapas e gates, confere a completude de um documento e lista itens abertos ou parados',
   '  knowledge index | search <query> [--limit <n>] | map [folder] | catalog [--kind <tipo>] | evaluate [--export] | questions [--dry-run] | serve',
   '                                        serve = servidor MCP (stdio) com search/open/map; fontes extras em .harness/knowledge.json; mapa C0, índice C1 (node:sqlite) e métricas',
+  '  package new <pasta> --name <login/pacote> --repository <url> [--trust-root <raiz>] [--description <texto>]',
+  '  package add <pasta> <arquivo-ou-pasta-da-skill> [--type <tipo>] [--id <id>] | check <pasta> | sign <pasta> | guide [tópico]',
+  '                                        cria, completa, confere (manifesto, scan, qualidade, assinatura), assina (EZ_AI_SIGNING_KEY) e explica a publicação de um pacote da empresa',
   '  hash-package <pasta>                   imprime o hash do conteúdo de uma pasta de pacote (o texto que o workflow de release assina com Sigstore)',
   '  scan [<login/pacote>|<pasta>] [--block low|medium|high]',
   '                                        varre o conteúdo dos pacotes atrás de Unicode oculto, comando remoto, URL de exfiltração, frontmatter perigoso e injeção de instrução; só avisa, salvo com --block ou "scan.blockFrom" na configuração (offline)',
@@ -135,6 +139,12 @@ export interface Argumentos {
   readonly description?: string;
   /** Clone do hub de auditoria da empresa (`audit ship|archive`, ADR-0049). */
   readonly hub?: string;
+  /** `package new` (ADR-0050): nome, repositório e raiz de chave do pacote; `package add`: tipo e id. */
+  readonly name?: string;
+  readonly repository?: string;
+  readonly trustRoot?: string;
+  readonly type?: string;
+  readonly id?: string;
 }
 
 /** Quantos argumentos soltos (sem `--`) cada comando aceita; `undefined` = qualquer quantidade. */
@@ -170,6 +180,7 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   workspace: 3,
   matrix: 0,
   hub: 2,
+  package: 3,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -213,6 +224,11 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let papel: string | undefined;
   let descricao: string | undefined;
   let hub: string | undefined;
+  let nomeDoPacote: string | undefined;
+  let repositorio: string | undefined;
+  let raiz: string | undefined;
+  let tipoDoComponente: string | undefined;
+  let idDoComponente: string | undefined;
   let estrito = false;
   let json = false;
   const aprovar: string[] = [];
@@ -266,8 +282,17 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--to' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace' || cmd === 'hub'))
       ate = resto[++i];
     else if (a === '--role' && valor !== undefined && cmd === 'workspace') papel = resto[++i];
-    else if (a === '--description' && valor !== undefined && (cmd === 'workspace' || cmd === 'hub'))
+    else if (
+      a === '--description' &&
+      valor !== undefined &&
+      (cmd === 'workspace' || cmd === 'hub' || cmd === 'package')
+    )
       descricao = resto[++i];
+    else if (a === '--name' && valor !== undefined && cmd === 'package') nomeDoPacote = resto[++i];
+    else if (a === '--repository' && valor !== undefined && cmd === 'package') repositorio = resto[++i];
+    else if (a === '--trust-root' && valor !== undefined && cmd === 'package') raiz = resto[++i];
+    else if (a === '--type' && valor !== undefined && cmd === 'package') tipoDoComponente = resto[++i];
+    else if (a === '--id' && valor !== undefined && cmd === 'package') idDoComponente = resto[++i];
     else if (a === '--strict' && cmd === 'quality') estrito = true;
     else if (a === '--json' && cmd === 'quality') json = true;
     else if (a === '--accept-permissions' && instala) acceptPermissions = true;
@@ -328,6 +353,11 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     ...(saida ? { output: saida } : {}),
     ...(de ? { from: de } : {}),
     ...(esperado ? { expect: esperado } : {}),
+    ...(nomeDoPacote ? { name: nomeDoPacote } : {}),
+    ...(repositorio ? { repository: repositorio } : {}),
+    ...(raiz ? { trustRoot: raiz } : {}),
+    ...(tipoDoComponente ? { type: tipoDoComponente } : {}),
+    ...(idDoComponente ? { id: idDoComponente } : {}),
     ...(ate ? { to: ate } : {}),
     ...(papel ? { role: papel } : {}),
     ...(descricao ? { description: descricao } : {}),

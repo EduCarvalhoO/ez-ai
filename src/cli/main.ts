@@ -45,6 +45,12 @@ import {
   listarWorkspace,
   mapaDaBase,
   matrizPublica,
+  adicionarAoPacote,
+  assinarPacote,
+  conferirPacote,
+  mostrarGuia,
+  novoPacote,
+  VARIAVEL_DA_CHAVE,
   type OpcoesDeInstalacao,
   planejar,
   procurarPacotes,
@@ -108,6 +114,41 @@ function opcoesDeInstalacao(a: Argumentos): OpcoesDeInstalacao {
     details: a.details,
     dryRun: a.dryRun,
   };
+}
+
+const USO_DO_PACOTE = [
+  'uso: ez-ai package new <pasta> --name <login/pacote> --repository <url> [--trust-root <raiz>]',
+  '     ez-ai package add <pasta> <arquivo-ou-pasta-da-skill> [--type <tipo>] [--id <id>]',
+  '     ez-ai package check <pasta> | sign <pasta> | guide [tópico]',
+];
+
+function comandoDePacote(ctx: Contexto, a: Argumentos): Promise<ResultadoDoComando> {
+  const [sub, pasta, origem] = a.posicionais;
+  if (sub === 'guide' && origem === undefined) return Promise.resolve(mostrarGuia(pasta));
+  if (sub === 'check' && pasta && origem === undefined) return conferirPacote(ctx, pasta);
+  if (sub === 'sign' && pasta && origem === undefined) {
+    return assinarPacote(ctx, pasta, process.env[VARIAVEL_DA_CHAVE]);
+  }
+  if (sub === 'new' && pasta && origem === undefined && a.name && a.repository) {
+    return novoPacote(ctx, {
+      pasta,
+      name: a.name,
+      repository: a.repository,
+      dryRun: a.dryRun,
+      ...(a.description ? { description: a.description } : {}),
+      ...(a.trustRoot ? { trustRoot: a.trustRoot } : {}),
+    });
+  }
+  if (sub === 'add' && pasta && origem) {
+    return adicionarAoPacote(ctx, {
+      pasta,
+      origem,
+      dryRun: a.dryRun,
+      ...(a.type ? { type: a.type } : {}),
+      ...(a.id ? { id: a.id } : {}),
+    });
+  }
+  return Promise.resolve({ code: 1, output: [], erros: USO_DO_PACOTE });
 }
 
 /** Liga as camadas reais ao núcleo (só src/cli compõe as camadas). */
@@ -455,6 +496,8 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       return Promise.resolve({ code: 1, output: [], erros: USO_DO_HUB });
     case 'matrix':
       return matrizPublica(ctx);
+    case 'package':
+      return comandoDePacote(ctx, a);
     case 'learn':
       return a.posicionais[0] === 'accept' || a.posicionais[0] === 'reject'
         ? decidirProposta(ctx, a.posicionais[0], a.posicionais[1])

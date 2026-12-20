@@ -2,6 +2,7 @@
 // aprovadores, policy do projeto, config e lockfile mudados exigem review de aprovador da BASE; os checks do CI
 // são conferidos na API do provedor em vez do log local (que o agente escreve).
 
+import { assinanteEstavel } from '../assinatura/assinatura.js';
 import { NIVEIS_DE_CONFIANCA } from '../configuracao/confianca.js';
 import { validarConfiguracao } from '../configuracao/configuracao.js';
 import { validarLockfile } from '../lockfile/lockfile.js';
@@ -105,12 +106,31 @@ export async function validarNoServidor(ctx: Contexto, opcoes: OpcoesDoServidor)
     if (cBase.organizationPolicy !== config.valor.organizationPolicy) {
       motivosDaConfig.push('organizationPolicy alterada ou removida em relação à base');
     }
+    // Hosts e raízes de confiança (ADR-0050): acrescentar ou mudar amplia quem pode publicar ou assinar.
+    for (const h of config.valor.trustedHosts) {
+      if (!cBase.trustedHosts.some((b) => JSON.stringify(b) === JSON.stringify(h))) {
+        motivosDaConfig.push(`host confiável acrescentado ou alterado: ${h.host}`);
+      }
+    }
+    for (const r of config.valor.trustRoots) {
+      const antes = cBase.trustRoots.find((b) => b.name === r.name);
+      const conteudo = await lerOuUndefined(ctx, r.file);
+      if (!antes || JSON.stringify(antes) !== JSON.stringify(r) || (await opcoes.base.read(r.file)) !== conteudo) {
+        motivosDaConfig.push(`raiz de confiança acrescentada ou alterada: ${r.name}`);
+      }
+    }
+    if (config.valor.publicSigstore && !cBase.publicSigstore) {
+      motivosDaConfig.push('Sigstore público religado em relação à base');
+    }
+    if (JSON.stringify(config.valor.catalog ?? null) !== JSON.stringify(cBase.catalog ?? null)) {
+      motivosDaConfig.push('catálogo alterado em relação à base');
+    }
   }
   // Assinatura travada na base que some ou muda na head afrouxa a proteção contra downgrade (ADR-0035).
   for (const antes of lBase?.packages ?? []) {
     if (!antes.signature) continue;
     const agora = lock.valor.packages.find((p) => p.name === antes.name);
-    if (agora && agora.signature?.identity.split('@')[0] !== antes.signature.identity.split('@')[0]) {
+    if (agora && (!agora.signature || assinanteEstavel(agora.signature) !== assinanteEstavel(antes.signature))) {
       motivosDaConfig.push(`${antes.name}: assinatura travada na base removida ou trocada`);
     }
   }
