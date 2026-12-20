@@ -1,6 +1,6 @@
 # Segurança do ez-ai para quem usa
 
-> Status: Estável · Atualizado: 2026-11-05 · Relacionados: [modelo de ameaças](../arquitetura/modelo-de-ameacas.md), [ADR-0018](../adr/0018-invariantes-de-seguranca-da-instalacao.md), [ADR-0035](../adr/0035-assinatura-sigstore-papeis-sbom-e-confianca-verificada.md), [SECURITY.md](../../SECURITY.md)
+> Status: Estável · Atualizado: 2026-12-20 · Relacionados: [modelo de ameaças](../arquitetura/modelo-de-ameacas.md), [ADR-0018](../adr/0018-invariantes-de-seguranca-da-instalacao.md), [ADR-0035](../adr/0035-assinatura-sigstore-papeis-sbom-e-confianca-verificada.md), [SECURITY.md](../../SECURITY.md)
 
 ## Quando usar
 Para saber o que o ez-ai garante, o que não garante e como reduzir risco ao instalar pacotes de terceiros.
@@ -12,11 +12,17 @@ Para saber o que o ez-ai garante, o que não garante e como reduzir risco ao ins
 - **Dono não troca em silêncio:** mudança de identidade do dono do pacote é bloqueada até você aprovar.
 - **Assinatura:** pacotes `verified`/`official` têm assinatura Sigstore conferida offline.
 - **Auditoria local** encadeada; segredos são recusados no registro.
+- **G1 e G3 são decisão de pessoa:** pela CLI só em terminal interativo, com o nome do item digitado; agente, script e CI são recusados ([ADR-0048](../adr/0048-endurecimento-pos-code-review.md)). Opcionalmente, com chave física ou celular ([recursos para empresas](recursos-para-empresas.md)).
+- **Hub da empresa que confere a si mesmo:** cada pacote de log precisa continuar a corrente do anterior; truncar ou reescrever o log depois de enviado é barrado ([auditoria central](auditoria-central.md)).
+- **Evidência conferível offline** pelo auditor, com hash do manifesto guardado fora da pasta ([relatório de evidência](relatorio-de-evidencia.md)).
 
 ## O que ele não garante
 - Não prova que o conteúdo de um pacote assinado é bom, só quem o publicou.
 - Não impede o modelo de IA de errar; os gates e validadores reduzem, não eliminam.
 - Não há sandbox (isolamento de execução) para scripts de pacotes nesta versão.
+- Não garante conformidade com ISO 27001, SOC 2 ou OWASP: o mapa de controles é rascunho não revisado por auditor e só "apoia".
+- O log local só vira prova depois de enviado ao hub; quem controla a máquina antes disso pode alterá-lo (limite T-aud1 do [modelo de ameaças](../arquitetura/modelo-de-ameacas.md)).
+- A atualização automática dos pacotes oficiais só instala release assinado e sem permissão nova, mas quem controla o repositório oficial controla o que chega: use `autoUpdate: "off"` se não aceitar esse risco.
 
 ## Boas práticas
 1. Use `minTrust: "verificado"` em projetos sérios.
