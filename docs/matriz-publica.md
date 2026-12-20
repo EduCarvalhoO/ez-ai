@@ -1,6 +1,8 @@
 # Matriz pública: o que cada ambiente bloqueia
 
-> Gerado por `ez-ai matrix` (não edite à mão; o CI confere). Ver [ADR-0016](adr/0016-governanca-por-nivel-de-enforcement.md) e [ADR-0047](adr/0047-evidencia-conformidade-e-workspace.md).
+> Status: Estável · Atualizado: 2026-12-20 · Relacionados: [ADR-0016](adr/0016-governanca-por-nivel-de-enforcement.md), [ADR-0047](adr/0047-evidencia-conformidade-e-workspace.md), [guia](guias/relatorio-de-evidencia.md)
+
+Gerado por `ez-ai matrix` (não edite à mão; um teste confere).
 
 Dados dos ambientes lidos na documentação dos fornecedores em **2026-10-24**. Prova manual no próprio ambiente: Claude Code **pendente**, GitHub Copilot (VS Code) **pendente** (roteiro em [prova-manual-claude-code-e-copilot.md](guias/prova-manual-claude-code-e-copilot.md)). Enquanto a prova estiver pendente, trate "bloqueia" como o que a documentação promete, não como o que foi medido.
 

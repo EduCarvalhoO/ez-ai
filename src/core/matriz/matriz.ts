@@ -16,6 +16,9 @@ export interface LinhaDeBloqueio {
 /** Quando a documentação dos fornecedores foi lida. Refazer a cada release do ez-ai (ver guia de release). */
 export const DADOS_LIDOS_EM = '2026-10-24';
 
+/** Data da última geração do documento público; atualize junto com `npm run matrix`. */
+export const ATUALIZADA_EM = '2026-12-20';
+
 /** Prova manual no próprio ambiente (roteiro em docs/guias/prova-manual-claude-code-e-copilot.md). */
 export const PROVA_MANUAL: Readonly<Record<string, 'pendente' | 'feita'>> = {
   'claude-code': 'pendente',
@@ -104,7 +107,9 @@ export function gerarMatrizPublica(adapters: readonly Adapter[]): string {
   L.push(
     '# Matriz pública: o que cada ambiente bloqueia',
     '',
-    '> Gerado por `ez-ai matrix` (não edite à mão; o CI confere). Ver [ADR-0016](adr/0016-governanca-por-nivel-de-enforcement.md) e [ADR-0047](adr/0047-evidencia-conformidade-e-workspace.md).',
+    `> Status: Estável · Atualizado: ${ATUALIZADA_EM} · Relacionados: [ADR-0016](adr/0016-governanca-por-nivel-de-enforcement.md), [ADR-0047](adr/0047-evidencia-conformidade-e-workspace.md), [guia](guias/relatorio-de-evidencia.md)`,
+    '',
+    'Gerado por `ez-ai matrix` (não edite à mão; um teste confere).',
     '',
     `Dados dos ambientes lidos na documentação dos fornecedores em **${DADOS_LIDOS_EM}**. Prova manual no próprio ambiente: ${Object.entries(
       PROVA_MANUAL,
