@@ -1,0 +1,41 @@
+# Relatório de evidência, pacotes por norma e vários repositórios
+
+> Status: Estável · Atualizado: 2026-12-20 · Relacionados: [ADR-0047](../adr/0047-evidencia-conformidade-e-workspace.md), [matriz pública](../matriz-publica.md), [criar pacotes](criar-pacotes.md), [spec de auditoria](../specs/auditoria-e-evidencias.md)
+
+## Objetivo
+Mostrar como gerar e conferir o anexo para auditor, instalar os pacotes de policy por norma, ler o lockfile do APM e trabalhar com escopos que cruzam repositórios.
+
+## 1. Gerar o relatório de evidência
+Na pasta do projeto, no terminal:
+1. `ez-ai evidence --from 2026-10-01 --to 2026-12-31` (o período é opcional; sem ele vale o log inteiro).
+2. Esperado: "Relatório de evidência gravado em `.harness/evidence/<instante>/`" e uma linha `Hash do manifesto: sha256:...`. Guarde esse hash (ou assine-o à parte).
+
+A pasta tem `evidence-report.md` (leitura humana), `evidence-report.json` (máquina), `audit-excerpt.jsonl` (trecho do log) e `manifest.json` (SHA-256 de cada arquivo). Nada é sobrescrito; use `--output <pasta>` para escolher o destino e `--dry-run` para só ver.
+
+O relatório lista: pacotes instalados (versão, commit, hash, assinante), aprovações e gates, policy em vigor, bloqueios e pedidos de aprovação, verificações e dependências do APM. A seção final diz, por controle de ISO 27001, SOC 2 e OWASP, se há evidência no período.
+
+> **Aviso importante:** o mapa de controles é um **rascunho não revisado por auditor**. A evidência "apoia" o controle; não prova nem garante conformidade com norma nenhuma. Revise o mapeamento com um auditor antes de apresentá-lo a cliente. Ausência de bloqueios no período não prova que o controle atuou.
+
+## 2. Conferir offline (o auditor faz isso)
+Em qualquer máquina com o ez-ai, fora do projeto:
+1. `ez-ai evidence verify <pasta-da-evidência>`
+2. Esperado: "Evidência confere: N arquivo(s) com hash correto e corrente do log fechada". Se algo mudou: "Evidência NÃO confere" e a lista do que falhou.
+
+Limite honesto: quem refizer o log e o manifesto inteiros passa na conferência. Por isso o hash do manifesto deve ser guardado fora da pasta (ou assinado) quando o relatório é entregue.
+
+## 3. Pacotes de policy por norma
+Ficam em `packs/` do repositório do ez-ai: `policy-owasp-agentic`, `policy-iso27001` e `policy-soc2`. Cada regra leva o controle no id (`ast03-…`, `iso27001-a-8-7-…`, `soc2-cc6-8-…`). Para usar: publique a pasta num repositório de pacote do GitHub (veja [criar pacotes](criar-pacotes.md)), rode `ez-ai add <url>` e `ez-ai apply`; para valer em toda a organização, aponte `organizationPolicy` da configuração para o pacote. Só restringem (ADR-0020). O README de cada pacote diz o que cobre e o que fica com o núcleo.
+
+## 4. Lockfile do APM
+Se existir `apm.lock.yaml` na raiz do projeto, o `ez-ai evidence` o lê (somente leitura, sem executar nada) e lista as dependências declaradas, as transitivas e as sem hash de conteúdo. Arquivo inválido vira aviso no relatório, não falha o comando.
+
+## 5. Vários repositórios
+Numa pasta que enxergue os repositórios (pode ser um deles ou uma pasta pai):
+1. `ez-ai workspace init loja`
+2. `ez-ai workspace add api ../api --role backend --description "API REST"` e `ez-ai workspace add mobile ../mobile --role mobile`
+3. `ez-ai workspace status` (pacotes e saúde do log de cada um), `workspace validate` (valida todos), `workspace context` (texto para o agente saber quais repositórios o escopo toca) e `workspace evidence` (gera a evidência de cada repositório).
+
+Cada repositório precisa de `ez-ai init` próprio; policy, lockfile e auditoria continuam por repositório. Caminhos são relativos à pasta do workspace.
+
+## 6. Matriz pública
+`ez-ai matrix` imprime a matriz do que cada ambiente bloqueia; o arquivo versionado é [matriz-publica.md](../matriz-publica.md), gerado por `npm run matrix` e conferido por teste. Refaça a cada release.

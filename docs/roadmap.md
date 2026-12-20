@@ -311,6 +311,16 @@ Decisão: encerrar o benchmark (ez-ai gasta de 1,2 a 2,9 vezes os tokens de saí
 2. **Revisados e sem ação no código:** a falha fixa `componentes-do-repositorio` só ocorre em cópias com o pacote instalado dentro do repositório; o lint fora de `.tmp/` é proposital; os achados médios (`--item ""` e regex do item) eram de código das tarefas do benchmark, que não existe na base.
 3. **Continuam dependendo do Eduardo ou de fonte oficial:** spike M2 do Copilot, runbook do Langfuse, `server/discover` e MCP sem estado (conferir a especificação oficial), tree-sitter (reabrir só com ganho medido).
 
+### Sprint 29: evidência para auditor e conformidade (Eduardo, 2026-12-20)
+
+Decisão: parar recursos de desenvolvedor e entregar as quatro peças da análise de mercado, mais vários repositórios ([ADR-0047](adr/0047-evidencia-conformidade-e-workspace.md), [guia](guias/relatorio-de-evidencia.md)). Conversas com compradores, login e cobrança (Efí e servidor) ficam com a thread de lançamento.
+
+1. **Relatório de evidência.** **Entregue:** `ez-ai evidence` (pasta com JSON, Markdown, trecho do log e manifesto SHA-256) e `ez-ai evidence verify` (offline). Mapa de controles ISO 27001, SOC 2 e OWASP é **rascunho** que só "apoia". Pendente: revisão por auditor, assinatura Sigstore do relatório.
+2. **Pacotes de policy por norma.** **Entregue:** `packs/policy-owasp-agentic`, `policy-iso27001`, `policy-soc2` (publicação assinada no catálogo fica com a thread de lançamento).
+3. **Matriz pública.** **Entregue:** `ez-ai matrix` e `docs/matriz-publica.md` (gerado dos adapters, conferido por teste). Prova manual no Claude Code e no Copilot (M2) **pendente**, e a matriz diz isso.
+4. **Lockfile do APM.** **Entregue:** leitura somente leitura de `apm.lock.yaml` no relatório de evidência.
+5. **Vários repositórios.** **Entregue:** `ez-ai workspace` (`init`, `add`, `list`, `status`, `validate`, `context`, `evidence`) sobre `ez-ai-workspace.json`. Pendente: item de workflow que cruza repositórios.
+
 ### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
 
 - 2026-12-19: o próprio repositório não usava o ez-ai (sem `.harness/`); `ez-ai init` resolveu e o item `sprint-23` passou a ter etapas registradas.
