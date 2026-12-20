@@ -1,6 +1,6 @@
 # Manual do ez-ai: instalar e usar
 
-> Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [quickstart](quickstart.md), [relatório de evidência](relatorio-de-evidencia.md), [auditoria central](auditoria-central.md), [pacotes da empresa](pacotes-da-empresa.md), [segurança para usuários](seguranca-para-usuarios.md)
+> Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [quickstart](quickstart.md), [relatório de evidência](relatorio-de-evidencia.md), [auditoria central](auditoria-central.md), [pacotes da empresa](pacotes-da-empresa.md), [recursos para empresas](recursos-para-empresas.md), [segurança para usuários](seguranca-para-usuarios.md)
 
 ## Quando usar
 Você vai instalar o ez-ai num projeto, usá-lo no dia a dia ou configurar a empresa (auditoria central e pacotes próprios). A versão ilustrada, para enviar a clientes, é o [manual em PDF](../manual/manual-ez-ai.pdf); o logotipo está em [`docs/manual/`](../manual/logo.svg).
@@ -84,6 +84,15 @@ Fonte: docs/guias/pacotes-da-empresa.md (Sprint 32, ADR-0050); no PDF, páginas 
 4. Instalar nos projetos: URL exata em `allowedSources`, depois `add --range "^X.Y.0"`, `plan`, `apply`; `minTrust: "verified"` só aceita assinados.
 5. GHES/espelho: host em `trustedHosts` (`ghes` ou `mirror` com `mirrorOf`). Catálogo: repositório com `catalogo.json` assinado; `ez-ai search`. Evidência assinada: `EZ_AI_SIGNING_KEY=... ez-ai evidence --sign`; auditor usa `evidence verify <pasta> --key empresa.pub`.
 Atenção: nova origem, host ou raiz exige review de aprovador no PR; trocar a raiz de pacote instalado = `remove` e `add`.
+
+## 7e. Recursos para empresas
+Fonte: [recursos-para-empresas.md](recursos-para-empresas.md) (Sprint 33, ADR-0051); no PDF, páginas 17 a 19.
+- **Destino do envio:** `.harness/audit-hub.json` no repositório de código (PR com review de aprovador) com `destination` `git`, `server` ou `s3`; `"auto": "after-gate"` envia sozinho depois de cada G3 (se falhar, só avisa). `ez-ai audit ship` sem opções usa esse arquivo.
+- **S3 ou MinIO:** bucket privado com Object Lock (modo Compliance) e política que nega `s3:DeleteObject` aos devs; devs com `GetObject`, `PutObject` e `ListBucket` só no prefixo; para conferir, `aws s3 sync` e depois `ez-ai hub verify` e `hub evidence` na pasta.
+- **Servidor do hub:** `ez-ai hub token ana --role ship`; `servidor-do-hub.json` fora da pasta do hub; `ez-ai hub serve --project <hub> --config servidor-do-hub.json --bind 0.0.0.0 --port 8443 --tls-cert cert.pem --tls-key chave.pem` (fora do 127.0.0.1, TLS é obrigatório). O servidor só acrescenta, confere a corrente e grava recibos em `receipts/`; fazer backup da pasta.
+- **Painel:** `ez-ai hub dashboard --output painel.html` (abre sem internet) ou `/dashboard` no servidor (qualquer usuário e o token `view` como senha); hub que não confere aparece em vermelho.
+- **Login corporativo (OIDC):** app público com fluxo de dispositivo e escopos `openid email profile`; bloco `oidc` no `audit-hub.json`; cada dev roda `ez-ai login` (e `login status`, `login logout`); no CI, `EZ_AI_HUB_TOKEN`.
+- **Chave de aprovação (G1/G3):** `ez-ai approver enroll --id ana-yubikey --owner ana@empresa.com` e PR de `.harness/approver-keys.json`; aprovar com `ez-ai workflow step <item> G1 verified --agent human --with-key`; copiar o arquivo aprovado para `approver-keys.json` na **raiz do hub** (é a cópia que vale); `"approval": { "requireKey": true }` no `workflow.json` obriga a chave; proteger a cópia com CODEOWNERS ou `ez-ai hub verify --keys` no CI do hub (no S3, só o administrador escreve na raiz); conferir com `ez-ai audit approvals --keys`.
 
 ## 8. Pendente para este manual virar oficial
 - Trocar `npx ez-ai` por instalação pública só depois que o pacote existir no npm (hoje o nome está livre, mas nada foi publicado).
