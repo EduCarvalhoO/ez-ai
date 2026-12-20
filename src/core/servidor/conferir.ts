@@ -40,6 +40,10 @@ export interface DadosDoPr {
 export interface ProtecaoDaBase {
   /** Ruleset com "Require approval of the most recent reviewable push" e ao menos 1 aprovação exigida. */
   readonly ultimoPushPrecisaDeAprovacao: boolean;
+  /** Maior número de aprovações exigido por uma regra de PR que também liga a do último push. */
+  readonly aprovacoesExigidas?: number;
+  /** Ruleset com "Require review from Code Owners": a aprovação do GitHub vem de dono do código, não de qualquer um. */
+  readonly exigeCodeOwners?: boolean;
   /** Ruleset com "Dismiss stale pull request approvals when new commits are pushed". */
   readonly descartaAprovacoesAntigas: boolean;
 }
@@ -229,10 +233,23 @@ export function conferirNoServidor(entrada: EntradaDoServidor): ResultadoDoServi
         problemas.push(
           'a branch base não exige, no ruleset do GitHub, "Require approval of the most recent reviewable push" com ao menos 1 aprovação (ou o token não conseguiu ler os rulesets); sem isso, quem fez o último push pode aprovar usando o e-mail de outra pessoa no commit. Ligue a opção no ruleset da branch (docs/guias/guia-do-aprovador.md e docs/modelos/ruleset.json).',
         );
-      } else if (!protecao.descartaAprovacoesAntigas) {
-        avisos.push(
-          'o ruleset da base não liga "Dismiss stale pull request approvals"; o job já exige review no SHA da head.',
-        );
+      } else {
+        // O GitHub precisa exigir tantas aprovações quanto o job; senão uma conta qualquer cumpre o ruleset (ADR-0048).
+        if ((protecao.aprovacoesExigidas ?? 1) < minimo) {
+          problemas.push(
+            `o ruleset da base exige ${protecao.aprovacoesExigidas ?? 1} aprovação(ões), menos que as ${minimo} que esta mudança pede; aumente "Required approvals" no ruleset.`,
+          );
+        }
+        if (!protecao.descartaAprovacoesAntigas) {
+          avisos.push(
+            'o ruleset da base não liga "Dismiss stale pull request approvals"; o job já exige review no SHA da head.',
+          );
+        }
+        if (protecao.exigeCodeOwners !== true) {
+          avisos.push(
+            'o ruleset da base não exige "Review from Code Owners": a aprovação que o GitHub conta pode vir de quem não é aprovador; ligue a opção com CODEOWNERS cobrindo .harness/ e .github/.',
+          );
+        }
       }
       if ((entrada.pr.commitsNaoVerificados ?? 0) > 0) {
         informacoes.push(

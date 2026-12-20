@@ -177,6 +177,7 @@ const QUEBRADO = (mensagem: string): Error =>
 async function cabecaPelaCauda(
   arquivos: SistemaDeArquivos,
   cauda: ArquivoDoLog | undefined,
+  primeiraParte: boolean,
 ): Promise<{ evento: EventoDeAuditoria | null; bytes: number }> {
   if (cauda === undefined) return { evento: null, bytes: 0 };
   const texto = await arquivos.read(cauda.caminho);
@@ -186,6 +187,10 @@ async function cabecaPelaCauda(
   const inicio = validarEvento(primeira);
   if (!inicio.ok) throw QUEBRADO(`log de auditoria quebrado no começo de ${cauda.caminho}`);
   const { seq, previous } = inicio.valor;
+  // Uma parte nova que recomeça a corrente (`previous: null`) depois de outras é corrente plantada, não continuação.
+  if (previous === null && !primeiraParte) {
+    throw QUEBRADO(`log de auditoria quebrado: ${cauda.caminho} recomeça a corrente depois de outros arquivos`);
+  }
   const verificado = verificarCadeia(linhas, previous === null ? undefined : { seq: seq - 1, hash: previous });
   if (!verificado.ok) {
     throw QUEBRADO(
@@ -197,9 +202,16 @@ async function cabecaPelaCauda(
 
 async function acrescentar(ctx: ContextoDeAuditoria, pedido: PedidoDeEvento): Promise<EventoDeAuditoria> {
   const { arquivos } = ctx;
-  const cauda = partesDoLog(await arquivos.listar(PASTA_DA_AUDITORIA)).at(-1);
-  const cabeca = await cabecaPelaCauda(arquivos, cauda);
+  const partes = partesDoLog(await arquivos.listar(PASTA_DA_AUDITORIA));
+  const cauda = partes.at(-1);
   const agora = ctx.relogio.agora();
+  // Cauda mais de um mês à frente do relógio é suspeita (arquivo plantado com data futura prenderia o log nela).
+  const proximoMes = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth() + 1, 1));
+  const limite = `${proximoMes.getUTCFullYear()}-${String(proximoMes.getUTCMonth() + 1).padStart(2, '0')}`;
+  if (cauda && cauda.mes > limite) {
+    throw QUEBRADO(`log de auditoria com arquivo de mês futuro (${cauda.caminho}); confira o relógio ou o arquivo`);
+  }
+  const cabeca = await cabecaPelaCauda(arquivos, cauda, partes.length === 1);
   const evento = encadear(cabeca.evento, {
     eventVersion: 0,
     at: agora.toISOString(),
@@ -225,14 +237,21 @@ async function acrescentar(ctx: ContextoDeAuditoria, pedido: PedidoDeEvento): Pr
     const cabe = cabeca.bytes + bytesDe(linha) <= (ctx.bytesPorArquivoDoLog ?? BYTES_POR_ARQUIVO_DO_LOG);
     caminho = cabe ? cauda.caminho : `${PASTA_DA_AUDITORIA}/${mes}.${cauda.parte + 1}.jsonl`;
   }
-  await arquivos.criarExclusivo(`${PASTA_DA_AUDITORIA}/.gitignore`, '*\n');
+  // O log nunca é versionado: o .gitignore é criado, ou restaurado se alguém o mudou.
+  const gitignore = `${PASTA_DA_AUDITORIA}/.gitignore`;
+  if (!(await arquivos.criarExclusivo(gitignore, '*\n'))) {
+    if ((await arquivos.read(gitignore).catch(() => '')) !== '*\n') await arquivos.gravar(gitignore, '*\n');
+  }
   await arquivos.acrescentar(caminho, linha);
   return evento;
 }
 
 /**
- * Acrescenta um evento ao log do mês, sob a trava. Recusa gravar sobre um log que não verifica (não esconde
- * adulteração) e sobre um evento que o próprio contrato recusa (por exemplo, com segredo).
+ * Acrescenta um evento ao fim do log, sob a trava. Recusa gravar sobre uma cauda que não verifica e sobre um evento
+ * que o próprio contrato recusa (por exemplo, com segredo). Adulteração em arquivo anterior à cauda não é conferida
+ * aqui, mas nunca é escondida: nada é regravado, e a leitura completa (`lerAuditoria`, `audit verify`) a acusa. A
+ * renovação da trava é ler-e-gravar, não troca atômica: se o processo ficar parado mais de 60 s, outro pode tomar a
+ * trava nesse meio (risco aceito, ADR-0048).
  */
 export function registrarEvento(ctx: ContextoDeAuditoria, pedido: PedidoDeEvento): Promise<EventoDeAuditoria> {
   return comTrava(ctx, () => acrescentar(ctx, pedido));

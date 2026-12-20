@@ -69,7 +69,12 @@ describe('criarProvedorDoPr', () => {
         ],
       }),
     }).data();
-    expect(sem?.protecaoDaBase).toEqual({ ultimoPushPrecisaDeAprovacao: false, descartaAprovacoesAntigas: false });
+    expect(sem?.protecaoDaBase).toEqual({
+      ultimoPushPrecisaDeAprovacao: false,
+      aprovacoesExigidas: 0,
+      descartaAprovacoesAntigas: false,
+      exigeCodeOwners: false,
+    });
   });
   const rotas = {
     '/repos/o/r/pulls/7': { user: { login: 'agent' }, head: { sha: HEAD }, base: { ref: 'develop' } },
@@ -81,6 +86,7 @@ describe('criarProvedorDoPr', () => {
           require_last_push_approval: true,
           required_approving_review_count: 1,
           dismiss_stale_reviews_on_push: true,
+          require_code_owner_review: true,
         },
       },
     ],
@@ -106,7 +112,12 @@ describe('criarProvedorDoPr', () => {
       autor: 'agent',
       ultimosPushes: ['colega', 'web-flow', 'agent'],
       commitsNaoVerificados: 1,
-      protecaoDaBase: { ultimoPushPrecisaDeAprovacao: true, descartaAprovacoesAntigas: true },
+      protecaoDaBase: {
+        ultimoPushPrecisaDeAprovacao: true,
+        aprovacoesExigidas: 1,
+        descartaAprovacoesAntigas: true,
+        exigeCodeOwners: true,
+      },
     });
     expect(d?.reviews).toEqual([{ login: 'dona', estado: 'APPROVED', commit: HEAD, tipoDeConta: 'User' }]);
     expect(await p.checkRuns(HEAD)).toEqual([{ name: 'quality', conclusao: 'success', sha: HEAD }]);

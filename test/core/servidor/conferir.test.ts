@@ -8,7 +8,12 @@ import {
 } from '../../../src/core/index.js';
 
 const HEAD = 'a'.repeat(40);
-const PROTEGIDA = { ultimoPushPrecisaDeAprovacao: true, descartaAprovacoesAntigas: true };
+const PROTEGIDA = {
+  ultimoPushPrecisaDeAprovacao: true,
+  aprovacoesExigidas: 2,
+  descartaAprovacoesAntigas: true,
+  exigeCodeOwners: true,
+};
 const pr = (reviews: DadosDoPr['reviews'], extra: Partial<DadosDoPr> = {}): DadosDoPr => ({
   shaDaHead: HEAD,
   autor: 'agent',
@@ -229,6 +234,17 @@ describe('A1: último push e e-mail forjado (ADR-0048)', () => {
     expect(r.problemas).toEqual([]);
     expect(r.avisos.join('\n')).toMatch(/Dismiss stale/);
     expect(r.informacoes.join('\n')).toMatch(/2 commit\(s\) sem assinatura verificada/);
+  });
+  it('ruleset que exige menos aprovações que o job falha; sem Code Owners só avisa', () => {
+    const e = { aprovadoresHead: ['dona', 'outro'], aprovadoresBase: ['dona', 'outro'], aprovacoesHead: [NOVA] };
+    const protecaoDaBase = {
+      ultimoPushPrecisaDeAprovacao: true,
+      aprovacoesExigidas: 1,
+      descartaAprovacoesAntigas: true,
+    };
+    const r = conferirNoServidor(entrada({ ...e, pr: pr([ok('dona'), ok('outro')], { protecaoDaBase }) }));
+    expect(r.problemas.join()).toMatch(/exige 1 aprovação\(ões\), menos que as 2/);
+    expect(r.avisos.join()).toMatch(/Code Owners/);
   });
   it('quem aparece em qualquer commit do PR não aprova', () => {
     expect(aprovadoresValidos(pr([ok('dona')], { ultimosPushes: ['outra', 'dona'] }), ['dona'])).toEqual([]);

@@ -121,6 +121,22 @@ describe('log que só acrescenta e gira por tamanho (M2, ADR-0048)', () => {
     await expect(registrarEvento(c, operacao)).rejects.toThrow(/audit repair/);
   });
 
+  it('recusa parte plantada que recomeça a corrente, cauda de mês futuro e restaura o .gitignore', async () => {
+    const arquivos = arquivosEmMemoria();
+    const c = contexto(undefined, arquivos);
+    await registrarEvento(c, operacao);
+    const primeira = arquivos.mapa.get('.harness/audit/2026-11.jsonl') ?? '';
+    arquivos.mapa.set('.harness/audit/2026-11.1.jsonl', primeira);
+    await expect(registrarEvento(c, operacao)).rejects.toThrow(/recomeça a corrente/);
+    arquivos.mapa.delete('.harness/audit/2026-11.1.jsonl');
+    arquivos.mapa.set('.harness/audit/2099-12.jsonl', primeira);
+    await expect(registrarEvento(c, operacao)).rejects.toThrow(/mês futuro/);
+    arquivos.mapa.delete('.harness/audit/2099-12.jsonl');
+    arquivos.mapa.set('.harness/audit/.gitignore', '# nada\n');
+    await registrarEvento(c, operacao);
+    expect(arquivos.mapa.get('.harness/audit/.gitignore')).toBe('*\n');
+  });
+
   it('relógio atrasado não põe o evento num mês anterior ao da cauda', async () => {
     const arquivos = arquivosEmMemoria();
     await registrarEvento(contexto('2026-12-01T00:00:00.000Z', arquivos), operacao);

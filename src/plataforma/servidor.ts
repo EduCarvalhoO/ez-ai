@@ -102,14 +102,17 @@ export function criarProvedorDoPr(o: OpcoesDoProvedor): ProvedorDoPr {
       .map(obj)
       .filter((r) => r.type === 'pull_request')
       .map((r) => obj(r.parameters));
+    const comUltimoPush = pedidos.filter(
+      (p) =>
+        p.require_last_push_approval === true &&
+        typeof p.required_approving_review_count === 'number' &&
+        p.required_approving_review_count >= 1,
+    );
     return {
-      ultimoPushPrecisaDeAprovacao: pedidos.some(
-        (p) =>
-          p.require_last_push_approval === true &&
-          typeof p.required_approving_review_count === 'number' &&
-          p.required_approving_review_count >= 1,
-      ),
+      ultimoPushPrecisaDeAprovacao: comUltimoPush.length > 0,
+      aprovacoesExigidas: Math.max(0, ...comUltimoPush.map((p) => p.required_approving_review_count as number)),
       descartaAprovacoesAntigas: pedidos.some((p) => p.dismiss_stale_reviews_on_push === true),
+      exigeCodeOwners: comUltimoPush.some((p) => p.require_code_owner_review === true),
     };
   };
   return {

@@ -55,7 +55,11 @@ export const executorDoSistema: ExecutorDeGit = async (argumentos, cwd, binario,
       ...(binario ? { encoding: 'latin1' as const } : {}),
       env: ambienteDoGit(process.env),
     });
-    if (entrada !== undefined) processo.child.stdin?.end(entrada);
+    if (entrada !== undefined) {
+      // git que sai cedo fecha o stdin (EPIPE); o erro real vem do próprio processo, abaixo.
+      processo.child.stdin?.on('error', () => undefined);
+      processo.child.stdin?.end(entrada);
+    }
     const { stdout } = await processo;
     return stdout;
   } catch (erro: unknown) {
