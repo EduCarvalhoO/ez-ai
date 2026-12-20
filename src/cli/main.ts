@@ -6,10 +6,17 @@ import { adapterAgentsMd } from '../adapters/agents-md/index.js';
 import { adapterClaudeCode } from '../adapters/claude-code/index.js';
 import { adapterCopilot } from '../adapters/copilot/index.js';
 import { verificar } from '../core/comandos/verificar.js';
-import type { Contexto, ContextoDe, SistemaDeArquivos } from '../core/index.js';
+import type { Contexto, ContextoDe, ContextoDoHub, Relogio, SistemaDeArquivos } from '../core/index.js';
 import {
   adicionar,
   aplicar,
+  arquivarNoHub,
+  enviarAoHub,
+  evidenciaDoHub,
+  incluirNoHub,
+  iniciarHub,
+  statusDoHub,
+  verificarHub,
   atualizar,
   avaliarBase,
   avaliarComponentes,
@@ -137,6 +144,8 @@ export interface Dependencias {
    * TTY; injetável para teste.
    */
   readonly perguntarNoTerminal?: PerguntarNoTerminal | null;
+  /** Relógio dos comandos do hub (que não têm contexto de projeto); injetável para teste. */
+  readonly relogio?: Relogio;
   /** Linhas da entrada padrão, para o servidor MCP (knowledge serve); injetável para teste. */
   readonly linhasDeEntrada?: () => AsyncIterable<string>;
 }
@@ -171,6 +180,17 @@ export async function main(
       }
       const criar = deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p)));
       resultado = await verificarEvidencia(await criar(pasta), lido.expect);
+      for (const l of resultado.output) saidas.stdout(`${l}\n`);
+      for (const l of resultado.erros) saidas.stderr(`${l}\n`);
+      return resultado.code;
+    }
+    if (lido.command === 'hub') {
+      const criar = deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p)));
+      resultado = await executarHub(lido, {
+        arquivos: await criar(lido.project),
+        relogio: deps.relogio ?? relogioDoSistema,
+        harness: lerVersao(),
+      });
       for (const l of resultado.output) saidas.stdout(`${l}\n`);
       for (const l of resultado.erros) saidas.stderr(`${l}\n`);
       return resultado.code;
@@ -270,6 +290,49 @@ function executarConhecimento(a: Argumentos, ctx: Contexto): Promise<ResultadoDo
   if (sub === 'evaluate' && arg === undefined) return avaliarBase(ctx, { export: a.export });
   if (sub === 'questions' && arg === undefined) return gerarPerguntasModelo(ctx, { dryRun: a.dryRun });
   return Promise.resolve({ code: 1, output: [], erros: USO_DO_CONHECIMENTO });
+}
+
+const USO_DA_AUDITORIA = [
+  'uso: ez-ai audit repair [--dry-run]',
+  '     ez-ai audit ship --hub <clone-do-hub> --repo <nome> [--dry-run]',
+  '     ez-ai audit archive --hub <clone-do-hub> --repo <nome> [--dry-run]',
+];
+
+async function executarAuditoria(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<ResultadoDoComando> {
+  const [sub] = a.posicionais;
+  if (sub === 'repair' && !a.hub && !a.repo) return repararLog(ctx, { dryRun: a.dryRun });
+  if ((sub === 'ship' || sub === 'archive') && a.hub && a.repo) {
+    const criar = deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p)));
+    const hub = await criar(a.hub);
+    const o = { repo: a.repo, dryRun: a.dryRun };
+    return sub === 'ship' ? enviarAoHub(ctx, hub, o) : arquivarNoHub(ctx, hub, o);
+  }
+  return { code: 1, output: [], erros: USO_DA_AUDITORIA };
+}
+
+const USO_DO_HUB = [
+  'uso (dentro do clone do hub de auditoria, ou com --project <pasta-do-hub>):',
+  '     ez-ai hub init <nome>',
+  '     ez-ai hub add <repo> [--description <texto>]',
+  '     ez-ai hub status | verify',
+  '     ez-ai hub evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD] [--output <pasta>]',
+];
+
+function executarHub(a: Argumentos, h: ContextoDoHub): Promise<ResultadoDoComando> {
+  const [sub, nome] = a.posicionais;
+  if (sub === 'init' && nome !== undefined) return iniciarHub(h, nome, a.dryRun);
+  if (sub === 'add' && nome !== undefined) return incluirNoHub(h, nome, a.description, a.dryRun);
+  if (nome === undefined && sub === 'status') return statusDoHub(h);
+  if (nome === undefined && sub === 'verify') return verificarHub(h);
+  if (nome === undefined && sub === 'evidence') {
+    return evidenciaDoHub(h, {
+      dryRun: a.dryRun,
+      ...(a.from ? { from: a.from } : {}),
+      ...(a.to ? { to: a.to } : {}),
+      ...(a.output ? { output: a.output } : {}),
+    });
+  }
+  return Promise.resolve({ code: 1, output: [], erros: USO_DO_HUB });
 }
 
 const USO_DO_WORKSPACE = [
@@ -372,9 +435,7 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
         json: a.json,
       });
     case 'audit':
-      return a.posicionais[0] === 'repair' && a.posicionais.length === 1
-        ? repararLog(ctx, { dryRun: a.dryRun })
-        : Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai audit repair [--dry-run]'] });
+      return executarAuditoria(a, ctx, deps);
     case 'evidence':
       return a.posicionais.length === 0
         ? gerarEvidencia(ctx, {
@@ -390,6 +451,8 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
           });
     case 'workspace':
       return executarWorkspace(a, ctx, deps);
+    case 'hub':
+      return Promise.resolve({ code: 1, output: [], erros: USO_DO_HUB });
     case 'matrix':
       return matrizPublica(ctx);
     case 'learn':

@@ -15,7 +15,10 @@ export function hashDoEvento(evento: CorpoDoEvento & { readonly hash?: string })
 }
 
 /** Monta o próximo evento da corrente: `seq` sobe de 1 em 1 e `anterior` é o `hash` do último (`null` no primeiro). */
-export function encadear(anterior: EventoDeAuditoria | null, evento: EventoSemCorrente): EventoDeAuditoria {
+export function encadear(
+  anterior: Pick<EventoDeAuditoria, 'seq' | 'hash'> | null,
+  evento: EventoSemCorrente,
+): EventoDeAuditoria {
   const corpo: CorpoDoEvento = {
     ...evento,
     seq: anterior ? anterior.seq + 1 : 1,

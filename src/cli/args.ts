@@ -32,6 +32,7 @@ export const COMANDOS = [
   'evidence',
   'workspace',
   'matrix',
+  'hub',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -74,6 +75,12 @@ export const USO = [
   '  evidence verify <pasta> [--expect sha256:<hex>]   confere offline uma pasta de evidencia: hashes, corrente do log e coerencia do relatorio',
   '  workspace init <nome> | add <repo> <caminho> [--role <papel>] [--description <texto>] | list | status | validate | context | evidence [--from ..] [--to ..]',
   '                                   trabalho que cruza repositorios (ex.: api e mobile): ez-ai-workspace.json lista os repos; cada um mantem o proprio .harness/',
+  '  audit ship --hub <clone-do-hub> --repo <nome>',
+  '                                   envia ao hub de auditoria da empresa os eventos locais ainda não enviados (pacote novo, nunca por cima); depois faça git push do hub',
+  '  audit archive --hub <clone-do-hub> --repo <nome>',
+  '                                   tira da máquina os meses fechados que o hub já guarda com o mesmo hash e deixa a âncora; só a pessoa; --dry-run só mostra',
+  '  hub init <nome> | add <repo> [--description <texto>] | status | verify | evidence [--from ..] [--to ..] [--output <pasta>]',
+  '                                   roda dentro do clone do hub de auditoria da empresa: cadastra repositórios, confere todos os pacotes e gera a evidência da empresa inteira',
   '  matrix                           imprime a matriz publica do que cada ambiente bloqueia (gerada dos adapters; fica em docs/matriz-publica.md)',
   '  benchmark [--export]                pontua as tarefas de referência pelo log de auditoria (--export grava o dataset)',
   '  --project <pasta>      raiz do projeto (padrão: pasta atual)',
@@ -126,6 +133,8 @@ export interface Argumentos {
   readonly to?: string;
   readonly role?: string;
   readonly description?: string;
+  /** Clone do hub de auditoria da empresa (`audit ship|archive`, ADR-0049). */
+  readonly hub?: string;
 }
 
 /** Quantos argumentos soltos (sem `--`) cada comando aceita; `undefined` = qualquer quantidade. */
@@ -160,6 +169,7 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   evidence: 2,
   workspace: 3,
   matrix: 0,
+  hub: 2,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -202,6 +212,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let ate: string | undefined;
   let papel: string | undefined;
   let descricao: string | undefined;
+  let hub: string | undefined;
   let estrito = false;
   let json = false;
   const aprovar: string[] = [];
@@ -223,7 +234,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--base' && valor !== undefined && cmd === 'validate') base = resto[++i];
     else if (a === '--pr' && valor !== undefined && cmd === 'validate') pr = Number(resto[++i]);
     else if (a === '--sha' && valor !== undefined && cmd === 'validate') sha = resto[++i];
-    else if (a === '--repo' && valor !== undefined && cmd === 'validate') repo = resto[++i];
+    else if (a === '--repo' && valor !== undefined && (cmd === 'validate' || cmd === 'audit')) repo = resto[++i];
+    else if (a === '--hub' && valor !== undefined && cmd === 'audit') hub = resto[++i];
     else if (a === '--checks' && valor !== undefined && cmd === 'validate')
       checks = (resto[++i] ?? '').split(',').filter(Boolean);
     else if (a === '--agent' && valor !== undefined && cmd === 'workflow') agente = resto[++i];
@@ -242,13 +254,20 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
       if (!(SEVERIDADES as readonly string[]).includes(modo)) return '--block aceita baixa, media ou alta';
       bloquear = modo as ModoDeBloqueio;
     } else if (a === '--package' && valor !== undefined && cmd === 'import') pacote = resto[++i];
-    else if (a === '--output' && valor !== undefined && (cmd === 'import' || cmd === 'usage' || cmd === 'evidence'))
+    else if (
+      a === '--output' &&
+      valor !== undefined &&
+      (cmd === 'import' || cmd === 'usage' || cmd === 'evidence' || cmd === 'hub')
+    )
       saida = resto[++i];
-    else if (a === '--from' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace')) de = resto[++i];
+    else if (a === '--from' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace' || cmd === 'hub'))
+      de = resto[++i];
     else if (a === '--expect' && valor !== undefined && cmd === 'evidence') esperado = resto[++i];
-    else if (a === '--to' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace')) ate = resto[++i];
+    else if (a === '--to' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace' || cmd === 'hub'))
+      ate = resto[++i];
     else if (a === '--role' && valor !== undefined && cmd === 'workspace') papel = resto[++i];
-    else if (a === '--description' && valor !== undefined && cmd === 'workspace') descricao = resto[++i];
+    else if (a === '--description' && valor !== undefined && (cmd === 'workspace' || cmd === 'hub'))
+      descricao = resto[++i];
     else if (a === '--strict' && cmd === 'quality') estrito = true;
     else if (a === '--json' && cmd === 'quality') json = true;
     else if (a === '--accept-permissions' && instala) acceptPermissions = true;
@@ -312,6 +331,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     ...(ate ? { to: ate } : {}),
     ...(papel ? { role: papel } : {}),
     ...(descricao ? { description: descricao } : {}),
+    ...(hub ? { hub } : {}),
     ...(base ? { base } : {}),
     ...(pr !== undefined ? { pr } : {}),
     ...(sha ? { sha } : {}),

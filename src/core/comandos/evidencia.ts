@@ -10,6 +10,7 @@ import {
   type RegraAtiva,
   sha256,
 } from '../evidencia/relatorio.js';
+import { ARQUIVO_DO_MANIFESTO_DA_EMPRESA, conferirEvidenciaDaEmpresa } from '../hub/evidencia-da-empresa.js';
 import type { Lockfile } from '../lockfile/lockfile.js';
 import { validarManifesto } from '../manifesto/manifesto.js';
 import { validarPolicy } from '../policy/policy.js';
@@ -40,7 +41,7 @@ export const PADRAO_DE_DATA = /^\d{4}-\d{2}-\d{2}$/;
 const erro = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 
 /** Regras de policy em vigor que o relatório lista: a do projeto e os componentes `policy` dos pacotes instalados. */
-async function regrasAtivas(
+export async function regrasAtivas(
   arquivos: SistemaDeArquivos,
   lock: Lockfile,
   organizacao: string | undefined,
@@ -153,6 +154,38 @@ export async function gerarEvidencia(ctx: Contexto, opcoes: OpcoesDeEvidencia): 
 }
 
 export const MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA = 20;
+/** Evidência da empresa: 4 arquivos por corrente, mais o resumo; folga para centenas de repositórios e devs. */
+export const MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA_DA_EMPRESA = 20_000;
+
+async function verificarEvidenciaDaEmpresa(
+  arquivos: SistemaDeArquivos,
+  nomes: readonly string[],
+  esperado: string | undefined,
+): Promise<ResultadoDoComando> {
+  if (nomes.length > MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA_DA_EMPRESA) {
+    return erro(
+      `Evidência da empresa NÃO confere: a pasta tem ${nomes.length} arquivos (limite ${MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA_DA_EMPRESA}).`,
+    );
+  }
+  const mapa = new Map<string, string>();
+  for (const caminho of nomes) mapa.set(caminho, await arquivos.read(caminho));
+  const hash = `sha256:${sha256(mapa.get(ARQUIVO_DO_MANIFESTO_DA_EMPRESA) ?? '')}`;
+  if (esperado !== undefined && esperado !== hash) {
+    return erro(
+      `Evidência da empresa NÃO confere: o hash do manifesto é ${hash}, diferente do esperado (${escaparInvisiveis(esperado)}).`,
+    );
+  }
+  const r = conferirEvidenciaDaEmpresa(mapa);
+  if (!r.ok) return erro('Evidência da empresa NÃO confere:', ...r.problemas.map((p) => `  - ${p}`));
+  return {
+    code: 0,
+    output: [
+      `Evidência da empresa confere: ${r.correntes} corrente(s), ${r.eventos} evento(s), ${mapa.size} arquivo(s) com hash correto.`,
+      `Hash do manifesto da empresa: ${hash}${esperado === undefined ? ' (compare com o que foi anotado na entrega; use --expect para conferir sozinho)' : ' (igual ao esperado)'}`,
+    ],
+    erros: [],
+  };
+}
 
 /**
  * Confere uma pasta de evidência. A conferência prova que a pasta é coerente por dentro; para provar que é a pasta
@@ -160,6 +193,7 @@ export const MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA = 20;
  */
 export async function verificarEvidencia(arquivos: SistemaDeArquivos, esperado?: string): Promise<ResultadoDoComando> {
   const nomes = await arquivos.listar('');
+  if (nomes.includes(ARQUIVO_DO_MANIFESTO_DA_EMPRESA)) return verificarEvidenciaDaEmpresa(arquivos, nomes, esperado);
   if (nomes.length > MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA) {
     return erro(`Evidência NÃO confere: a pasta tem ${nomes.length} arquivos; uma evidência tem só 4.`);
   }
