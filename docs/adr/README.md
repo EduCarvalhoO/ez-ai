@@ -57,6 +57,7 @@
 | [0049](0049-hub-de-auditoria-da-empresa.md) | Hub de auditoria da empresa num repositório Git, envio por dev, evidência da empresa e arquivamento com âncora | Aceito |
 | [0050](0050-pacotes-da-empresa-hosts-e-raizes-de-confianca.md) | Pacotes da empresa: hosts confiáveis, raízes de confiança, assinatura por chave, comando `package` e afrouxamento do workflow | Aceito |
 | [0051](0051-recursos-para-empresas-hub-remoto-painel-oidc-e-chave-externa.md) | Recursos para empresas: hub remoto (servidor e S3), envio automático, painel, login OIDC e aprovação com chave externa | Aceito |
+| [0052](0052-automatizar-os-passos-do-dev.md) | Automatizar os passos do dev: push do hub, gatilhos de sessão, setup com pacotes oficiais e atualização automática | Aceito |
 
 ## Decisões em aberto
 

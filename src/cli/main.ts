@@ -11,7 +11,6 @@ import {
   adicionar,
   aplicar,
   arquivarNoHub,
-  enviarAoHub,
   evidenciaDoHub,
   incluirNoHub,
   iniciarHub,
@@ -20,6 +19,7 @@ import {
   painelDoHub,
   gerarTokenDoHub,
   conferirAprovacoes,
+  configurarProjeto,
   atualizar,
   avaliarBase,
   avaliarComponentes,
@@ -93,12 +93,15 @@ import {
 } from '../plataforma/index.js';
 import { type Argumentos, lerArgumentos, USO } from './args.js';
 import { gravarConsumoDoTranscript } from './consumo.js';
+import { type DependenciasDaSessao, executarHookDeSessao, lembretes } from './sessao.js';
 import {
   abrirHubDoRepositorio,
   aprovarGateComChave,
-  type DependenciasDaEmpresa,
+  baixarHub,
+  enviarEPublicar,
   envioAutomatico,
   executarAprovador,
+  sincronizar,
   executarLogin,
   servirHub,
 } from './empresa.js';
@@ -210,7 +213,7 @@ function atorDoAmbiente(env: NodeJS.ProcessEnv): 'human' | 'agent' | 'ci' {
   return 'human';
 }
 
-export interface Dependencias extends DependenciasDaEmpresa {
+export interface Dependencias extends DependenciasDaSessao {
   readonly criarContexto: (projeto: string) => Promise<Contexto>;
   /** Arquivos presos a uma pasta qualquer (para `evidence verify`, em que a pasta de evidencia e a raiz); injetavel para teste. */
   readonly criarArquivosDe?: (pasta: string) => Promise<SistemaDeArquivos>;
@@ -258,6 +261,12 @@ export async function main(
         ? { verificador: criarVerificadorSigstore(), chavePublica: readFileSync(resolve(lido.key), 'utf8') }
         : undefined;
       resultado = await verificarEvidencia(await criar(pasta), lido.expect, emissor);
+      for (const l of resultado.output) saidas.stdout(`${l}\n`);
+      for (const l of resultado.erros) saidas.stderr(`${l}\n`);
+      return resultado.code;
+    }
+    if (lido.command === 'hub' && lido.posicionais[0] === 'fetch' && lido.posicionais.length === 1) {
+      resultado = await baixarHub(await deps.criarContexto(lido.project), lido.output, deps);
       for (const l of resultado.output) saidas.stdout(`${l}\n`);
       for (const l of resultado.erros) saidas.stderr(`${l}\n`);
       return resultado.code;
@@ -379,7 +388,8 @@ function executarConhecimento(a: Argumentos, ctx: Contexto): Promise<ResultadoDo
 
 const USO_DA_AUDITORIA = [
   'uso: ez-ai audit repair [--dry-run]',
-  '     ez-ai audit ship [--hub <clone-do-hub> --repo <nome>] [--dry-run]   (sem --hub: .harness/audit-hub.json)',
+  '     ez-ai audit ship [--hub <clone-do-hub> --repo <nome> [--push]] [--dry-run]   (sem --hub: .harness/audit-hub.json)',
+  '     ez-ai audit sync [--dry-run]   (envia o que falta quando "auto" é "always"; usado pelos hooks de sessão)',
   '     ez-ai audit archive [--hub <clone-do-hub> --repo <nome>] [--dry-run]',
   '     ez-ai audit approvals [--keys <approver-keys.json do hub>]',
 ];
@@ -389,11 +399,19 @@ async function executarAuditoria(a: Argumentos, ctx: Contexto, deps: Dependencia
   if (sub === 'repair' && !a.hub && !a.repo) return repararLog(ctx, { dryRun: a.dryRun });
   if (sub === 'approvals' && !a.hub && !a.repo)
     return conferirAprovacoes(ctx, a.keys ? readFileSync(resolve(a.keys), 'utf8') : undefined);
+  if (sub === 'sync' && !a.hub && !a.repo) return sincronizar(ctx, deps, a.dryRun);
   if (sub === 'ship' || sub === 'archive') {
     const aberto = await abrirHubDoRepositorio(a, ctx, deps);
     if (!aberto.ok) return { code: 1, output: [], erros: aberto.erros };
-    const o = { repo: aberto.repo, dryRun: a.dryRun };
-    return sub === 'ship' ? enviarAoHub(ctx, aberto.hub, o) : arquivarNoHub(ctx, aberto.hub, o);
+    if (sub === 'ship') {
+      return enviarEPublicar(
+        ctx,
+        aberto,
+        { dryRun: a.dryRun, arquivar: aberto.destino?.archive === 'after-ship' },
+        deps,
+      );
+    }
+    return arquivarNoHub(ctx, aberto.hub, { repo: aberto.repo, dryRun: a.dryRun });
   }
   return { code: 1, output: [], erros: USO_DA_AUDITORIA };
 }
@@ -407,6 +425,7 @@ const USO_DO_HUB = [
   '     ez-ai hub dashboard [--output <arquivo.html>]',
   '     ez-ai hub serve --config <servidor.json> [--port 8443] [--bind 127.0.0.1] [--tls-cert <pem> --tls-key <pem>]',
   '     ez-ai hub token <nome> [--role ship,view]',
+  '     ez-ai hub fetch --output <pasta>   (no projeto: baixa o hub do bucket S3 de .harness/audit-hub.json)',
 ];
 
 function executarHub(a: Argumentos, h: ContextoDoHub): Promise<ResultadoDoComando> {
@@ -496,7 +515,10 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
     case 'plan':
       return planejar(ctx, { details: a.details });
     case 'doctor':
-      return diagnosticar(ctx);
+      return diagnosticar(ctx).then(async (r) => {
+        const extra = await lembretes(ctx, deps.pastaDoEstado);
+        return extra.length > 0 ? { ...r, output: [...r.output, ...extra] } : r;
+      });
     case 'add':
       return adicionar(ctx, {
         source: a.posicionais[0] ?? '',
@@ -580,6 +602,16 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       return a.posicionais[0] === 'check' ? conferirFichaDoProjeto(ctx) : gerarFicha(ctx, { dryRun: a.dryRun });
     case 'mcp':
       return Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai mcp serve'] });
+    case 'setup':
+      return configurarProjeto(ctx, {
+        with: a.with ?? [],
+        approve: a.approve,
+        acceptPermissions: a.acceptPermissions,
+        dryRun: a.dryRun,
+        ...(a.environments ? { environments: a.environments } : {}),
+      });
+    case 'hook':
+      return executarHookDeSessao(a.posicionais[0], ctx, deps);
     case 'import':
       return importar(ctx, {
         dryRun: a.dryRun,

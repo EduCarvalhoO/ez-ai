@@ -1,16 +1,19 @@
 // Ligação dos recursos para empresas (ADR-0051) na CLI: destino do hub (git, servidor, S3), envio automático depois
 // do G3, login OIDC, chaves de aprovador e servidor do hub. Só compõe: as decisões ficam no núcleo.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdir, open, rm, stat, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import {
   aprovarComChave,
-  cadastrarChave,
+  arquivarNoHub,
   CAMINHO_DAS_CHAVES,
-  carregarDestinoDoHub,
   type ConfiguracaoDoDestino,
   type Contexto,
   type ContextoDoHub,
-  enviarAoHub,
+  cadastrarChave,
+  carregarDestinoDoHub,
+  enviarAoHubComDetalhes,
   type OpcoesDeEtapa,
   type PedirChaveExterna,
   type ResultadoDoComando,
@@ -20,14 +23,20 @@ import {
 } from '../core/index.js';
 import {
   apagarToken,
+  cloneForaDoProjeto,
   criarArquivos,
   criarHubNoServidor,
   criarHubS3,
   criarPaginaDeChave,
+  type ExecutorDoHub,
+  executorDoHub,
   guardarToken,
   iniciarServidorDoHub,
   lerToken,
+  limparPacotesIncompletos,
   loginPorDispositivo,
+  pastaDosTokens,
+  publicarNoHub,
 } from '../plataforma/index.js';
 import type { Argumentos } from './args.js';
 
@@ -40,6 +49,10 @@ export interface DependenciasDaEmpresa {
   /** Página local da chave externa; injetável para teste. `null` = sem navegador. */
   readonly pedirChave?: PedirChaveExterna | null;
   readonly avisar?: (linha: string) => void;
+  /** Git do clone do hub (push automático, ADR-0052); injetável para teste. */
+  readonly gitDoHub?: ExecutorDoHub;
+  /** Onde o ez-ai guarda o resultado do último envio automático (padrão: ~/.ez-ai/sync/); injetável para teste. */
+  readonly pastaDoEstado?: string | null;
 }
 
 /** Token para o servidor do hub: EZ_AI_HUB_TOKEN, ou o id_token do `ez-ai login` (ainda válido). */
@@ -73,13 +86,11 @@ export async function abrirHubDoRepositorio(
   a: Argumentos,
   ctx: Contexto,
   deps: DependenciasDaEmpresa,
-): Promise<
-  { ok: true; hub: SistemaDeArquivos; repo: string; destino?: ConfiguracaoDoDestino } | { ok: false; erros: string[] }
-> {
+): Promise<HubAberto | { ok: false; erros: string[] }> {
   if (a.hub) {
     if (!a.repo) return { ok: false, erros: ['--hub precisa de --repo <nome>'] };
     const criar = deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p)));
-    return { ok: true, hub: await criar(a.hub), repo: a.repo };
+    return { ok: true, hub: await criar(a.hub), repo: a.repo, clone: resolve(a.hub), push: a.push === true };
   }
   const cfg = await carregarDestinoDoHub(ctx.arquivos);
   if (!cfg.ok) return cfg;
@@ -91,38 +102,291 @@ export async function abrirHubDoRepositorio(
       ],
     };
   }
-  const abrir = deps.abrirHubRemoto ?? abrirHubRemotoReal;
-  return { ok: true, hub: await abrir(cfg.valor, ctx), repo: a.repo ?? cfg.valor.repo, destino: cfg.valor };
+  return abrirPeloDestino(cfg.valor, ctx, deps, a.repo, a.push);
 }
 
-/** Depois de um G3 aprovado, envia sozinho quando `auto` é `after-gate`. Falha só avisa: o gate já foi gravado. */
+/** Hub aberto para `ship`/`archive`: `clone` é a pasta do clone Git (só no destino git), `push` liga o push automático. */
+export interface HubAberto {
+  readonly ok: true;
+  readonly hub: SistemaDeArquivos;
+  readonly repo: string;
+  readonly destino?: ConfiguracaoDoDestino;
+  readonly clone?: string;
+  readonly push: boolean;
+}
+
+async function abrirPeloDestino(
+  cfg: ConfiguracaoDoDestino,
+  ctx: Contexto,
+  deps: DependenciasDaEmpresa,
+  repo?: string,
+  push?: boolean,
+): Promise<HubAberto> {
+  const abrir = deps.abrirHubRemoto ?? abrirHubRemotoReal;
+  const d = cfg.destination;
+  return {
+    ok: true,
+    hub: await abrir(cfg, ctx),
+    repo: repo ?? cfg.repo,
+    destino: cfg,
+    ...(d.kind === 'git' ? { clone: resolve(ctx.arquivos.raiz, d.path) } : {}),
+    push: d.kind === 'git' && (push === true || d.push === true),
+  };
+}
+
+/**
+ * `audit ship` com o que vem depois (ADR-0052): no Git, tira pacote incompleto não commitado, envia, faz commit só da
+ * pasta da corrente e push; com `archive: after-ship`, arquiva os meses fechados depois que o destino confirmou.
+ */
+export async function enviarEPublicar(
+  ctx: Contexto,
+  h: HubAberto,
+  o: { readonly dryRun: boolean; readonly arquivar?: boolean },
+  deps: DependenciasDaEmpresa,
+): Promise<ResultadoDoComando> {
+  if (h.clone && h.push && !o.dryRun) {
+    // Clone dentro da pasta de trabalho: o agente escreveria o .git/config dele (programas que o git executa).
+    const real = await cloneForaDoProjeto(h.clone, ctx.arquivos.raiz, deps.gitDoHub ?? executorDoHub);
+    if (real === undefined) {
+      return falha(
+        `o clone do hub (${h.clone}) está dentro do projeto; para o push automático, deixe-o ao lado (ex.: "../ez-ai-auditoria").`,
+      );
+    }
+    // Daqui em diante o git roda no caminho real, resolvido uma vez: um link trocado no meio não muda o repositório.
+    h = { ...h, clone: real };
+    // Dois gatilhos ao mesmo tempo (fim de sessão e etapa) não podem limpar o pacote que o outro está gravando.
+    const trava = await travar(ctx, deps);
+    if (trava === undefined)
+      return { code: 0, output: ['outro envio deste projeto está em andamento; nada feito agora.'], erros: [] };
+    try {
+      return await enviarEPublicarSemTrava(ctx, h, o, deps);
+    } finally {
+      await trava();
+    }
+  }
+  return enviarEPublicarSemTrava(ctx, h, o, deps);
+}
+
+/** Destino servidor ou S3 apontando para esta máquina (127.x, ::1, localhost). */
+function destinoEmLoopback(cfg: ConfiguracaoDoDestino): boolean {
+  const d = cfg.destination;
+  const url = d.kind === 'server' ? d.url : d.kind === 's3' ? d.endpoint : undefined;
+  if (url === undefined) return false;
+  try {
+    const host = new URL(url).hostname
+      .replace(/^\[|\]$/g, '')
+      .replace(/\.$/, '')
+      .toLowerCase();
+    return (
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host === '::1' ||
+      host === '::' ||
+      host.startsWith('::ffff:7f') ||
+      host.startsWith('::ffff:127.') ||
+      /^127\./.test(host) ||
+      host === '0.0.0.0'
+    );
+  } catch {
+    return true;
+  }
+}
+
+/** Maior que o pior caso do envio (até 9 chamadas git de 120 s): trava mais velha que isso é de um envio que morreu. */
+const TRAVA_VENCIDA_MS = 30 * 60 * 1000;
+
+/** Trava exclusiva por projeto em ~/.ez-ai/sync/<id>.lock. */
+async function travar(ctx: Contexto, deps: DependenciasDaEmpresa): Promise<(() => Promise<void>) | undefined> {
+  if (deps.pastaDoEstado === null) return async () => undefined;
+  const pasta = deps.pastaDoEstado ?? pastaDosTokens();
+  const caminho = `${arquivoDoEstado(ctx.arquivos.raiz, pasta)}.lock`;
+  await mkdir(join(pasta, 'sync'), { recursive: true, mode: 0o700 });
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    try {
+      const fd = await open(caminho, 'wx', 0o600);
+      await fd.close();
+      return () => rm(caminho, { force: true });
+    } catch (e: unknown) {
+      // Só "já existe" é outro envio; sem permissão ou disco só leitura é erro de verdade (vai para o estado).
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      const info = await stat(caminho).catch(() => undefined);
+      if (info && Date.now() - info.mtimeMs > TRAVA_VENCIDA_MS) await rm(caminho, { force: true });
+      else return undefined;
+    }
+  }
+  return undefined;
+}
+
+/** Só para teste: o envio sem a trava nem a conferência do clone. */
+export const enviarEPublicarSemTravaParaTeste = (...a: Parameters<typeof enviarEPublicarSemTrava>) =>
+  enviarEPublicarSemTrava(...a);
+
+async function enviarEPublicarSemTrava(
+  ctx: Contexto,
+  h: HubAberto,
+  o: { readonly dryRun: boolean; readonly arquivar?: boolean },
+  deps: DependenciasDaEmpresa,
+): Promise<ResultadoDoComando> {
+  const git = deps.gitDoHub ?? executorDoHub;
+  const linhas: string[] = [];
+  const erros: string[] = [];
+  if (h.clone && h.push && !o.dryRun) {
+    const tirados = await limparPacotesIncompletos(h.clone, h.repo, git);
+    for (const t of tirados) linhas.push(`pacote incompleto de um envio interrompido (nunca commitado) tirado: ${t}`);
+  }
+  const envio = await enviarAoHubComDetalhes(ctx, h.hub, { repo: h.repo, dryRun: o.dryRun });
+  if (envio.resultado.code !== 0 || o.dryRun) {
+    return { ...envio.resultado, output: [...linhas, ...envio.resultado.output] };
+  }
+  const corrente = envio.enviado?.pastaDaCorrente ?? envio.nadaNovo?.pastaDaCorrente;
+  // Servidor e S3 já são o remoto: o envio aceito é a confirmação. No Git, só o push conferido confirma.
+  let confirmado = h.destino !== undefined && h.destino.destination.kind !== 'git';
+  if (h.clone && h.push && corrente) {
+    const faixa = envio.enviado?.faixa ?? 'pendentes';
+    const pub = await publicarNoHub(h.clone, corrente, `chore(audit): ${h.repo} ${faixa}`, git);
+    linhas.push(envio.enviado?.resumo ?? envio.resultado.output[0] ?? '', ...pub.linhas);
+    if (pub.erro) erros.push(pub.erro);
+    confirmado = pub.confirmado;
+  } else {
+    linhas.push(...envio.resultado.output);
+  }
+  erros.push(...envio.resultado.erros);
+  // Arquivar tira dados da máquina: só no `audit ship` que a pessoa roda (nunca num gatilho automático nem pelo
+  // agente), e nunca para destino em loopback: o agente edita o audit-hub.json e poderia apontá-lo para um servidor
+  // dele que "confirma" qualquer coisa.
+  if (o.arquivar && confirmado) {
+    if (ctx.tipoDeAtor === 'agent') {
+      linhas.push('arquivamento automático: fica para quando você rodar "ez-ai audit ship" no terminal.');
+    } else if (h.destino && destinoEmLoopback(h.destino)) {
+      linhas.push(
+        'arquivamento automático: destino nesta máquina (loopback) não confirma nada; use "ez-ai audit archive".',
+      );
+    } else {
+      const arq = await arquivarNoHub(ctx, h.hub, { repo: h.repo, dryRun: false });
+      linhas.push(...arq.output.filter((l) => !l.startsWith('Atenção: se o push')));
+      erros.push(...arq.erros);
+    }
+  }
+  return { code: erros.some((e) => !e.startsWith('aviso')) ? 1 : 0, output: linhas, erros };
+}
+
+/** Arquivo do último envio automático deste projeto, fora do projeto (nada a versionar, nada que o agente esconda). */
+export function arquivoDoEstado(raiz: string, pasta: string, tipo: 'sync' | 'update' = 'sync'): string {
+  const id = createHash('sha256').update(resolve(raiz)).digest('hex').slice(0, 16);
+  return join(pasta, tipo, `${id}.json`);
+}
+
+async function gravarEstado(
+  ctx: Contexto,
+  deps: DependenciasDaEmpresa,
+  r: ResultadoDoComando,
+  falhou: string | undefined,
+): Promise<void> {
+  if (deps.pastaDoEstado === null) return;
+  const pasta = deps.pastaDoEstado ?? pastaDosTokens();
+  const caminho = arquivoDoEstado(ctx.arquivos.raiz, pasta);
+  try {
+    await mkdir(join(pasta, 'sync'), { recursive: true, mode: 0o700 });
+    const estado = { at: ctx.relogio.agora().toISOString(), ok: falhou === undefined && r.code === 0, error: falhou };
+    await writeFile(caminho, `${JSON.stringify(estado)}\n`, { mode: 0o600 });
+  } catch {
+    /* estado é só lembrete; não atrapalha o envio */
+  }
+}
+
+/** Lê o resultado do último envio automático (para o doctor e o início de sessão). */
+export function lerEstadoDoEnvio(
+  raiz: string,
+  pasta: string = pastaDosTokens(),
+): { at: string; ok: boolean; error?: string } | undefined {
+  try {
+    const v = JSON.parse(readFileSync(arquivoDoEstado(raiz, pasta), 'utf8')) as unknown;
+    if (typeof v === 'object' && v !== null && 'at' in v && 'ok' in v) {
+      const e = v as { at: unknown; ok: unknown; error?: unknown };
+      if (typeof e.at === 'string' && typeof e.ok === 'boolean')
+        return { at: e.at, ok: e.ok, ...(typeof e.error === 'string' ? { error: e.error.slice(0, 300) } : {}) };
+    }
+  } catch {
+    /* sem estado */
+  }
+  return undefined;
+}
+
+/**
+ * `audit sync` (e os hooks de sessão): com `auto: always`, envia o que falta pelo destino configurado. Nunca falha
+ * alto: um envio que não deu certo vira aviso e vai de novo no próximo gatilho (a "fila" é o próprio log local).
+ */
+export async function sincronizar(
+  ctx: Contexto,
+  deps: DependenciasDaEmpresa,
+  dryRun = false,
+): Promise<ResultadoDoComando> {
+  const cfg = await carregarDestinoDoHub(ctx.arquivos);
+  if (!cfg.ok) return { code: 0, output: [], erros: cfg.erros.map((e) => `aviso: audit sync: ${e}`) };
+  if (cfg.valor === undefined || cfg.valor.auto !== 'always') {
+    return {
+      code: 0,
+      output: ['audit sync: envio automático desligado ("auto": "always" em .harness/audit-hub.json).'],
+      erros: [],
+    };
+  }
+  return enviarAutomaticamente(ctx, cfg.valor, deps, 'audit sync', dryRun);
+}
+
+async function enviarAutomaticamente(
+  ctx: Contexto,
+  cfg: ConfiguracaoDoDestino,
+  deps: DependenciasDaEmpresa,
+  rotulo: string,
+  dryRun = false,
+): Promise<ResultadoDoComando> {
+  try {
+    const h = await abrirPeloDestino(cfg, ctx, deps);
+    // Gatilho automático nunca arquiva: o arquivamento só acontece no `audit ship` da pessoa.
+    const r = await enviarEPublicar(ctx, h, { dryRun }, deps);
+    const problema = r.code !== 0 ? (r.erros[0] ?? 'falhou') : undefined;
+    const ocupado = r.output[0]?.startsWith('outro envio deste projeto') === true;
+    if (!dryRun && !ocupado) await gravarEstado(ctx, deps, r, problema);
+    return {
+      code: 0,
+      output: [`envio automático ao hub (${rotulo}):`, ...r.output.map((l) => `  ${l}`)],
+      erros: r.erros.map((l) => (l.startsWith('aviso') ? l : `aviso: envio automático: ${l}`)),
+    };
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (!dryRun) await gravarEstado(ctx, deps, { code: 1, output: [], erros: [] }, msg);
+    return {
+      code: 0,
+      output: [],
+      erros: [
+        `aviso: o envio automático ao hub falhou (${msg}); vai de novo no próximo gatilho ou rode "ez-ai audit ship".`,
+      ],
+    };
+  }
+}
+
+/**
+ * Depois de uma etapa gravada, envia sozinho: `after-gate` só depois de um G3 aprovado; `always` (ADR-0052) depois de
+ * qualquer etapa. Falha só avisa: a etapa já foi gravada.
+ */
 export async function envioAutomatico(
   ctx: Contexto,
   o: OpcoesDeEtapa,
   r: ResultadoDoComando,
   deps: DependenciasDaEmpresa,
 ): Promise<ResultadoDoComando> {
-  if (r.code !== 0 || o.step !== 'G3' || o.result !== 'verified') return r;
+  if (r.code !== 0) return r;
+  let cfg: Awaited<ReturnType<typeof carregarDestinoDoHub>>;
   try {
-    const cfg = await carregarDestinoDoHub(ctx.arquivos);
-    if (!cfg.ok || cfg.valor?.auto !== 'after-gate') return r;
-    const abrir = deps.abrirHubRemoto ?? abrirHubRemotoReal;
-    const hub = await abrir(cfg.valor, ctx);
-    const envio = await enviarAoHub(ctx, hub, { repo: cfg.valor.repo, dryRun: false });
-    return {
-      ...r,
-      output: [...r.output, 'envio automático ao hub (auto: after-gate):', ...envio.output.map((l) => `  ${l}`)],
-      erros: [...r.erros, ...envio.erros.map((l) => `aviso: envio automático: ${l}`)],
-    };
-  } catch (e: unknown) {
-    return {
-      ...r,
-      erros: [
-        ...r.erros,
-        `aviso: o envio automático ao hub falhou (${e instanceof Error ? e.message : String(e)}); o G3 foi gravado. Rode "ez-ai audit ship" depois.`,
-      ],
-    };
+    cfg = await carregarDestinoDoHub(ctx.arquivos);
+  } catch {
+    return r;
   }
+  if (!cfg.ok || cfg.valor === undefined) return r;
+  const g3 = o.step === 'G3' && o.result === 'verified';
+  if (!(cfg.valor.auto === 'always' || (cfg.valor.auto === 'after-gate' && g3))) return r;
+  const envio = await enviarAutomaticamente(ctx, cfg.valor, deps, `auto: ${cfg.valor.auto}`);
+  return { ...r, output: [...r.output, ...envio.output], erros: [...r.erros, ...envio.erros] };
 }
 
 function pedirChaveReal(deps: DependenciasDaEmpresa): PedirChaveExterna | undefined {
@@ -263,4 +527,56 @@ export async function servirHub(
     process.once('SIGTERM', parar);
   });
   return { code: 0, output: ['servidor do hub parado.'], erros: [] };
+}
+
+const ARQUIVOS_DA_RAIZ_DO_HUB = ['ez-ai-hub.json', 'approver-keys.json', '.gitattributes', 'README.md'] as const;
+const PASTAS_DO_HUB = ['repos', 'receipts'] as const;
+const MAXIMO_DE_ARQUIVOS_BAIXADOS = 200_000;
+
+/**
+ * `hub fetch --output <pasta>` (ADR-0052): baixa o hub do bucket S3 de `.harness/audit-hub.json` para uma pasta local,
+ * no lugar do `aws s3 sync`, para rodar `hub verify`, `hub evidence` e `hub dashboard` nela. Só acrescenta: arquivo
+ * que já existe na pasta e difere do bucket é acusado, nunca trocado.
+ */
+export async function baixarHub(
+  ctx: Contexto,
+  saida: string | undefined,
+  deps: DependenciasDaEmpresa,
+): Promise<ResultadoDoComando> {
+  if (!saida)
+    return falha(
+      'uso: ez-ai hub fetch --output <pasta> (na pasta do projeto com .harness/audit-hub.json de destino s3)',
+    );
+  const cfg = await carregarDestinoDoHub(ctx.arquivos);
+  if (!cfg.ok) return falha(...cfg.erros);
+  if (cfg.valor?.destination.kind !== 's3') {
+    return falha('hub fetch só vale para destino "s3"; no git, use o clone; no servidor, a pasta do próprio servidor.');
+  }
+  const remoto = await (deps.abrirHubRemoto ?? abrirHubRemotoReal)(cfg.valor, ctx);
+  const local = await (deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p))))(saida);
+  const caminhos: string[] = [];
+  for (const a of ARQUIVOS_DA_RAIZ_DO_HUB) if (await remoto.existe(a)) caminhos.push(a);
+  for (const p of PASTAS_DO_HUB) caminhos.push(...(await remoto.listar(p)));
+  if (caminhos.length > MAXIMO_DE_ARQUIVOS_BAIXADOS) return falha('hub com arquivos demais para baixar de uma vez');
+  let novos = 0;
+  const diferentes: string[] = [];
+  for (const c of caminhos) {
+    const conteudo = await remoto.read(c);
+    if (await local.criarExclusivo(c, conteudo)) novos++;
+    else if ((await local.read(c)) !== conteudo) diferentes.push(c);
+  }
+  return {
+    code: diferentes.length === 0 ? 0 : 1,
+    output: [
+      `Hub baixado em ${saida}: ${novos} arquivo(s) novo(s), ${caminhos.length - novos - diferentes.length} já iguais.`,
+      `Agora, na pasta: ez-ai hub verify --project ${saida} (e hub evidence, hub dashboard).`,
+    ],
+    erros:
+      diferentes.length === 0
+        ? []
+        : [
+            'arquivo(s) da pasta diferente(s) do bucket (nada foi trocado; investigue):',
+            ...diferentes.map((d) => `  - ${d}`),
+          ],
+  };
 }

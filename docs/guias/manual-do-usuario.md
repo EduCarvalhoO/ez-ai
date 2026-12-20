@@ -1,6 +1,6 @@
 # Manual do ez-ai: instalar e usar
 
-> Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [quickstart](quickstart.md), [relatório de evidência](relatorio-de-evidencia.md), [auditoria central](auditoria-central.md), [pacotes da empresa](pacotes-da-empresa.md), [recursos para empresas](recursos-para-empresas.md), [segurança para usuários](seguranca-para-usuarios.md)
+> Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [quickstart](quickstart.md), [relatório de evidência](relatorio-de-evidencia.md), [auditoria central](auditoria-central.md), [pacotes da empresa](pacotes-da-empresa.md), [recursos para empresas](recursos-para-empresas.md), [automação do dev](automacao-do-dev.md), [segurança para usuários](seguranca-para-usuarios.md)
 
 ## Quando usar
 Você vai instalar o ez-ai num projeto, usá-lo no dia a dia ou configurar a empresa (auditoria central e pacotes próprios). A versão ilustrada, para enviar a clientes, é o [manual em PDF](../manual/manual-ez-ai.pdf); o logotipo está em [`docs/manual/`](../manual/logo.svg).
@@ -17,14 +17,13 @@ O ez-ai é um programa de linha de comando (CLI: você digita comandos no termin
 | Chave de IA sua (paga por você) | o ez-ai não vende IA; usa a sua assinatura | já configurada no Claude Code/Copilot |
 
 ## 3. Instalar no seu projeto
-Abra o terminal **na pasta do projeto** e rode, na ordem:
+Abra o terminal **na pasta do projeto** e rode:
 
-1. `npx ez-ai init --environments claude-code,copilot` → cria `.harness/config.json`. Resultado esperado: mensagem de criação, nada mais é alterado.
-2. Edite `.harness/config.json` e coloque `https://github.com/educarvalhoo/workflow-feature` em `allowedSources` (lista de origens permitidas; por segurança nada vem de fora dela).
-3. `npx ez-ai add https://github.com/educarvalhoo/workflow-feature --range "^0.10.0"` → registra o pacote (workflow de feature com 4 agentes).
-4. `npx ez-ai plan` → mostra o que vai mudar, arquivos por ambiente e permissões. Nada é gravado ainda.
-5. `npx ez-ai apply` (se pedir permissões novas, leia e use `--accept-permissions`) → grava os arquivos em `.claude/` e `.github/`.
-6. `npx ez-ai list` e `npx ez-ai doctor` → conferem pacotes, nível de confiança e saúde da instalação. Esperado: pacote com confiança `verified` e doctor sem pendências.
+1. `npx ez-ai setup` → cria `.harness/config.json`, liga o catálogo oficial e a atualização automática, registra o pacote `workflow-feature` (workflow de feature com 4 agentes) na versão mais nova assinada e instala em `.claude/` e `.github/`. Resultado esperado: a lista de arquivos e "Pronto.". As origens oficiais já vêm liberadas: não edite `allowedSources`. Pacotes de norma: `npx ez-ai setup --with policy-iso27001,policy-soc2`.
+2. Se o setup parar pedindo aprovação ou permissão, leia e rode o comando que ele mostrar (decisão sua, no terminal).
+3. `npx ez-ai list` e `npx ez-ai doctor` → conferem pacotes, nível de confiança e saúde da instalação. Esperado: pacote com confiança `official` e doctor sem pendências.
+
+Os pacotes oficiais se atualizam sozinhos no início da sessão, uma vez por dia, só quando a assinatura confere e não há permissão nova; o diff vai para o seu PR. Detalhes: [automação do dev](automacao-do-dev.md). Passo a passo antigo (pacote de terceiro): `init`, URL em `allowedSources`, `add --range`, `plan`, `apply`.
 
 Dica: `--dry-run` em qualquer comando mostra o efeito sem gravar.
 
@@ -70,10 +69,10 @@ Pacotes `policy-owasp-agentic`, `policy-iso27001` e `policy-soc2` ficam em `pack
 ## 7c. Auditoria central da empresa (hub)
 Fonte: docs/guias/auditoria-central.md (Sprint 31, ADR-0049). O log de cada pessoa fica **local** em `.harness/audit/` e **nunca entra no Git do código**; só vai ao hub quando a pessoa envia.
 **Configurar o hub (uma vez):** (1) criar um repositório Git **privado** vazio (ex.: `ez-ai-auditoria`); (2) proteger a branch principal: GitHub, Settings > Rules > Rulesets > New branch ruleset com *Block force pushes* e *Restrict deletions*; GitLab, Protected branches sem force push; (3) `git clone <url>`, `cd ez-ai-auditoria`, `ez-ai hub init acme`, `ez-ai hub add api --description "API principal"`, `git add -A`, `git commit`, `git push`; (4) copiar o modelo de CI do hub (docs/modelos/hub-verificacao.github.yml ou .gitlab-ci.yml).
-**Cada dev:** `ez-ai audit ship --hub ../ez-ai-auditoria --repo api`, depois no hub `git pull --rebase`, `git add repos/api`, commit e `git push`. "truncado" ou "diverge do hub": parar, o hub guarda o original.
+**Cada dev:** nada, com a automação ligada (`"auto": "always"` e `"push": true` no `.harness/audit-hub.json`, seção 7f): o ez-ai envia e faz o push sozinho. À mão: `ez-ai audit ship --hub ../ez-ai-auditoria --repo api --push`. "truncado" ou "diverge do hub": parar, o hub guarda o original.
 **Quem cuida da auditoria:** `ez-ai hub verify`; `ez-ai hub evidence --from AAAA-MM-DD --to AAAA-MM-DD` (guardar o hash); o auditor roda `ez-ai evidence verify <pasta> --expect sha256:<hash>`.
 **Arquivar meses fechados (opcional):** fazer `git push` do hub antes; `ez-ai audit archive --hub ... --repo api --dry-run` e depois sem `--dry-run`; só pessoa, nunca agente.
-**Envio interrompido:** pacote ainda não commitado: `git status`, `git clean -n repos/`, `git clean -fd <pasta-incompleta>` e refazer o `ship`. Pacote já commitado nunca se apaga.
+**Envio interrompido:** com o push ligado, o próximo envio tira sozinho o pacote incompleto não commitado. Sem push: `git status`, `git clean -n repos/`, `git clean -fd <pasta-incompleta>` e refazer o `ship`. Pacote já commitado nunca se apaga.
 No PDF: páginas 11 a 14.
 
 ## 7d. Criar e publicar pacotes da empresa
@@ -93,6 +92,15 @@ Fonte: [recursos-para-empresas.md](recursos-para-empresas.md) (Sprint 33, ADR-00
 - **Painel:** `ez-ai hub dashboard --output painel.html` (abre sem internet) ou `/dashboard` no servidor (qualquer usuário e o token `view` como senha); hub que não confere aparece em vermelho.
 - **Login corporativo (OIDC):** app público com fluxo de dispositivo e escopos `openid email profile`; bloco `oidc` no `audit-hub.json`; cada dev roda `ez-ai login` (e `login status`, `login logout`); no CI, `EZ_AI_HUB_TOKEN`.
 - **Chave de aprovação (G1/G3):** `ez-ai approver enroll --id ana-yubikey --owner ana@empresa.com` e PR de `.harness/approver-keys.json`; aprovar com `ez-ai workflow step <item> G1 verified --agent human --with-key`; copiar o arquivo aprovado para `approver-keys.json` na **raiz do hub** (é a cópia que vale); `"approval": { "requireKey": true }` no `workflow.json` obriga a chave; proteger a cópia com CODEOWNERS ou `ez-ai hub verify --keys` no CI do hub (no S3, só o administrador escreve na raiz); conferir com `ez-ai audit approvals --keys`.
+
+## 7f. Automação do dev (Sprint 34)
+Fonte: [automacao-do-dev.md](automacao-do-dev.md) (ADR-0052).
+- `"auto": "always"`: envia o log depois de cada etapa, no início e no fim da sessão (hooks do workflow-feature 0.11.0) e no `ez-ai audit sync`; o que falhar vai de novo.
+- `"push": true` (destino git): commit só da pasta da sua corrente e `git push` do clone, com a sua credencial Git.
+- `"archive": "after-ship"` (opcional): arquiva meses fechados depois do envio confirmado, só no `audit ship` que você roda no terminal.
+- O fim da sessão grava o consumo em `.harness/usage/sessions/` (`ez-ai cost` mostra); `doctor` e o início da sessão lembram do login vencido e de envio que falhou.
+- S3: `ez-ai hub fetch --output <pasta>` no lugar do `aws s3 sync`. O CI do hub grava painel e evidência mensal.
+- Continuam seus: G1/G3, chave de aprovador, review de PR de configuração, criar o hub, código do login, aceitar permissão nova.
 
 ## 8. Pendente para este manual virar oficial
 - Trocar `npx ez-ai` por instalação pública só depois que o pacote existir no npm (hoje o nome está livre, mas nada foi publicado).

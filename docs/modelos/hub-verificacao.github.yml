@@ -2,6 +2,8 @@
 # hub. A cada push e uma vez por dia, confere todos os pacotes (hashes e continuidade de cada corrente). Um pacote
 # adulterado, um buraco na corrente ou um repositório não cadastrado deixa o job vermelho.
 # Ajuste EZ_AI_VERSAO (versão fixa do pacote ez-ai). Proteja a branch principal: sem force push e sem apagar.
+# Desde a Sprint 34 (ADR-0052), depois de conferir, grava o painel da empresa e, no dia 1 de cada mês, a evidência do
+# mês anterior, como artefatos do job (Actions > a execução > Artifacts): a liderança e o auditor não rodam nada.
 name: Verificar hub de auditoria
 
 on:
@@ -33,3 +35,19 @@ jobs:
         run: npm install --ignore-scripts --no-save --prefix "$RUNNER_TEMP/h" "ez-ai@$EZ_AI_VERSAO"
       - name: Confere o hub
         run: '"$RUNNER_TEMP/h/node_modules/.bin/ez-ai" hub verify'
+      # Gravados dentro do checkout (o ez-ai só grava dentro da pasta do hub); a pasta saida/ nunca é commitada.
+      - name: Painel e evidência do mês anterior (dia 1)
+        if: github.event_name != 'pull_request'
+        run: |
+          "$RUNNER_TEMP/h/node_modules/.bin/ez-ai" hub dashboard --output saida/painel.html
+          if [ "$(date -u +%d)" = "01" ]; then
+            DE="$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m-%d)"
+            ATE="$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m-%d)"
+            "$RUNNER_TEMP/h/node_modules/.bin/ez-ai" hub evidence --from "$DE" --to "$ATE" --output "saida/evidencia-$DE"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: painel-e-evidencia
+          path: saida
+          retention-days: 90

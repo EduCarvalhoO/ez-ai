@@ -71,11 +71,16 @@ export function serializarConfiguracao(c: Configuracao): string {
     ...(c.approvers.length > 0 ? { approvers: [...c.approvers] } : {}),
     // Campos que `add` e `remove` não podem apagar em silêncio: um deles é o piso de confiança do projeto (ADR-0034/0035).
     ...(c.minTrust ? { minTrust: c.minTrust } : {}),
+    ...(c.autoUpdate ? { autoUpdate: c.autoUpdate } : {}),
     ...(c.telemetry ? { telemetry: c.telemetry } : {}),
     // O nível de bloqueio do scan (ADR-0038) também não pode sumir quando `add`/`remove` regravam a configuração.
     ...(c.scan ? { scan: c.scan } : {}),
     // O catálogo fixado (ADR-0039) é a raiz de confiança do `search`; `add`/`remove` não podem apagá-lo.
     ...(c.catalog ? { catalog: c.catalog } : {}),
+    // Hosts e raízes de confiança (ADR-0050) também não podem sumir quando `add`/`remove` regravam o arquivo.
+    ...(c.trustedHosts.length > 0 ? { trustedHosts: c.trustedHosts } : {}),
+    ...(c.trustRoots.length > 0 ? { trustRoots: c.trustRoots } : {}),
+    ...(c.publicSigstore ? {} : { publicSigstore: false }),
   };
   return `${JSON.stringify(objeto, null, 2)}\n`;
 }
@@ -287,6 +292,8 @@ export interface OpcoesDeInstalacao {
   readonly dryRun: boolean;
   /** Mostra o texto completo do diff das instruções (padrão: só a contagem de linhas por componente). */
   readonly details?: boolean;
+  /** Recusa pacote sem assinatura conferida (atualização automática dos oficiais, ADR-0052). */
+  readonly exigirAssinatura?: boolean;
 }
 
 interface Acao {
@@ -401,6 +408,10 @@ async function preparar(
       const decisaoDaAssinatura = await decidirAssinatura(ctx, config, p.name, p.source, t, lido);
       if (decisaoDaAssinatura.erros.length > 0) {
         erros.push(...decisaoDaAssinatura.erros);
+        continue;
+      }
+      if (opcoes.exigirAssinatura === true && decisaoDaAssinatura.signature === undefined) {
+        erros.push(`${e(p.name)}: sem assinatura conferida; a atualização automática só instala pacote assinado.`);
         continue;
       }
       const instaladoAntes = t ? await lerInstalado(ctx, t) : { arquivos: new Map<string, string>(), editado: false };
