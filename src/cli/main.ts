@@ -17,6 +17,9 @@ import {
   iniciarHub,
   statusDoHub,
   verificarHub,
+  painelDoHub,
+  gerarTokenDoHub,
+  conferirAprovacoes,
   atualizar,
   avaliarBase,
   avaliarComponentes,
@@ -60,6 +63,7 @@ import {
   rastrearSpec,
   registrarEtapaPelaCli,
   type PerguntarNoTerminal,
+  type OpcoesDeEtapa,
   relatarBenchmark,
   relatarCusto,
   remover,
@@ -89,6 +93,15 @@ import {
 } from '../plataforma/index.js';
 import { type Argumentos, lerArgumentos, USO } from './args.js';
 import { gravarConsumoDoTranscript } from './consumo.js';
+import {
+  abrirHubDoRepositorio,
+  aprovarGateComChave,
+  type DependenciasDaEmpresa,
+  envioAutomatico,
+  executarAprovador,
+  executarLogin,
+  servirHub,
+} from './empresa.js';
 
 // dist/cli/main.js (ou src/cli/main.ts nos testes) -> ../../package.json (raiz do pacote).
 const caminhoDoPacote = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json');
@@ -197,7 +210,7 @@ function atorDoAmbiente(env: NodeJS.ProcessEnv): 'human' | 'agent' | 'ci' {
   return 'human';
 }
 
-export interface Dependencias {
+export interface Dependencias extends DependenciasDaEmpresa {
   readonly criarContexto: (projeto: string) => Promise<Contexto>;
   /** Arquivos presos a uma pasta qualquer (para `evidence verify`, em que a pasta de evidencia e a raiz); injetavel para teste. */
   readonly criarArquivosDe?: (pasta: string) => Promise<SistemaDeArquivos>;
@@ -251,11 +264,16 @@ export async function main(
     }
     if (lido.command === 'hub') {
       const criar = deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p)));
-      resultado = await executarHub(lido, {
+      const h = {
         arquivos: await criar(lido.project),
         relogio: deps.relogio ?? relogioDoSistema,
         harness: lerVersao(),
-      });
+        ...(lido.keys ? { chavesConfiaveis: readFileSync(resolve(lido.keys), 'utf8') } : {}),
+      };
+      resultado =
+        lido.posicionais[0] === 'serve' && lido.posicionais.length === 1
+          ? await servirHub(lido, h, (l) => saidas.stderr(`${l}\n`))
+          : await executarHub(lido, h);
       for (const l of resultado.output) saidas.stdout(`${l}\n`);
       for (const l of resultado.erros) saidas.stderr(`${l}\n`);
       return resultado.code;
@@ -269,6 +287,8 @@ export async function main(
       const linhas = deps.linhasDeEntrada ?? (() => createInterface({ input: process.stdin, crlfDelay: Infinity }));
       await servirMcp(ctx, linhas(), saidas.stdout, 'ez-ai');
       resultado = { code: 0, output: [], erros: [] };
+    } else if (lido.command === 'login') {
+      resultado = await executarLogin(lido, ctx, (l) => saidas.stderr(`${l}\n`));
     } else {
       resultado = await executar(lido, ctx, deps);
     }
@@ -305,7 +325,7 @@ function perguntarNoTerminalReal(): PerguntarNoTerminal | undefined {
     });
 }
 
-function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencias): Promise<ResultadoDoComando> {
+async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencias): Promise<ResultadoDoComando> {
   const [sub, item, etapa, resultado] = a.posicionais;
   if (sub === 'status' && item !== undefined && a.posicionais.length === 2) return statusDoWorkflow(ctx, item);
   if (sub === 'docs' && item !== undefined && a.posicionais.length === 2) return verificarDocumento(ctx, item);
@@ -317,23 +337,23 @@ function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencias): Pr
   if (sub === 'step' && item !== undefined && etapa !== undefined && resultado !== undefined && a.agent) {
     const perguntar =
       deps?.perguntarNoTerminal === undefined ? perguntarNoTerminalReal() : (deps.perguntarNoTerminal ?? undefined);
-    return registrarEtapaPelaCli(
-      ctx,
-      {
-        item,
-        step: etapa,
-        result: resultado,
-        agent: a.agent,
-        ...(a.usage ? { consumoArquivo: a.usage } : {}),
-        ...(a.document ? { document: a.document } : {}),
-        ...(a.evidence ? { evidence: a.evidence } : {}),
-        ...(a.mode ? { mode: a.mode } : {}),
-        ...(a.suggestedMode ? { suggestedMode: a.suggestedMode } : {}),
-      },
-      perguntar,
-    );
+    const o: OpcoesDeEtapa = {
+      item,
+      step: etapa,
+      result: resultado,
+      agent: a.agent,
+      ...(a.usage ? { consumoArquivo: a.usage } : {}),
+      ...(a.document ? { document: a.document } : {}),
+      ...(a.evidence ? { evidence: a.evidence } : {}),
+      ...(a.mode ? { mode: a.mode } : {}),
+      ...(a.suggestedMode ? { suggestedMode: a.suggestedMode } : {}),
+    };
+    const gravado = a.withKey
+      ? await aprovarGateComChave(ctx, o, deps ?? {})
+      : await registrarEtapaPelaCli(ctx, o, perguntar);
+    return envioAutomatico(ctx, o, gravado, deps ?? {});
   }
-  return Promise.resolve({ code: 1, output: [], erros: USO_DO_WORKFLOW });
+  return { code: 1, output: [], erros: USO_DO_WORKFLOW };
 }
 
 const USO_DO_CONHECIMENTO = [
@@ -359,18 +379,21 @@ function executarConhecimento(a: Argumentos, ctx: Contexto): Promise<ResultadoDo
 
 const USO_DA_AUDITORIA = [
   'uso: ez-ai audit repair [--dry-run]',
-  '     ez-ai audit ship --hub <clone-do-hub> --repo <nome> [--dry-run]',
-  '     ez-ai audit archive --hub <clone-do-hub> --repo <nome> [--dry-run]',
+  '     ez-ai audit ship [--hub <clone-do-hub> --repo <nome>] [--dry-run]   (sem --hub: .harness/audit-hub.json)',
+  '     ez-ai audit archive [--hub <clone-do-hub> --repo <nome>] [--dry-run]',
+  '     ez-ai audit approvals [--keys <approver-keys.json do hub>]',
 ];
 
 async function executarAuditoria(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<ResultadoDoComando> {
   const [sub] = a.posicionais;
   if (sub === 'repair' && !a.hub && !a.repo) return repararLog(ctx, { dryRun: a.dryRun });
-  if ((sub === 'ship' || sub === 'archive') && a.hub && a.repo) {
-    const criar = deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p)));
-    const hub = await criar(a.hub);
-    const o = { repo: a.repo, dryRun: a.dryRun };
-    return sub === 'ship' ? enviarAoHub(ctx, hub, o) : arquivarNoHub(ctx, hub, o);
+  if (sub === 'approvals' && !a.hub && !a.repo)
+    return conferirAprovacoes(ctx, a.keys ? readFileSync(resolve(a.keys), 'utf8') : undefined);
+  if (sub === 'ship' || sub === 'archive') {
+    const aberto = await abrirHubDoRepositorio(a, ctx, deps);
+    if (!aberto.ok) return { code: 1, output: [], erros: aberto.erros };
+    const o = { repo: aberto.repo, dryRun: a.dryRun };
+    return sub === 'ship' ? enviarAoHub(ctx, aberto.hub, o) : arquivarNoHub(ctx, aberto.hub, o);
   }
   return { code: 1, output: [], erros: USO_DA_AUDITORIA };
 }
@@ -379,8 +402,11 @@ const USO_DO_HUB = [
   'uso (dentro do clone do hub de auditoria, ou com --project <pasta-do-hub>):',
   '     ez-ai hub init <nome>',
   '     ez-ai hub add <repo> [--description <texto>]',
-  '     ez-ai hub status | verify',
+  '     ez-ai hub status | verify [--keys <approver-keys.json aprovado>]',
   '     ez-ai hub evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD] [--output <pasta>]',
+  '     ez-ai hub dashboard [--output <arquivo.html>]',
+  '     ez-ai hub serve --config <servidor.json> [--port 8443] [--bind 127.0.0.1] [--tls-cert <pem> --tls-key <pem>]',
+  '     ez-ai hub token <nome> [--role ship,view]',
 ];
 
 function executarHub(a: Argumentos, h: ContextoDoHub): Promise<ResultadoDoComando> {
@@ -389,6 +415,11 @@ function executarHub(a: Argumentos, h: ContextoDoHub): Promise<ResultadoDoComand
   if (sub === 'add' && nome !== undefined) return incluirNoHub(h, nome, a.description, a.dryRun);
   if (nome === undefined && sub === 'status') return statusDoHub(h);
   if (nome === undefined && sub === 'verify') return verificarHub(h);
+  if (nome === undefined && sub === 'dashboard') {
+    return painelDoHub(h, { dryRun: a.dryRun, ...(a.output ? { output: a.output } : {}) });
+  }
+  if (sub === 'token' && nome !== undefined)
+    return Promise.resolve(gerarTokenDoHub(nome, (a.role ?? '').split(',').filter(Boolean)));
   if (nome === undefined && sub === 'evidence') {
     return evidenciaDoHub(h, {
       dryRun: a.dryRun,
@@ -527,6 +558,10 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       return matrizPublica(ctx);
     case 'package':
       return comandoDePacote(ctx, a);
+    case 'approver':
+      return executarAprovador(a, ctx, deps);
+    case 'login':
+      return Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai login [status|logout]'] });
     case 'learn':
       return a.posicionais[0] === 'accept' || a.posicionais[0] === 'reject'
         ? decidirProposta(ctx, a.posicionais[0], a.posicionais[1])

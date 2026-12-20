@@ -7,3 +7,7 @@ export { criarIndiceSqlite } from './indice-sqlite.js';
 export { API_DO_GHES, criarLeitorDaBase, criarProvedorDoPr } from './servidor.js';
 export { criarIdentidade, relogioDoSistema } from './sistema.js';
 export { criarEnviadorOtlp } from './telemetria.js';
+export { criarHubNoServidor, criarHubS3 } from './hub-remoto.js';
+export { apagarToken, guardarToken, lerToken, loginPorDispositivo } from './oidc.js';
+export { criarPaginaDeChave } from './pagina-de-chave.js';
+export { iniciarServidorDoHub } from './servidor-do-hub.js';

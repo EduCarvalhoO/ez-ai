@@ -64,9 +64,41 @@ export {
   evidenciaDoHub,
   incluirNoHub,
   iniciarHub,
+  carregarDestinoDoHub,
+  painelDoHub,
   statusDoHub,
   verificarHub,
 } from './comandos/hub.js';
+export type { ConfiguracaoDoDestino, DestinoDoHub } from './hub/destino.js';
+export { CAMINHO_DO_DESTINO_DO_HUB, validarDestino } from './hub/destino.js';
+export { montarPainel } from './hub/painel.js';
+export type {
+  ConfiguracaoDoServidorDoHub,
+  Credencial,
+  PapelNoServidor,
+  PedidoAoHub,
+  RespostaDoHub,
+} from './comandos/servidor-do-hub.js';
+export {
+  atenderNoHub,
+  credencialPorToken,
+  gerarTokenDoHub,
+  hashDoToken,
+  validarConfiguracaoDoServidor,
+} from './comandos/servidor-do-hub.js';
+export type { IdentidadeOidc, Jwks } from './identidade/oidc.js';
+export { conferirIdToken, emailPermitido, validarJwks } from './identidade/oidc.js';
+export type { ChavesDeAprovadores, AssinaturaDoGate } from './aprovacao/chave-externa.js';
+export {
+  CAMINHO_DAS_CHAVES,
+  conferirAssinaturaDoGate,
+  conferirCadastro,
+  desafioDoGate,
+  reconferirGate,
+  validarChaves,
+} from './aprovacao/chave-externa.js';
+export type { PedidoDeChave, PedirChaveExterna } from './comandos/chave-externa.js';
+export { aprovarComChave, cadastrarChave, conferirAprovacoes } from './comandos/chave-externa.js';
 export type { Contexto, ResultadoDoComando } from './comandos/base.js';
 export { relatarBenchmark } from './comandos/benchmark.js';
 export type { OpcoesDeSearch } from './comandos/catalogo.js';

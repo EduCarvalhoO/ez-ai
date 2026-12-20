@@ -1,5 +1,6 @@
 // Validação do evento de auditoria v0 (docs/specs/auditoria-e-evidencias.md): bytes → JSON seguro → schema →
 // recusa de segredo → regras semânticas. Sem I/O: recebe uma linha do JSONL já lida.
+import type { AssinaturaDoGate } from '../aprovacao/chave-externa.js';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
 import { criarValidador } from '../contratos/validar-schema.js';
@@ -53,7 +54,8 @@ export interface DadosDeEtapa {
   readonly agent: string;
   readonly mode?: (typeof MODOS_DE_WORKFLOW)[number];
   readonly suggestedMode?: (typeof MODOS_DE_WORKFLOW)[number];
-  readonly channel?: 'mcp-elicitation' | 'cli-tty';
+  readonly channel?: 'mcp-elicitation' | 'cli-tty' | 'webauthn';
+  readonly keyApproval?: AssinaturaDoGate;
   readonly cycle: number;
   readonly round: number;
   readonly start: string;
