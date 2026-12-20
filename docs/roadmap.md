@@ -321,6 +321,14 @@ Decisão: parar recursos de desenvolvedor e entregar as quatro peças da anális
 4. **Lockfile do APM.** **Entregue:** leitura somente leitura de `apm.lock.yaml` no relatório de evidência.
 5. **Vários repositórios.** **Entregue:** `ez-ai workspace` (`init`, `add`, `list`, `status`, `validate`, `context`, `evidence`) sobre `ez-ai-workspace.json`. Pendente: item de workflow que cruza repositórios.
 
+### Sprint 30: endurecimento pós code review (Eduardo, 2026-12-20)
+
+Decisão: corrigir num PR só tudo o que o code review geral achou ([ADR-0048](adr/0048-endurecimento-pos-code-review.md)).
+
+1. **Altos.** **Entregue:** o job de servidor exige no ruleset da base a aprovação do último push (autor e committer se forjam) e exclui quem aparece em qualquer commit; G1/G3 pela CLI só com terminal interativo e o nome do item digitado (canal `cli-tty`), sem entregar o comando ao agente.
+2. **Médios.** **Entregue:** `workflow.json` e `mcp-policy.json` exigem review; o log só acrescenta (`O_APPEND`), gira em 4 MB e confere só a cauda ao gravar; uma leitura do log por etapa e mapa C0 guardado no MCP; git lê os blobs num processo só, com o tamanho conferido antes.
+3. **Baixos e limpeza.** **Entregue:** prazo nas chamadas ao GitHub, link pulado no `knowledge index`, git sem `GIT_*` herdado, FIFO recusado, pasta-mãe reconferida, trava renovada, scan com continuações, helpers contra duplicação.
+
 ### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
 
 - 2026-12-19: o próprio repositório não usava o ez-ai (sem `.harness/`); `ez-ai init` resolveu e o item `sprint-23` passou a ter etapas registradas.

@@ -227,7 +227,7 @@ export function conferirNoServidor(entrada: EntradaDoServidor): ResultadoDoServi
       const protecao = entrada.pr.protecaoDaBase;
       if (protecao?.ultimoPushPrecisaDeAprovacao !== true) {
         problemas.push(
-          'a branch base não exige, no ruleset do GitHub, "Require approval of the most recent reviewable push" com ao menos 1 aprovação (ou o token não conseguiu ler os rulesets); sem isso, quem fez o último push pode aprovar usando o e-mail de outra pessoa no commit. Ligue a opção no ruleset da branch (docs/guias/job-de-servidor.md).',
+          'a branch base não exige, no ruleset do GitHub, "Require approval of the most recent reviewable push" com ao menos 1 aprovação (ou o token não conseguiu ler os rulesets); sem isso, quem fez o último push pode aprovar usando o e-mail de outra pessoa no commit. Ligue a opção no ruleset da branch (docs/guias/guia-do-aprovador.md e docs/modelos/ruleset.json).',
         );
       } else if (!protecao.descartaAprovacoesAntigas) {
         avisos.push(
