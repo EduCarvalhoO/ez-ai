@@ -5,7 +5,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { realpath, rm, stat } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export interface SaidaDoGit {
   readonly code: number;
@@ -201,7 +201,20 @@ const semCaixa = (p: string): string =>
 
 /** Caminho real, comparável: sem symlink e, no Windows e no macOS (sistemas que não diferenciam caixa), em minúsculas. */
 async function caminhoReal(p: string): Promise<string> {
-  return semCaixa(await realpath(p).catch(() => resolve(p)));
+  // Caminho que ainda não existe: resolve o ancestral mais próximo que existe e junta o resto (no macOS o tmp é
+  // /var -> /private/var e no Windows pode vir com nome curto; sem isso a comparação com a raiz falharia).
+  let atual = resolve(p);
+  const resto: string[] = [];
+  for (;;) {
+    try {
+      return semCaixa(join(await realpath(atual), ...resto.reverse()));
+    } catch {
+      const pai = dirname(atual);
+      if (pai === atual) return semCaixa(resolve(p));
+      resto.push(basename(atual));
+      atual = pai;
+    }
+  }
 }
 
 function relativoDentro(rel: string): boolean {
