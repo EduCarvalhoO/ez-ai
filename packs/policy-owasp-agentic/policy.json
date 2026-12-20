@@ -1,0 +1,68 @@
+{
+  "policyVersion": 0,
+  "rules": [
+    {
+      "id": "ast01-conteudo-malicioso",
+      "effect": "deny",
+      "category": "content",
+      "patterns": ["medium"],
+      "reason": "AST01/AST05/AST08: pacote com achado de scan medio ou pior (instrucao oculta, comando remoto, exfiltracao) nao entra"
+    },
+    {
+      "id": "ast03-leitura-sensivel",
+      "effect": "deny",
+      "category": "read",
+      "mark": "sensitive",
+      "reason": "AST03: skill nao le segredos, chaves nem credenciais do projeto"
+    },
+    {
+      "id": "ast03-leitura-ampla",
+      "effect": "require-approval",
+      "category": "read",
+      "mark": "broad",
+      "reason": "AST03: leitura ampla do repositorio exige aprovacao propria"
+    },
+    {
+      "id": "ast03-escrita-executavel",
+      "effect": "deny",
+      "category": "write",
+      "mark": "executable",
+      "reason": "AST03: skill nao escreve arquivo que o ambiente executa (scripts, package.json, configs de build)"
+    },
+    {
+      "id": "ast03-segredos",
+      "effect": "require-approval",
+      "category": "secrets",
+      "patterns": ["*"],
+      "reason": "AST03: variavel de ambiente secreta exige aprovacao propria"
+    },
+    {
+      "id": "ast03-rede",
+      "effect": "require-approval",
+      "category": "network",
+      "patterns": ["*"],
+      "reason": "AST03: acesso de rede exige aprovacao propria"
+    },
+    {
+      "id": "ast06-execucao",
+      "effect": "require-approval",
+      "category": "execute",
+      "patterns": ["*"],
+      "reason": "AST06: execucao de programa exige aprovacao propria (isolamento fraco)"
+    },
+    {
+      "id": "ast06-hook",
+      "effect": "require-approval",
+      "category": "type",
+      "patterns": ["hook"],
+      "reason": "AST06: hook roda no ambiente do usuario e exige aprovacao propria"
+    },
+    {
+      "id": "ast06-mcp",
+      "effect": "require-approval",
+      "category": "type",
+      "patterns": ["mcp"],
+      "reason": "AST06: servidor MCP de pacote exige aprovacao propria"
+    }
+  ]
+}

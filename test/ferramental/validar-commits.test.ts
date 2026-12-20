@@ -5,7 +5,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { INTERVALO_PADRAO, semControle, validarMensagem } from '../../scripts/validar-commits.mjs';
+import {
+  faltaReferenciaDeSpec,
+  INTERVALO_PADRAO,
+  semControle,
+  validarMensagem,
+} from '../../scripts/validar-commits.mjs';
 
 const executar = promisify(execFile);
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -164,5 +169,31 @@ describe('scripts/validar-commits.mjs', () => {
     writeFileSync(com, 'feat: algo\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>\n', 'utf8');
     const ok = await rodar(process.execPath, [script, '--arquivo', com, '--exigir-coautor'], pasta);
     expect(ok.codigo).toBe(0);
+  });
+
+  it('recusa feat/fix sem "Spec: <item>/AC-n" só com --exigir-spec', async () => {
+    const sem = join(pasta, 'sem-spec.txt');
+    writeFileSync(sem, 'feat: algo\n', 'utf8');
+    expect((await rodar(process.execPath, [script, '--arquivo', sem], pasta)).codigo).toBe(0);
+    const exigido = await rodar(process.execPath, [script, '--arquivo', sem, '--exigir-spec'], pasta);
+    expect(exigido.codigo).toBe(1);
+    expect(exigido.stderr).toMatch(/Spec: <item>\/AC-n/);
+    const com = join(pasta, 'com-spec.txt');
+    writeFileSync(com, 'feat: algo\n\nSpec: meu-item/AC-1, AC-2\n', 'utf8');
+    expect((await rodar(process.execPath, [script, '--arquivo', com, '--exigir-spec'], pasta)).codigo).toBe(0);
+  });
+});
+
+describe('faltaReferenciaDeSpec', () => {
+  it('só feat e fix precisam da referência', () => {
+    expect(faltaReferenciaDeSpec('feat(x): a')).toBe(true);
+    expect(faltaReferenciaDeSpec('fix: a')).toBe(true);
+    expect(faltaReferenciaDeSpec('docs: a')).toBe(false);
+    expect(faltaReferenciaDeSpec('chore: a')).toBe(false);
+  });
+  it('aceita a linha Spec com um ou mais critérios e recusa formato errado', () => {
+    expect(faltaReferenciaDeSpec('fix: a\n\nSpec: item/AC-3')).toBe(false);
+    expect(faltaReferenciaDeSpec('fix: a\n\nSpec: item/AC-3, AC-4')).toBe(false);
+    expect(faltaReferenciaDeSpec('fix: a\n\nSpec: item')).toBe(true);
   });
 });
