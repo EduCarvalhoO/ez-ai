@@ -13,7 +13,7 @@ import {
 } from '../policy/mcp-parametros.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import type { Contexto } from './base.js';
-import { buscarNaBase, catalogarMemoria, mapaDaBase } from './conhecimento.js';
+import { buscarNaBase, catalogarMemoria, comMapaEmCache, mapaDaBase } from './conhecimento.js';
 import type { SessaoMcp } from './aprovacao-humana.js';
 import { chamarFerramentaDoEzAi, FERRAMENTAS_DO_EZ_AI } from './mcp-ez-ai.js';
 
@@ -227,6 +227,7 @@ export async function servirMcp(
   escrever: (linha: string) => void,
   perfil: PerfilDoMcp = 'knowledge',
 ): Promise<void> {
+  ctx = comMapaEmCache(ctx);
   const pendentes = new Map<string, (r: { action?: unknown; content?: unknown } | Error) => void>();
   let contador = 0;
   const sessao: { elicitation: boolean; perguntar?: SessaoMcp['perguntar'] } = {

@@ -53,7 +53,7 @@ export interface DadosDeEtapa {
   readonly agent: string;
   readonly mode?: (typeof MODOS_DE_WORKFLOW)[number];
   readonly suggestedMode?: (typeof MODOS_DE_WORKFLOW)[number];
-  readonly channel?: 'mcp-elicitation';
+  readonly channel?: 'mcp-elicitation' | 'cli-tty';
   readonly cycle: number;
   readonly round: number;
   readonly start: string;

@@ -16,26 +16,51 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const CAMINHO_PEDIDO = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/;
 const MAXIMO_DE_ARQUIVOS = 1000;
 const MAXIMO_DE_BYTES_POR_ARQUIVO = 1024 * 1024;
+/** Soma dos blobs de um pacote; cabe no buffer de saída do executor (M4). */
+const MAXIMO_DE_BYTES_DO_PACOTE = 48 * 1024 * 1024;
 
-/** Executa `git` com os argumentos; injetável para teste. Devolve o stdout. */
-export type ExecutorDeGit = (argumentos: readonly string[], cwd?: string, binario?: boolean) => Promise<string>;
+/**
+ * Executa `git` com os argumentos; injetável para teste. Devolve o stdout. `entrada` vai para o stdin (usado por
+ * `cat-file --batch`, que lê todos os blobs num processo só).
+ */
+export type ExecutorDeGit = (
+  argumentos: readonly string[],
+  cwd?: string,
+  binario?: boolean,
+  entrada?: string,
+) => Promise<string>;
 
 const executar = promisify(execFile);
 const DECODIFICADOR = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 const TRAVAS = ['-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', '-c', 'core.hooksPath=/dev/null'];
 
+/**
+ * Ambiente do git sem nenhuma variável `GIT_*` herdada (B3): `GIT_DIR`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_PARAMETERS` e
+ * afins mudariam o repositório lido ou desfariam as travas de `-c`. Só ficam as que o harness define.
+ */
+export function ambienteDoGit(herdado: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const limpo = Object.fromEntries(Object.entries(herdado).filter(([k]) => !/^GIT_/i.test(k)));
+  return { ...limpo, GIT_ALLOW_PROTOCOL: 'https', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1' };
+}
+
 /** Executor real: sem shell, sem prompt de credencial, só https. */
-export const executorDoSistema: ExecutorDeGit = async (argumentos, cwd, binario) => {
+export const executorDoSistema: ExecutorDeGit = async (argumentos, cwd, binario, entrada) => {
   try {
-    const { stdout } = await executar('git', [...TRAVAS, ...argumentos], {
+    const processo = executar('git', [...TRAVAS, ...argumentos], {
       ...(cwd ? { cwd } : {}),
-      maxBuffer: 16 * 1024 * 1024,
+      maxBuffer: MAXIMO_DE_BYTES_DO_PACOTE + 1024 * 1024,
       timeout: 120_000,
       // Modo binário: `latin1` preserva cada byte como um caractere, e `Buffer.from(texto, 'latin1')` os devolve exatos.
       ...(binario ? { encoding: 'latin1' as const } : {}),
-      env: { ...process.env, GIT_ALLOW_PROTOCOL: 'https', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1' },
+      env: ambienteDoGit(process.env),
     });
+    if (entrada !== undefined) {
+      // git que sai cedo fecha o stdin (EPIPE); o erro real vem do próprio processo, abaixo.
+      processo.child.stdin?.on('error', () => undefined);
+      processo.child.stdin?.end(entrada);
+    }
+    const { stdout } = await processo;
     return stdout;
   } catch (erro: unknown) {
     const ausente = typeof erro === 'object' && erro !== null && 'code' in erro && erro.code === 'ENOENT';
@@ -81,6 +106,8 @@ export interface EntradaDaArvore {
   readonly modo: string;
   readonly sha: string;
   readonly caminho: string;
+  /** Tamanho do blob, quando a listagem veio de `ls-tree -l`. */
+  readonly tamanho?: number;
 }
 
 /** Interpreta `git ls-tree -r -z`: recusa symlink (120000), submódulo (160000) e árvore grande demais. */
@@ -90,8 +117,10 @@ export function entradasDaArvore(saida: string): EntradaDaArvore[] {
     .filter((l) => l !== '')
     .map((linha) => {
       const [meta = '', caminho = ''] = linha.split('\t');
-      const [modo = '', , sha = ''] = meta.split(' ');
-      return { modo, sha, caminho };
+      // Com `-l` o tamanho vem alinhado à direita (vários espaços); árvore e submódulo mostram "-".
+      const [modo = '', , sha = '', tamanho] = meta.split(/ +/);
+      const n = tamanho === undefined ? Number.NaN : Number(tamanho);
+      return { modo, sha, caminho, ...(Number.isInteger(n) ? { tamanho: n } : {}) };
     });
   if (entradas.length > MAXIMO_DE_ARQUIVOS) {
     throw new Error(`o pacote tem mais de ${MAXIMO_DE_ARQUIVOS} arquivos; o harness recusa.`);
@@ -103,8 +132,55 @@ export function entradasDaArvore(saida: string): EntradaDaArvore[] {
   return entradas;
 }
 
+/**
+ * Lê a saída de `git cat-file --batch` (em latin1, um caractere por byte): para cada objeto, `<sha> blob <tamanho>\n`,
+ * os bytes e um `\n`. Recusa objeto ausente, que não é blob, ou saída fora do formato.
+ */
+export function blobsDoBatch(saida: string, esperados: readonly string[]): Map<string, Buffer> {
+  const blobs = new Map<string, Buffer>();
+  let pos = 0;
+  for (const sha of esperados) {
+    const fim = saida.indexOf('\n', pos);
+    if (fim < 0) throw new Error('saída do git cat-file incompleta; o pacote é recusado.');
+    const [lido, tipo, tamanho] = saida.slice(pos, fim).split(' ');
+    const n = Number(tamanho);
+    if (lido !== sha || tipo !== 'blob' || !Number.isInteger(n) || n < 0) {
+      throw new Error(`o git não devolveu o blob ${sha.slice(0, 12)}; o pacote é recusado.`);
+    }
+    const inicio = fim + 1;
+    if (saida.length < inicio + n + 1 || saida[inicio + n] !== '\n') {
+      throw new Error('saída do git cat-file incompleta; o pacote é recusado.');
+    }
+    blobs.set(sha, Buffer.from(saida.slice(inicio, inicio + n), 'latin1'));
+    pos = inicio + n + 1;
+  }
+  return blobs;
+}
+
 /** Cria a porta Git. `executor` só muda em teste. */
 export function criarGit(executor: ExecutorDeGit = executorDoSistema): Git {
+  /** Repositório vazio numa pasta temporária, com só o commit pedido buscado; a pasta some no fim, mesmo com erro. */
+  async function comCommitBuscado<T>(
+    repositorio: string,
+    commit: string,
+    profundidade: 1 | 2,
+    corpo: (pasta: string) => Promise<T>,
+  ): Promise<T> {
+    exigirRepositorio(repositorio);
+    if (!COMMIT.test(commit)) throw new Error('commit inválido: use o SHA completo de 40 caracteres.');
+    const pasta = await mkdtemp(join(tmpdir(), 'ez-ai-git-'));
+    try {
+      await executor(['init', '--quiet'], pasta);
+      await executor(
+        ['fetch', '--quiet', '--depth', String(profundidade), '--no-tags', '--', repositorio, commit],
+        pasta,
+      );
+      return await corpo(pasta);
+    } finally {
+      await rm(pasta, { recursive: true, force: true });
+    }
+  }
+
   return {
     async listarTags(repositorio) {
       exigirRepositorio(repositorio);
@@ -120,39 +196,41 @@ export function criarGit(executor: ExecutorDeGit = executorDoSistema): Git {
       if (!sha || !COMMIT.test(sha)) throw new Error(`a tag "${tag}" não existe em ${repositorio}.`);
       return sha;
     },
-    async paiDoCommit(repositorio, commit) {
-      exigirRepositorio(repositorio);
-      if (!COMMIT.test(commit)) throw new Error('commit inválido: use o SHA completo de 40 caracteres.');
-      const pasta = await mkdtemp(join(tmpdir(), 'ez-ai-git-'));
-      try {
-        await executor(['init', '--quiet'], pasta);
-        await executor(['fetch', '--quiet', '--depth', '2', '--no-tags', '--', repositorio, commit], pasta);
+    paiDoCommit(repositorio, commit) {
+      return comCommitBuscado(repositorio, commit, 2, async (pasta) => {
         const pais = (await executor(['rev-list', '--parents', '-n', '1', commit], pasta)).trim().split(/\s+/).slice(1);
         const [pai] = pais;
         if (pais.length !== 1 || pai === undefined || !COMMIT.test(pai)) {
           throw new Error('o commit da tag deve ter exatamente um pai (o commit que foi assinado).');
         }
         return pai;
-      } finally {
-        await rm(pasta, { recursive: true, force: true });
-      }
+      });
     },
-    async lerArquivos(repositorio, commit) {
-      exigirRepositorio(repositorio);
-      if (!COMMIT.test(commit)) throw new Error('commit inválido: use o SHA completo de 40 caracteres.');
-      const pasta = await mkdtemp(join(tmpdir(), 'ez-ai-git-'));
-      try {
-        await executor(['init', '--quiet'], pasta);
-        await executor(['fetch', '--quiet', '--depth', '1', '--no-tags', '--', repositorio, commit], pasta);
-        const arvore = entradasDaArvore(await executor(['ls-tree', '-r', '-z', commit], pasta));
-        const arquivos = new Map<string, string>();
+    lerArquivos(repositorio, commit) {
+      return comCommitBuscado(repositorio, commit, 1, async (pasta) => {
+        // Tamanhos da própria listagem (`-l`): o limite é conferido antes de ler qualquer byte (M4).
+        const arvore = entradasDaArvore(await executor(['ls-tree', '-r', '-l', '-z', commit], pasta));
+        let total = 0;
         for (const e of arvore) {
-          // Lido em bytes e decodificado de forma estrita (A3): arquivo que não é UTF-8 válido é recusado, em vez de
-          // virar U+FFFD e produzir um hash que não é o dos bytes do repositório.
-          const bytes = Buffer.from(await executor(['cat-file', 'blob', e.sha], pasta, true), 'latin1');
-          if (bytes.length > MAXIMO_DE_BYTES_POR_ARQUIVO) {
+          if (e.tamanho === undefined) throw new Error(`"${escaparInvisiveis(e.caminho)}" sem tamanho na árvore.`);
+          if (e.tamanho > MAXIMO_DE_BYTES_POR_ARQUIVO) {
             throw new Error(`"${escaparInvisiveis(e.caminho)}" passa de ${MAXIMO_DE_BYTES_POR_ARQUIVO} bytes.`);
           }
+          total += e.tamanho;
+        }
+        if (total > MAXIMO_DE_BYTES_DO_PACOTE) {
+          throw new Error(`o pacote passa de ${MAXIMO_DE_BYTES_DO_PACOTE} bytes; o harness recusa.`);
+        }
+        const arquivos = new Map<string, string>();
+        if (arvore.length === 0) return arquivos;
+        // Um processo só para todos os blobs (M4), em bytes e decodificados de forma estrita (A3): arquivo que não é
+        // UTF-8 válido é recusado, em vez de virar U+FFFD e produzir um hash que não é o dos bytes do repositório.
+        const shas = arvore.map((e) => e.sha);
+        const blobs = blobsDoBatch(await executor(['cat-file', '--batch'], pasta, true, `${shas.join('\n')}\n`), shas);
+        for (const e of arvore) {
+          const bytes = blobs.get(e.sha) ?? Buffer.alloc(0);
+          if (bytes.length !== e.tamanho)
+            throw new Error(`"${escaparInvisiveis(e.caminho)}" mudou de tamanho; recusado.`);
           try {
             arquivos.set(e.caminho, DECODIFICADOR.decode(bytes));
           } catch {
@@ -160,17 +238,10 @@ export function criarGit(executor: ExecutorDeGit = executorDoSistema): Git {
           }
         }
         return arquivos;
-      } finally {
-        await rm(pasta, { recursive: true, force: true });
-      }
+      });
     },
-    async lerArquivosDe(repositorio, commit, caminhos, limiteDeBytes) {
-      exigirRepositorio(repositorio);
-      if (!COMMIT.test(commit)) throw new Error('commit inválido: use o SHA completo de 40 caracteres.');
-      const pasta = await mkdtemp(join(tmpdir(), 'ez-ai-git-'));
-      try {
-        await executor(['init', '--quiet'], pasta);
-        await executor(['fetch', '--quiet', '--depth', '1', '--no-tags', '--', repositorio, commit], pasta);
+    lerArquivosDe(repositorio, commit, caminhos, limiteDeBytes) {
+      return comCommitBuscado(repositorio, commit, 1, async (pasta) => {
         const lidos = new Map<string, Uint8Array>();
         for (const caminho of caminhos) {
           if (!CAMINHO_PEDIDO.test(caminho)) throw new Error(`caminho "${escaparInvisiveis(caminho)}" recusado.`);
@@ -188,9 +259,7 @@ export function criarGit(executor: ExecutorDeGit = executorDoSistema): Git {
           lidos.set(caminho, Buffer.from(await executor(['cat-file', 'blob', entrada.sha], pasta, true), 'latin1'));
         }
         return lidos;
-      } finally {
-        await rm(pasta, { recursive: true, force: true });
-      }
+      });
     },
   };
 }

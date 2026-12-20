@@ -1,6 +1,6 @@
 # Quickstart: instalar o ez-ai num projeto
 
-> Status: Estável · Atualizado: 2026-11-05 · Relacionados: [criar pacotes](criar-pacotes.md), [versionamento](versionamento-e-compatibilidade.md), [guia do aprovador](guia-do-aprovador.md), [prova manual no Claude Code e no Copilot](prova-manual-claude-code-e-copilot.md)
+> Status: Estável · Atualizado: 2026-12-20 · Relacionados: [criar pacotes](criar-pacotes.md), [versionamento](versionamento-e-compatibilidade.md), [guia do aprovador](guia-do-aprovador.md), [prova manual no Claude Code e no Copilot](prova-manual-claude-code-e-copilot.md)
 
 ## Quando usar
 Primeira vez no ez-ai: você quer adicionar um pacote de agentes e regras a um projeto seu, em cerca de 5 minutos.
@@ -33,6 +33,7 @@ npx ez-ai workflow step f-soma E5 executado --agent implementador
 npx ez-ai workflow step f-soma G3 verificado --agent eduardo
 npx ez-ai workflow status f-soma
 ```
+G1 e G3 são decisões de pessoa: pela CLI só funcionam num terminal interativo, e o ez-ai pede que você digite o nome do item (`f-soma`) para confirmar. Sem terminal (agente, script, CI) o comando é recusado e nada é gravado; na IDE, use o clique ([ADR-0045](../adr/0045-aprovacao-de-g1-e-g3-por-clique-na-ide.md)). Detalhe em [ADR-0048](../adr/0048-endurecimento-pos-code-review.md).
 
 - Os gates (G0 a G3) e a E4 só passam com `verified`. Reprovou: use `failed`; o comando diz para onde voltar.
 - `workflow status <item>` mostra as próximas etapas aceitas e as ignoradas.

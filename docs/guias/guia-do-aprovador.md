@@ -1,19 +1,20 @@
 # Guia do aprovador (job de servidor)
 
-> Status: Estável · Atualizado: 2026-11-04 · Relacionados: [ADR-0028](../adr/0028-job-de-servidor-aprovadores-e-evidencia-de-ci.md), [ADR-0022](../adr/0022-auditoria-e-evidencias-com-log-encadeado-e-aprovacao-no-lockfile.md), [spec de auditoria e evidências](../specs/auditoria-e-evidencias.md)
+> Status: Estável · Atualizado: 2026-12-20 · Relacionados: [ADR-0028](../adr/0028-job-de-servidor-aprovadores-e-evidencia-de-ci.md), [ADR-0048](../adr/0048-endurecimento-pos-code-review.md), [ADR-0022](../adr/0022-auditoria-e-evidencias-com-log-encadeado-e-aprovacao-no-lockfile.md), [spec de auditoria e evidências](../specs/auditoria-e-evidencias.md)
 
 ## Quando usar
 Quando você é aprovador (`approvers` na configuração da branch base) e vai aprovar um PR que traz aprovação própria nova, mudança de policy do projeto, de `approvers` ou de origens permitidas.
 
 ## Pré-requisitos
 - `approvers` definido em `.harness/config.json` na branch base (com um só aprovador o job só avisa "aprovação própria não imposta").
-- Workflow `aprovacao.yml` e ruleset ativos (o job é um check obrigatório; o ruleset exige "dismiss stale approvals" e "require approval of most recent push").
+- Workflow `aprovacao.yml` e ruleset ativos (o job é um check obrigatório; o ruleset exige ao menos 1 aprovação, "dismiss stale approvals" e "require approval of most recent push").
+- Desde a Sprint 30 ([ADR-0048](../adr/0048-endurecimento-pos-code-review.md)) o job **lê os rulesets da branch base** e falha fechado quando a mudança exige review e falta "Require approval of the most recent reviewable push" com ao menos 1 aprovação. Motivo: autor e committer do commit vêm do `git config` e se forjam; só o GitHub sabe quem fez o push.
 
 ## Passos
 1. Leia o diff do PR, não só a descrição: o job lista em "exige review de aprovador" o que mudou.
 2. Aprove (review `APPROVED`) **depois do último push**; push novo invalida o review (o job só conta review no SHA da head).
 3. Item `comp/*` em `execute` ou `configureEnvironment`, com 2 ou mais aprovadores na base: são necessários dois aprovadores distintos.
-4. Quem abriu o PR, bots e quem fez o último push não contam.
+4. Quem abriu o PR, bots e quem aparece como autor ou committer de **qualquer** commit do PR não contam.
 5. Acrescentar aprovadores vai em PR separado, sem aprovação própria nova.
 
 ## Token de escopo mínimo (S-aud1)
@@ -34,3 +35,5 @@ ez-ai validate --server --base origin/develop --repo dono/repo --pr 12 --require
 ## Problemas comuns
 - "faltam aprovadores": o review está em SHA antigo, é do autor, ou o login não está em `approvers` da base.
 - "base inválida; falha fechado": a branch base tem config, lockfile ou policy ilegível; corrija na base.
+- "a branch base não exige, no ruleset do GitHub, ...": aplique o ruleset. Passo a passo: (1) no navegador, abra o repositório, Settings, Rules, Rulesets, New ruleset, Import a ruleset; (2) escolha `docs/modelos/ruleset.json` (copiado para o seu projeto) e salve; (3) esperado: a regra "Require a pull request before merging" com 1 aprovação, "Dismiss stale" e "Require approval of the most recent reviewable push" marcados; (4) rode o job de novo no PR.
+- Mudança em `.harness/workflow.json` ou `.harness/mcp-policy.json` também exige review de aprovador (qualquer mudança, inclusive endurecer).

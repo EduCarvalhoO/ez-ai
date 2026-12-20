@@ -156,7 +156,12 @@ export async function statusDoWorkspace(ctx: Contexto, contextoDe: ContextoDe): 
   return { code: problemas === 0 ? 0 : 1, output: saida, erros: [] };
 }
 
-export async function validarWorkspaceInteiro(ctx: Contexto, contextoDe: ContextoDe): Promise<ResultadoDoComando> {
+/** Roda um comando em cada repositório do workspace e junta a saída com o nome do repositório. */
+async function emCadaRepositorio(
+  ctx: Contexto,
+  contextoDe: ContextoDe,
+  comando: (c: Contexto) => Promise<ResultadoDoComando>,
+): Promise<ResultadoDoComando> {
   const ws = await carregar(ctx);
   if (!ws.ok) return erro(...ws.erros);
   const saida: string[] = [];
@@ -168,12 +173,16 @@ export async function validarWorkspaceInteiro(ctx: Contexto, contextoDe: Context
       erros.push(`${t(e.repo.name)}: ${e.situacao}${rotulo(e)}`);
       continue;
     }
-    const r = await validar(e.ctx, {});
+    const r = await comando(e.ctx);
     if (r.code !== 0) falhou = true;
     saida.push(`== ${t(e.repo.name)} ==`, ...r.output);
     erros.push(...r.erros.map((l) => `${t(e.repo.name)}: ${l}`));
   }
   return { code: falhou ? 1 : 0, output: saida, erros };
+}
+
+export function validarWorkspaceInteiro(ctx: Contexto, contextoDe: ContextoDe): Promise<ResultadoDoComando> {
+  return emCadaRepositorio(ctx, contextoDe, (c) => validar(c, {}));
 }
 
 /** Texto em Markdown para o agente saber quais repositórios o escopo toca (cole no contexto ou leia pelo MCP). */
@@ -208,26 +217,10 @@ export async function contextoDoWorkspace(ctx: Contexto, contextoDe: ContextoDe)
   return { code: 0, output: linhas, erros: [] };
 }
 
-export async function evidenciaDoWorkspace(
+export function evidenciaDoWorkspace(
   ctx: Contexto,
   contextoDe: ContextoDe,
   opcoes: Pick<OpcoesDeEvidencia, 'from' | 'to' | 'dryRun'>,
 ): Promise<ResultadoDoComando> {
-  const ws = await carregar(ctx);
-  if (!ws.ok) return erro(...ws.erros);
-  const saida: string[] = [];
-  const erros: string[] = [];
-  let falhou = false;
-  for (const e of await abrir(ws.valor, contextoDe)) {
-    if (!e.ctx || e.situacao !== 'ok') {
-      falhou = true;
-      erros.push(`${t(e.repo.name)}: ${e.situacao}${rotulo(e)}`);
-      continue;
-    }
-    const r = await gerarEvidencia(e.ctx, opcoes);
-    if (r.code !== 0) falhou = true;
-    saida.push(`== ${t(e.repo.name)} ==`, ...r.output);
-    erros.push(...r.erros.map((l) => `${t(e.repo.name)}: ${l}`));
-  }
-  return { code: falhou ? 1 : 0, output: saida, erros };
+  return emCadaRepositorio(ctx, contextoDe, (c) => gerarEvidencia(c, opcoes));
 }

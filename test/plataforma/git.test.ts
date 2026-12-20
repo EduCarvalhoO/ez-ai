@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entradasDaArvore, shaDaTag, tagsDoLsRemote } from '../../src/plataforma/git.js';
+import { ambienteDoGit, blobsDoBatch, entradasDaArvore, shaDaTag, tagsDoLsRemote } from '../../src/plataforma/git.js';
 import { criarGit, criarIdentidade } from '../../src/plataforma/index.js';
 
 const REPO = 'https://github.com/eduardo/revisao-ts';
@@ -78,28 +78,57 @@ describe('criarGit', () => {
     await expect(git.lerArquivos(REPO, 'main')).rejects.toThrow(/SHA completo/);
   });
 
-  it('lê os blobs do commit', async () => {
-    const git = criarGit(async (args) => {
+  it('lê todos os blobs num processo só (cat-file --batch), com o tamanho conferido antes', async () => {
+    const c = 'c'.repeat(40);
+    const d = 'd'.repeat(40);
+    const chamadas: { args: readonly string[]; entrada?: string }[] = [];
+    const git = criarGit(async (args, _cwd, _bin, entrada) => {
+      chamadas.push({ args, ...(entrada !== undefined ? { entrada } : {}) });
       if (args[0] === 'ls-tree') {
-        const c = 'c'.repeat(40);
-        const d = 'd'.repeat(40);
-        return `100644 blob ${c}\tharness-package.json${NUL}100644 blob ${d}\tagentes/a.md${NUL}`;
+        return `100644 blob ${c}      10\tharness-package.json${NUL}100644 blob ${d}       8\tagentes/a.md${NUL}`;
       }
-      if (args[0] === 'cat-file') return `conteudo-${args[2]?.[0]}`;
+      if (args[0] === 'cat-file') return `${c} blob 10\nconteudo-c\n${d} blob 8\nconteudo\n`;
       return '';
     });
     const arquivos = await git.lerArquivos(REPO, SHA);
     expect(arquivos.get('harness-package.json')).toBe('conteudo-c');
-    expect(arquivos.get('agentes/a.md')).toBe('conteudo-d');
+    expect(arquivos.get('agentes/a.md')).toBe('conteudo');
+    const gatos = chamadas.filter((x) => x.args[0] === 'cat-file');
+    expect(gatos).toEqual([{ args: ['cat-file', '--batch'], entrada: `${c}\n${d}\n` }]);
+    expect(chamadas.find((x) => x.args[0] === 'ls-tree')?.args).toEqual(['ls-tree', '-r', '-l', '-z', SHA]);
   });
 
-  it('recusa blob acima do limite', async () => {
+  it('recusa blob acima do limite sem ler nenhum byte', async () => {
+    let leu = false;
     const git = criarGit(async (args) => {
-      if (args[0] === 'ls-tree') return `100644 blob ${'c'.repeat(40)}	grande.md${NUL}`;
-      if (args[0] === 'cat-file') return 'x'.repeat(1024 * 1024 + 1);
+      if (args[0] === 'ls-tree') return `100644 blob ${'c'.repeat(40)} ${1024 * 1024 + 1}\tgrande.md${NUL}`;
+      if (args[0] === 'cat-file') leu = true;
       return '';
     });
     await expect(git.lerArquivos(REPO, SHA)).rejects.toThrow(/passa de/);
+    expect(leu).toBe(false);
+  });
+
+  it('recusa saída do batch fora do formato ou com objeto ausente', () => {
+    const c = 'c'.repeat(40);
+    expect(blobsDoBatch(`${c} blob 2\noi\n`, [c]).get(c)?.toString()).toBe('oi');
+    expect(() => blobsDoBatch(`${c} missing\n`, [c])).toThrow(/não devolveu/);
+    expect(() => blobsDoBatch(`${c} blob 5\noi\n`, [c])).toThrow(/incompleta/);
+    expect(() => blobsDoBatch(`${'d'.repeat(40)} blob 2\noi\n`, [c])).toThrow(/não devolveu/);
+  });
+
+  it('o git não herda variáveis GIT_* do ambiente (B3)', () => {
+    const env = ambienteDoGit({
+      PATH: '/bin',
+      GIT_DIR: '/x',
+      GIT_CONFIG_PARAMETERS: "'core.hooksPath=/x'",
+      git_config_global: 'y',
+    });
+    expect(env.PATH).toBe('/bin');
+    expect(env.GIT_DIR).toBeUndefined();
+    expect(env.GIT_CONFIG_PARAMETERS).toBeUndefined();
+    expect(env.git_config_global).toBeUndefined();
+    expect(env.GIT_ALLOW_PROTOCOL).toBe('https');
   });
 });
 

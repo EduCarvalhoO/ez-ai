@@ -2,7 +2,7 @@
 // regras semânticas → objeto tipado montado campo a campo. Sem I/O: recebe o texto já lido.
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
-import { criarValidador } from '../contratos/validar-schema.js';
+import { criarValidador, type ValidarContraSchema } from '../contratos/validar-schema.js';
 import { DESTINOS_PROTEGIDOS, globsSeCruzam, problemaNoCaminho } from './caminhos.js';
 import { type Comando, problemaNoComando } from './comandos.js';
 import {
@@ -92,6 +92,25 @@ const SEGREDOS_PROIBIDOS = new Set([
 const PREFIXOS_DE_SEGREDO_PROIBIDOS = ['DYLD_', 'GIT_', 'NPM_CONFIG_'];
 
 type Json = Record<string, unknown>;
+
+/**
+ * O caminho comum de todo contrato JSON (manifesto, lockfile, policy, config): JSON seguro com limites, schema,
+ * caracteres invisíveis e, só se tudo passou, as regras semânticas sobre o valor montado.
+ */
+export function lerEValidar<T>(
+  texto: string,
+  bytes: number,
+  validarSchema: ValidarContraSchema,
+  montar: (dado: Json) => { readonly valor: T; readonly semanticos: readonly ErroDeContrato[] },
+): Resultado<T> {
+  const lido = lerJsonSeguro(texto, { bytes, profundidade: LIMITES.profundidadeDoJson });
+  if (!lido.ok) return lido;
+  const erros: ErroDeContrato[] = [...validarSchema(lido.valor)];
+  procurarInvisiveis(lido.valor, '', erros);
+  if (erros.length > 0) return { ok: false, erros };
+  const { valor, semanticos } = montar(lido.valor as Json);
+  return semanticos.length > 0 ? { ok: false, erros: [...semanticos] } : { ok: true, valor };
+}
 
 export function procurarInvisiveis(valor: unknown, caminho: string, erros: ErroDeContrato[]): void {
   if (typeof valor === 'string') {
@@ -286,12 +305,8 @@ export function regrasDosComponentes(componentes: readonly Componente[], raiz: s
 
 /** Valida o texto de um `harness-package.json`. Devolve o manifesto tipado ou todos os erros encontrados. */
 export function validarManifesto(texto: string): Resultado<Manifesto> {
-  const lido = lerJsonSeguro(texto, { bytes: LIMITES.manifestBytes, profundidade: LIMITES.profundidadeDoJson });
-  if (!lido.ok) return lido;
-  const erros: ErroDeContrato[] = [...validarSchema(lido.valor)];
-  procurarInvisiveis(lido.valor, '', erros);
-  if (erros.length > 0) return { ok: false, erros };
-  const manifesto = manifestoDe(lido.valor as Json);
-  const semanticos = regrasSemanticas(manifesto);
-  return semanticos.length > 0 ? { ok: false, erros: semanticos } : { ok: true, valor: manifesto };
+  return lerEValidar(texto, LIMITES.manifestBytes, validarSchema, (dado) => {
+    const manifesto = manifestoDe(dado);
+    return { valor: manifesto, semanticos: regrasSemanticas(manifesto) };
+  });
 }

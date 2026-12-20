@@ -90,7 +90,7 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
           additionalProperties: false,
           required: ['file', 'hash'],
           properties: {
-            file: { type: 'string', pattern: '^\\d{4}-\\d{2}\\.jsonl$' },
+            file: { type: 'string', pattern: '^\\d{4}-\\d{2}(?:\\.[1-9]\\d{0,3})?\\.jsonl$' },
             hash: HASH,
           },
         },
@@ -198,8 +198,11 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
       mode: { enum: MODOS_DE_WORKFLOW },
       /** Modo que o agente sugeriu, para medir quando a pessoa divergiu. */
       suggestedMode: { enum: MODOS_DE_WORKFLOW },
-      /** Canal da aprovação humana de G1/G3 quando foi pelo clique na IDE (MCP elicitation, ADR-0045); ausente = terminal. */
-      channel: { enum: ['mcp-elicitation'] },
+      /**
+       * Canal da aprovação humana de G1/G3: clique na IDE (MCP elicitation, ADR-0045) ou terminal interativo com
+       * confirmação digitada (ADR-0048). Ausente = evento anterior à Sprint 30.
+       */
+      channel: { enum: ['mcp-elicitation', 'cli-tty'] },
       cycle: { type: 'integer', minimum: 0, maximum: 99 },
       round: { type: 'integer', minimum: 0, maximum: 99 },
       start: INSTANTE,

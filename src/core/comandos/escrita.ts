@@ -20,8 +20,8 @@ import {
   CAMINHO_DA_CONFIGURACAO,
   CAMINHO_DO_LOCKFILE,
   type Contexto,
+  carregarConfigELock,
   carregarConfiguracao,
-  carregarLockfile,
   executarComAuditoria,
   formatarErros,
   lerPastaLocal,
@@ -207,18 +207,17 @@ export interface OpcoesDeRemove {
 /** `remove`: tira o pacote da configuração e do lockfile e apaga os arquivos instalados; a customização local fica. */
 export function remover(ctx: Contexto, opcoes: OpcoesDeRemove): Promise<ResultadoDoComando> {
   return executarComAuditoria(ctx, 'remove', opcoes.dryRun, async () => {
-    const config = await carregarConfiguracao(ctx.arquivos);
-    if (!config.ok) return falha(config.erros);
-    const lock = await carregarLockfile(ctx.arquivos);
-    if (!lock.ok) return falha(lock.erros);
+    const carregado = await carregarConfigELock(ctx.arquivos);
+    if (!carregado.ok) return falha(carregado.erros);
+    const { config, lock } = carregado;
     const nome = opcoes.name;
-    const naConfig = config.valor.packages.some((p) => p.name === nome);
-    const noLock = lock.valor.packages.some((p) => p.name === nome);
+    const naConfig = config.packages.some((p) => p.name === nome);
+    const noLock = lock.packages.some((p) => p.name === nome);
     if (!naConfig && !noLock) return falha([`${e(nome)} não está na configuração nem no lockfile.`]);
-    if (config.valor.organizationPolicy === nome) {
+    if (config.organizationPolicy === nome) {
       return falha([`${e(nome)} traz a policy da organização; tire "organizationPolicy" da configuração antes.`]);
     }
-    const travado = lock.valor.packages.find((p) => p.name === nome);
+    const travado = lock.packages.find((p) => p.name === nome);
     const lido = travado ? await lerInstalado(ctx, travado) : undefined;
     if (lido?.editado && !opcoes.force) {
       return falha([
@@ -233,7 +232,7 @@ export function remover(ctx: Contexto, opcoes: OpcoesDeRemove): Promise<Resultad
     }
     const projecao = await planejarProjecao(ctx, {
       name: nome,
-      environments: config.valor.environments,
+      environments: config.environments,
       ...(antigo ? { antigo } : {}),
       force: opcoes.force === true,
       reservados: new Map(),
@@ -255,8 +254,8 @@ export function remover(ctx: Contexto, opcoes: OpcoesDeRemove): Promise<Resultad
         erros: [],
       };
     }
-    const config2: Configuracao = { ...config.valor, packages: config.valor.packages.filter((p) => p.name !== nome) };
-    const lock2: Lockfile = { ...lock.valor, packages: lock.valor.packages.filter((p) => p.name !== nome) };
+    const config2: Configuracao = { ...config, packages: config.packages.filter((p) => p.name !== nome) };
+    const lock2: Lockfile = { ...lock, packages: lock.packages.filter((p) => p.name !== nome) };
     // Primeiro a configuração e o lockfile (o que manda), depois os arquivos: uma falha no meio deixa sobras
     // visíveis ao `doctor`, nunca um pacote "instalado" sem registro de que foi pedido.
     if (lido?.editado) await guardarCopias(ctx, nome, [...lido.arquivos.keys()]);
@@ -568,20 +567,18 @@ function instalar(ctx: Contexto, comando: 'apply' | 'update', opcoes: OpcoesDeIn
   return executarComAuditoria(ctx, comando, opcoes.dryRun, async () => {
     // Promessa do modelo de ameaças (A4): aprovação própria é da pessoa, então o ambiente de agente a recusa.
     if (ctx.tipoDeAtor === 'agent' && opcoes.approve.length > 0) return falha([`--approve: ${RECUSA_DE_AGENTE}`]);
-    const config = await carregarConfiguracao(ctx.arquivos);
-    if (!config.ok) return falha(config.erros);
-    const lock = await carregarLockfile(ctx.arquivos);
-    if (!lock.ok) return falha(lock.erros);
+    const carregado = await carregarConfigELock(ctx.arquivos);
+    if (!carregado.ok) return falha(carregado.erros);
+    const { config, lock } = carregado;
     // Tudo é verificado antes de gravar qualquer coisa: um erro em um pacote não deixa os outros pela metade.
-    const { acoes, remocoes, erros } = await preparar(ctx, config.valor, lock.valor, opcoes, comando === 'update');
+    const { acoes, remocoes, erros } = await preparar(ctx, config, lock, opcoes, comando === 'update');
     if (erros.length > 0) return { code: 1, output: [], erros };
     const saida = acoes.flatMap((a) => a.linhas);
     for (const r of remocoes)
       saida.push(`- ${e(r.travado.name)}  remover (saiu da configuração)`, ...r.projecao.linhas);
     if (saida.length === 0) saida.push('Nada a fazer.');
     for (const a of acoes) saida.push(...a.projecao.avisos.map((m) => `aviso  ${e(a.travado.name)}: ${m}`));
-    if (acoes.length > 0)
-      saida.push(...avisosGeraisDosAmbientes(ctx, config.valor.environments).map((m) => `aviso  ${m}`));
+    if (acoes.length > 0) saida.push(...avisosGeraisDosAmbientes(ctx, config.environments).map((m) => `aviso  ${m}`));
     const pacotes = acoes.map((a) => ({
       key: a.travado.name,
       version: a.travado.version,
@@ -594,7 +591,7 @@ function instalar(ctx: Contexto, comando: 'apply' | 'update', opcoes: OpcoesDeIn
     const nomesTratados = new Set([...acoes.map((a) => a.travado.name), ...remocoes.map((r) => r.travado.name)]);
     const proximo: Lockfile = {
       lockfileVersion: 0,
-      packages: [...lock.valor.packages.filter((p) => !nomesTratados.has(p.name)), ...acoes.map((a) => a.travado)],
+      packages: [...lock.packages.filter((p) => !nomesTratados.has(p.name)), ...acoes.map((a) => a.travado)],
     };
     const texto = serializarLockfile(proximo);
     const conferido = validarLockfile(texto);

@@ -28,8 +28,39 @@ const PREVIA = 240;
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 const SEM_INDICE = 'índice C1 indisponível (precisa de Node 22.13 ou mais, com node:sqlite); usando só o mapa C0.';
 
-async function mapaAtual(ctx: Contexto): Promise<EntradaDoMapa[]> {
+async function calcularMapa(ctx: Contexto): Promise<readonly EntradaDoMapa[]> {
   return mapaDosChunks((await reunirChunks(ctx.arquivos, await fontesDoProjeto(ctx.arquivos))).chunks);
+}
+
+function mapaAtual(ctx: Contexto): Promise<readonly EntradaDoMapa[]> {
+  return ctx.mapaEmCache ? ctx.mapaEmCache() : calcularMapa(ctx);
+}
+
+/** Validade do mapa guardado numa sessão longa (servidor MCP). */
+export const VALIDADE_DO_MAPA_EM_MS = 30_000;
+
+/**
+ * Guarda o mapa C0 por até 30 s numa sessão longa (M3): `map` e a busca sem índice não releem e recortam a base
+ * inteira a cada chamada. A porta de arquivos não expõe data de mudança, então a validade é por tempo; quem precisa
+ * do mapa na hora roda o comando de novo na CLI.
+ */
+export function comMapaEmCache(ctx: Contexto, validadeMs = VALIDADE_DO_MAPA_EM_MS): Contexto {
+  let guardado: { em: number; mapa: Promise<readonly EntradaDoMapa[]> } | undefined;
+  return {
+    ...ctx,
+    mapaEmCache: () => {
+      const agora = ctx.relogio.agora().getTime();
+      if (guardado === undefined || agora - guardado.em > validadeMs || agora < guardado.em) {
+        const mapa = calcularMapa(ctx);
+        const este = { em: agora, mapa };
+        guardado = este;
+        mapa.catch(() => {
+          if (guardado === este) guardado = undefined;
+        });
+      }
+      return guardado.mapa;
+    },
+  };
 }
 
 export async function indexarBase(ctx: Contexto): Promise<ResultadoDoComando> {

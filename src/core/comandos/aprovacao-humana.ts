@@ -28,10 +28,9 @@ export const ETAPAS_DE_APROVACAO: readonly string[] = ['G1', 'G3'];
 const IDENTIFICADOR = /^[a-z0-9][a-z0-9._/-]{0,63}$/;
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 
+// Sem o comando exato (A2, ADR-0048): este texto volta ao agente, que não deve receber a receita para aprovar sozinho.
 const PASSO_NA_CLI = (item: string, step: string) => [
-  'Alternativa pela CLI, passo a passo (terminal, dentro da pasta do projeto):',
-  `  1. Rode: ez-ai workflow step ${item} ${step} verified --agent human`,
-  '  2. Esperado: uma linha "registrado: ..." e o estado novo do item.',
+  `Peça à pessoa responsável que aprove ${step} de "${item}" no terminal dela (o ez-ai pede que ela digite o nome do item para confirmar).`,
 ];
 
 const SIGNIFICADO: Record<string, string> = {

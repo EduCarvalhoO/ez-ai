@@ -1,6 +1,6 @@
 // Comandos `workflow` (ADR-0031): `status` mostra onde o item está e `etapa` registra uma etapa ou gate na auditoria.
 // O estado vem do log; `ciclo` e `rodada` do evento são calculados pelo motor, nunca informados pelo chamador.
-import type { Consumo } from '../auditoria/evento.js';
+import type { Consumo, EventoDeAuditoria } from '../auditoria/evento.js';
 import { lerAuditoria, registrarEvento } from '../auditoria/registro.js';
 import { ETAPAS, RESULTADOS } from '../auditoria/schema.js';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
@@ -90,8 +90,8 @@ export interface OpcoesDeEtapa {
   readonly mode?: string;
   /** Modo que o agente sugeriu, gravado junto para medir divergências. */
   readonly suggestedMode?: string;
-  /** Canal da aprovação humana quando não é o terminal (ADR-0045); ausente = CLI. */
-  readonly canal?: 'mcp-elicitation';
+  /** Canal da aprovação humana (ADR-0045, ADR-0048). */
+  readonly canal?: 'mcp-elicitation' | 'cli-tty';
 }
 
 const CICLO_DE_DOCUMENTACAO: readonly Etapa[] = ['E1', 'E2', 'G0'];
@@ -174,8 +174,9 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
     : CICLO_DE_CODIGO.includes(etapa)
       ? antes.ciclosDeCodigo
       : 0;
+  let gravado: EventoDeAuditoria;
   try {
-    await registrarEvento(ctx, {
+    gravado = await registrarEvento(ctx, {
       type: 'step',
       result: resultado,
       ...(resultado === 'failed' ? { reasonCode: 'validation-rejected' as const } : {}),
@@ -197,9 +198,54 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
   } catch (erro: unknown) {
     return falha(escaparInvisiveis(erro instanceof Error ? erro.message : String(erro)));
   }
-  await gravarEstado(ctx, false).catch(() => undefined);
-  const depois = estadoDoItem(await lerAuditoria(ctx.arquivos).then((r) => (r.ok ? r.eventos : [])), o.item, cfg.cfg);
+  // Um log lido por comando (M3): se ninguém gravou entre a leitura e a trava, a corrente é a lida mais o evento novo.
+  const todos =
+    gravado.previous === (lido.eventos.at(-1)?.hash ?? null)
+      ? [...lido.eventos, gravado]
+      : await lerAuditoria(ctx.arquivos).then((r) => (r.ok ? r.eventos : []));
+  await gravarEstado(ctx, false, todos).catch(() => undefined);
+  const depois = estadoDoItem(todos, o.item, cfg.cfg);
   return { code: 0, output: [`registrado: ${etapa} ${resultado}`, ...descrever(depois, cfg.cfg)], erros: [] };
+}
+
+/**
+ * Pergunta algo à pessoa no terminal interativo e devolve a linha digitada. A CLI só a fornece quando stdin e stderr
+ * são um terminal (TTY); `undefined` = não há terminal (agente, pipe, CI).
+ */
+export type PerguntarNoTerminal = (pergunta: string) => Promise<string | undefined>;
+
+const ETAPAS_DE_PESSOA: readonly string[] = ['G1', 'G3'];
+
+/**
+ * `workflow step` pela CLI (A2, ADR-0048). G1 e G3 (exceto `requested`) são de pessoa: o ator autodeclarado por
+ * variável de ambiente não basta (um agente fora do Claude Code vira `human`), então exige terminal interativo e a
+ * confirmação digitada do nome do item. É uma barreira, não uma prova: quem controla um pseudo-terminal ainda pode
+ * digitar. O canal fica no evento (`cli-tty`).
+ */
+export async function registrarEtapaPelaCli(
+  ctx: Contexto,
+  o: OpcoesDeEtapa,
+  perguntar: PerguntarNoTerminal | undefined,
+): Promise<ResultadoDoComando> {
+  if (!ETAPAS_DE_PESSOA.includes(o.step) || o.result === 'requested') return registrarEtapa(ctx, o);
+  const item = escaparInvisiveis(o.item);
+  if (ctx.tipoDeAtor !== 'human') {
+    return falha(
+      `${o.step} é aprovação de pessoa e o ambiente indica ${ctx.tipoDeAtor === 'ci' ? 'CI' : 'um agente'}; nada foi gravado.`,
+      'Peça à pessoa responsável que rode o comando no terminal dela (ou que aprove pelo clique na IDE).',
+    );
+  }
+  if (perguntar === undefined) {
+    return falha(
+      `${o.step} pela CLI exige terminal interativo (a entrada não é um terminal); nada foi gravado.`,
+      'Peça à pessoa responsável que rode o comando no terminal dela (ou que aprove pelo clique na IDE).',
+    );
+  }
+  const resposta = await perguntar(
+    `Registrar ${o.step} ${o.result} do item "${item}" como decisão SUA, gravada no log de auditoria.\nPara confirmar, digite o nome do item (${item}): `,
+  );
+  if (resposta?.trim() !== o.item) return falha('a confirmação não confere com o nome do item; nada foi gravado.');
+  return registrarEtapa({ ...ctx, tipoDeAtor: 'human' }, { ...o, canal: 'cli-tty' });
 }
 
 /** Lê um arquivo do projeto numa só operação (sem checar antes), com mensagem clara quando falha. */
@@ -273,12 +319,20 @@ export async function verificarDocumento(ctx: Contexto, caminho: string): Promis
  * que cada um espera e o que a próxima etapa exige. Item sem evento há mais de `stalledMinutes` aparece como parado.
  */
 /** Regenera `.harness/state/` a partir do log. `dryRun` só descreve; sem log legível, nada é gravado. */
-export async function gravarEstado(ctx: Contexto, dryRun: boolean): Promise<ResultadoDoComando> {
+export async function gravarEstado(
+  ctx: Contexto,
+  dryRun: boolean,
+  eventosJaLidos?: readonly EventoDeAuditoria[],
+): Promise<ResultadoDoComando> {
   const cfg = await carregarConfiguracaoDoWorkflow(ctx);
   if (!cfg.ok) return falha(...cfg.erros);
-  const lido = await lerAuditoria(ctx.arquivos);
-  if (!lido.ok) return falha(escaparInvisiveis(lido.mensagem));
-  const estado = montarEstado(lido.eventos, cfg.cfg, ctx.relogio.agora().toISOString());
+  let eventos = eventosJaLidos;
+  if (eventos === undefined) {
+    const lido = await lerAuditoria(ctx.arquivos);
+    if (!lido.ok) return falha(escaparInvisiveis(lido.mensagem));
+    eventos = lido.eventos;
+  }
+  const estado = montarEstado(eventos, cfg.cfg, ctx.relogio.agora().toISOString());
   if (!dryRun) {
     await ctx.arquivos.gravar(CAMINHO_DO_ESTADO_JSON, `${JSON.stringify(estado, null, 2)}\n`);
     await ctx.arquivos.gravar(CAMINHO_DO_ESTADO_MD, estadoEmMarkdown(estado));

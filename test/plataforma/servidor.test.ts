@@ -41,10 +41,60 @@ function api(rotas: Record<string, unknown>, chamadas: string[] = []): Buscar {
 }
 
 describe('criarProvedorDoPr', () => {
+  it('rulesets ilegíveis ou sem a regra viram proteção ausente ou falsa; chamadas têm prazo e não seguem redirect', async () => {
+    const inits: Parameters<Buscar>[1][] = [];
+    const base = {
+      '/repos/o/r/pulls/7': { user: { login: 'agent' }, head: { sha: HEAD }, base: { ref: 'main' } },
+      '/repos/o/r/pulls/7/reviews': [],
+      '/repos/o/r/pulls/7/commits': [],
+    };
+    const buscar: Buscar = async (url, init) => {
+      inits.push(init);
+      return api(base)(url, init);
+    };
+    const d = await criarProvedorDoPr({ repository: 'o/r', pr: 7, token: 'tok', buscar }).data();
+    expect(d?.protecaoDaBase).toBeUndefined();
+    expect(inits.every((i) => i.redirect === 'error' && i.signal instanceof AbortSignal)).toBe(true);
+    const sem = await criarProvedorDoPr({
+      repository: 'o/r',
+      pr: 7,
+      token: 'tok',
+      buscar: api({
+        ...base,
+        '/repos/o/r/rules/branches/main': [
+          {
+            type: 'pull_request',
+            parameters: { require_last_push_approval: true, required_approving_review_count: 0 },
+          },
+        ],
+      }),
+    }).data();
+    expect(sem?.protecaoDaBase).toEqual({
+      ultimoPushPrecisaDeAprovacao: false,
+      aprovacoesExigidas: 0,
+      descartaAprovacoesAntigas: false,
+      exigeCodeOwners: false,
+    });
+  });
   const rotas = {
-    '/repos/o/r/pulls/7': { user: { login: 'agent' }, head: { sha: HEAD } },
+    '/repos/o/r/pulls/7': { user: { login: 'agent' }, head: { sha: HEAD }, base: { ref: 'develop' } },
+    '/repos/o/r/rules/branches/develop': [
+      { type: 'deletion' },
+      {
+        type: 'pull_request',
+        parameters: {
+          require_last_push_approval: true,
+          required_approving_review_count: 1,
+          dismiss_stale_reviews_on_push: true,
+          require_code_owner_review: true,
+        },
+      },
+    ],
     '/repos/o/r/pulls/7/reviews': [{ user: { login: 'dona', type: 'User' }, state: 'APPROVED', commit_id: HEAD }],
-    '/repos/o/r/pulls/7/commits': [{ author: { login: 'agent' } }],
+    '/repos/o/r/pulls/7/commits': [
+      { author: { login: 'colega' }, committer: { login: 'web-flow' }, commit: { verification: { verified: true } } },
+      { author: { login: 'agent' } },
+    ],
     [`/repos/o/r/commits/${HEAD}/check-runs`]: {
       check_runs: [
         { name: 'quality', conclusion: 'success', head_sha: HEAD, app: { slug: 'github-actions' } },
@@ -57,7 +107,18 @@ describe('criarProvedorDoPr', () => {
     const urls: string[] = [];
     const p = criarProvedorDoPr({ repository: 'o/r', pr: 7, token: 'tok', buscar: api(rotas, urls) });
     const d = await p.data();
-    expect(d).toMatchObject({ shaDaHead: HEAD, autor: 'agent', ultimosPushes: ['agent'] });
+    expect(d).toMatchObject({
+      shaDaHead: HEAD,
+      autor: 'agent',
+      ultimosPushes: ['colega', 'web-flow', 'agent'],
+      commitsNaoVerificados: 1,
+      protecaoDaBase: {
+        ultimoPushPrecisaDeAprovacao: true,
+        aprovacoesExigidas: 1,
+        descartaAprovacoesAntigas: true,
+        exigeCodeOwners: true,
+      },
+    });
     expect(d?.reviews).toEqual([{ login: 'dona', estado: 'APPROVED', commit: HEAD, tipoDeConta: 'User' }]);
     expect(await p.checkRuns(HEAD)).toEqual([{ name: 'quality', conclusao: 'success', sha: HEAD }]);
     expect(urls.every((u) => u.startsWith('https://api.github.com/repos/o/r/'))).toBe(true);

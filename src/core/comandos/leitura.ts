@@ -24,6 +24,7 @@ import {
   CAMINHO_DA_CONFIGURACAO,
   CAMINHO_DO_LOCKFILE,
   type Contexto,
+  carregarConfigELock,
   carregarConfiguracao,
   carregarLockfile,
   executarComAuditoria,
@@ -47,14 +48,13 @@ function falha(erros: readonly string[]): ResultadoDoComando {
 /** `list`: pacotes da configuração, versão pedida, versão travada e estado. */
 export function listar(ctx: Contexto): Promise<ResultadoDoComando> {
   return executarComAuditoria(ctx, 'list', false, async () => {
-    const config = await carregarConfiguracao(ctx.arquivos);
-    if (!config.ok) return falha(config.erros);
-    const lock = await carregarLockfile(ctx.arquivos);
-    if (!lock.ok) return falha(lock.erros);
-    const travados = new Map(lock.valor.packages.map((p) => [p.name, p]));
-    const estados = new Map(diferencaDeConfiguracao(config.valor, lock.valor).map((d) => [d.name, d.estado]));
+    const carregado = await carregarConfigELock(ctx.arquivos);
+    if (!carregado.ok) return falha(carregado.erros);
+    const { config, lock } = carregado;
+    const travados = new Map(lock.packages.map((p) => [p.name, p]));
+    const estados = new Map(diferencaDeConfiguracao(config, lock).map((d) => [d.name, d.estado]));
     const linhas = [...estados].map(([nome, estado]) => {
-      const c = config.valor.packages.find((p) => p.name === nome);
+      const c = config.packages.find((p) => p.name === nome);
       const t = travados.get(nome);
       const origem = c?.source ?? t?.source;
       const onde = origem?.type === 'local' ? `local:${origem.caminho}` : (origem?.url ?? '');
@@ -182,19 +182,18 @@ async function conferirPoliticaDoTravado(
 /** `plan`: o que um `apply` faria, sem gravar nada. Recalcula tudo a partir da origem. */
 export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } = {}): Promise<ResultadoDoComando> {
   return executarComAuditoria(ctx, 'plan', true, async () => {
-    const config = await carregarConfiguracao(ctx.arquivos);
-    if (!config.ok) return falha(config.erros);
-    const lock = await carregarLockfile(ctx.arquivos);
-    if (!lock.ok) return falha(lock.erros);
-    const travados = new Map(lock.valor.packages.map((p) => [p.name, p]));
+    const carregado = await carregarConfigELock(ctx.arquivos);
+    if (!carregado.ok) return falha(carregado.erros);
+    const { config, lock } = carregado;
+    const travados = new Map(lock.packages.map((p) => [p.name, p]));
     const saida: string[] = [];
     const erros: string[] = [];
     const reservados = new Map<string, string>();
     const compartilhados = new Map<string, string>();
     const cacheDaOrganizacao: CacheDaOrganizacao = new Map();
-    for (const p of config.valor.packages) {
+    for (const p of config.packages) {
       const origemTexto = p.source.type === 'local' ? `local:${p.source.caminho}` : p.source.url;
-      if (!origemPermitida(config.valor, origemTexto)) {
+      if (!origemPermitida(config, origemTexto)) {
         erros.push(`${e(p.name)}: origem "${e(origemTexto)}" fora da lista permitida (allowedSources).`);
         continue;
       }
@@ -215,8 +214,8 @@ export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } =
         const instaladoEditado = !!t && instalado.size > 0 && !(hashInstalado?.ok && hashInstalado.valor === t.hash);
         const politicas = await carregarPoliticas(
           ctx,
-          config.valor,
-          lock.valor,
+          config,
+          lock,
           p.name,
           lido,
           await conteudoAnterior(ctx, p, t, instalado, instaladoEditado),
@@ -226,7 +225,7 @@ export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } =
           erros.push(...politicas.erros.map((m) => `${e(p.name)}: policy inválida: ${m}`));
           continue;
         }
-        const decisao = avaliarPacote(lido.manifesto, politicas.sources, { environments: config.valor.environments });
+        const decisao = avaliarPacote(lido.manifesto, politicas.sources, { environments: config.environments });
         const versao = lido.manifesto.version;
         let estado: string;
         if (!t) estado = 'instalar';
@@ -253,7 +252,7 @@ export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } =
           }
           for (const motivo of explicarDecisao(decisao, ['require-approval'])) saida.push(`    aprovação: ${motivo}`);
           for (const motivo of explicarDecisao(decisao, ['warn'])) saida.push(`    aviso: ${motivo}`);
-          const scan = resumirScan(lido.arquivos, modoDoScan(config.valor, politicas.sources));
+          const scan = resumirScan(lido.arquivos, modoDoScan(config, politicas.sources));
           if (scan.total > 0) {
             saida.push(`    scan: ${scan.total} achado(s) de conteúdo suspeito (detalhe: ez-ai scan ${e(p.name)})`);
             const mostrar = opcoes.details === true ? scan.linhas : scan.linhas.slice(0, 5);
@@ -285,7 +284,7 @@ export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } =
         const antigo = pacoteInstalado(p.name, instalado);
         const projecao = await planejarProjecao(ctx, {
           name: p.name,
-          environments: config.valor.environments,
+          environments: config.environments,
           ...(antigo ? { antigo } : {}),
           novo: { manifesto: lido.manifesto, arquivos: lido.arquivos },
           force: false,
@@ -299,12 +298,12 @@ export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } =
         erros.push(e(erro instanceof Error ? erro.message : String(erro)));
       }
     }
-    for (const d of diferencaDeConfiguracao(config.valor, lock.valor)) {
+    for (const d of diferencaDeConfiguracao(config, lock)) {
       if (d.estado === 'removido') saida.push(`- ${e(d.name)}  remover (saiu da configuração)`);
     }
     if (saida.length === 0 && erros.length === 0) saida.push('Nada a fazer.');
-    if (config.valor.packages.length > 0) {
-      saida.push(...avisosGeraisDosAmbientes(ctx, config.valor.environments).map((m) => `aviso  ${m}`));
+    if (config.packages.length > 0) {
+      saida.push(...avisosGeraisDosAmbientes(ctx, config.environments).map((m) => `aviso  ${m}`));
     }
     saida.push('plan não grava nada. Aprovação própria: só pedida até o job da F4 existir (nível ausente).');
     return { code: erros.length > 0 ? 1 : 0, output: saida, erros };

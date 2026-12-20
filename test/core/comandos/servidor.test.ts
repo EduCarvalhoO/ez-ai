@@ -38,7 +38,12 @@ const provedor = (pr?: DadosDoPr, checks: { name: string; conclusao: string | nu
   data: async () => pr,
   checkRuns: async () => checks.map((c) => ({ ...c, sha: HEAD })),
 });
-const PR = (reviews: DadosDoPr['reviews']): DadosDoPr => ({ shaDaHead: HEAD, autor: 'agent', reviews });
+const PR = (reviews: DadosDoPr['reviews']): DadosDoPr => ({
+  shaDaHead: HEAD,
+  autor: 'agent',
+  reviews,
+  protecaoDaBase: { ultimoPushPrecisaDeAprovacao: true, descartaAprovacoesAntigas: true },
+});
 const OPCOES = { requireEvidence: false, checksExigidos: [] as string[] };
 
 describe('validate --server', () => {
@@ -80,6 +85,16 @@ describe('validate --server', () => {
     const antes = { '.harness/config.json': config(['dona']), '.harness/lock.json': LOCK };
     const r = await validarNoServidor(ctx(head), { ...OPCOES, base: base(antes), pr: provedor(PR([])) });
     expect(r.erros.join('\n')).toContain('faltam aprovadores');
+  });
+
+  it('mudar .harness/workflow.json ou .harness/mcp-policy.json exige review de aprovador (M1)', async () => {
+    const antes = { '.harness/config.json': config(['dona']), '.harness/lock.json': LOCK };
+    for (const arquivo of ['.harness/workflow.json', '.harness/mcp-policy.json']) {
+      const head = { ...antes, [arquivo]: '{}' };
+      const r = await validarNoServidor(ctx(head), { ...OPCOES, base: base(antes), pr: provedor(PR([])) });
+      expect(r.erros.join('\n'), arquivo).toContain('faltam aprovadores');
+      expect(r.output.join('\n')).toContain(`arquivo de enforcement alterado em relação à base: ${arquivo}`);
+    }
   });
 
   it('base ilegível falha fechado', async () => {

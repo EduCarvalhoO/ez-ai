@@ -42,7 +42,7 @@ export { validarEvento } from './auditoria/evento.js';
 export type { ResumoDeEvidencias, VerificacaoResumida } from './auditoria/evidencias.js';
 export { resumirEvidencias } from './auditoria/evidencias.js';
 export type { ContextoDeAuditoria, PedidoDeEvento } from './auditoria/registro.js';
-export { lerAuditoria, PASTA_DA_AUDITORIA, registrarEvento } from './auditoria/registro.js';
+export { BYTES_POR_ARQUIVO_DO_LOG, lerAuditoria, PASTA_DA_AUDITORIA, registrarEvento } from './auditoria/registro.js';
 export { LIMITES_DA_AUDITORIA, SCHEMA_DO_EVENTO } from './auditoria/schema.js';
 export { pareceSegredo, redigirSegredos } from './auditoria/segredos.js';
 export { hashDoPacote } from './comandos/assinatura.js';
@@ -57,6 +57,7 @@ export {
   catalogarMemoria,
   gerarPerguntasModelo,
   indexarBase,
+  comMapaEmCache,
   mapaDaBase,
 } from './comandos/conhecimento.js';
 export { decidirProposta, proporAprendizado } from './comandos/aprendizado.js';
@@ -95,6 +96,8 @@ export {
   gravarEstado,
   motivoDeSoPessoa,
   registrarEtapa,
+  registrarEtapaPelaCli,
+  type PerguntarNoTerminal,
   retomarWorkflow,
   statusDoWorkflow,
   sugerirModoDoWorkflow,
@@ -181,7 +184,14 @@ export type {
 } from './portas/index.js';
 export { intervaloDe, lerVersao, resolverVersao } from './resolucao/semver.js';
 export { escaparInvisiveis, exigirCaminhoDoProjeto, problemaNoCaminhoDoProjeto } from './seguranca/caminhos.js';
-export type { CheckRun, DadosDoPr, EntradaDoServidor, ResultadoDoServidor, ReviewDoPr } from './servidor/conferir.js';
+export type {
+  CheckRun,
+  DadosDoPr,
+  EntradaDoServidor,
+  ProtecaoDaBase,
+  ResultadoDoServidor,
+  ReviewDoPr,
+} from './servidor/conferir.js';
 export { aprovadoresValidos, conferirNoServidor, minimoDeAprovadores } from './servidor/conferir.js';
 export type { ConsumoDoAgente } from './telemetria/consumo.js';
 export { formatarUsd, resumirConsumoPorAgente } from './telemetria/consumo.js';

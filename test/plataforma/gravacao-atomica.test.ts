@@ -60,8 +60,8 @@ describe('texto UTF-8 estrito (A3)', () => {
     const nul = '\0';
     const sha = 'a'.repeat(40);
     const git = criarGit(async (args, _cwd, binario) => {
-      if (args[0] === 'ls-tree') return `100644 blob ${'c'.repeat(40)}\tbin.md${nul}`;
-      if (args[0] === 'cat-file') return binario ? '\xff\xfeabc' : 'texto';
+      if (args[0] === 'ls-tree') return `100644 blob ${'c'.repeat(40)} 5\tbin.md${nul}`;
+      if (args[0] === 'cat-file') return binario ? `${'c'.repeat(40)} blob 5\n\xff\xfeabc\n` : 'texto';
       return '';
     });
     await expect(git.lerArquivos('https://github.com/dono/repo', sha)).rejects.toThrow(/UTF-8/);
@@ -70,8 +70,10 @@ describe('texto UTF-8 estrito (A3)', () => {
   it('o Git aceita texto UTF-8 com acentos lido em bytes', async () => {
     const sha = 'a'.repeat(40);
     const git = criarGit(async (args, _cwd, binario) => {
-      if (args[0] === 'ls-tree') return `100644 blob ${'c'.repeat(40)}\ta.md\0`;
-      if (args[0] === 'cat-file') return binario ? Buffer.from('ação', 'utf8').toString('latin1') : 'x';
+      if (args[0] === 'ls-tree') return `100644 blob ${'c'.repeat(40)} 6\ta.md\0`;
+      if (args[0] === 'cat-file') {
+        return binario ? `${'c'.repeat(40)} blob 6\n${Buffer.from('ação', 'utf8').toString('latin1')}\n` : 'x';
+      }
       return '';
     });
     const lidos = await git.lerArquivos('https://github.com/dono/repo', sha);

@@ -17,6 +17,9 @@ export function arquivosEmMemoria(inicial: Record<string, string> = {}): Sistema
     async gravar(caminho, conteudo) {
       mapa.set(caminho, conteudo);
     },
+    async acrescentar(caminho, conteudo) {
+      mapa.set(caminho, `${mapa.get(caminho) ?? ''}${conteudo}`);
+    },
     async criarExclusivo(caminho, conteudo) {
       if (mapa.has(caminho)) return false;
       mapa.set(caminho, conteudo);

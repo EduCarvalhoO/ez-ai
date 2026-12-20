@@ -4,7 +4,6 @@ import type { IdentidadeAssinante } from '../assinatura/assinatura.js';
 import { type EntradaDeAprovacao, problemaNoId } from '../auditoria/aprovacoes.js';
 import { partesDoNome, regrasDoNome } from '../configuracao/configuracao.js';
 import { lerOrigem, type Origem } from '../configuracao/origem.js';
-import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
 import { criarValidador } from '../contratos/validar-schema.js';
 import {
@@ -12,7 +11,7 @@ import {
   componenteDe,
   type Falha,
   lista,
-  procurarInvisiveis,
+  lerEValidar,
   regrasDosComponentes,
 } from '../manifesto/manifesto.js';
 import { LIMITES } from '../manifesto/schema.js';
@@ -118,13 +117,8 @@ function regrasSemanticas(dado: Json, lock: Lockfile): ErroDeContrato[] {
 
 /** Valida o texto de um `.harness/lock.json`. Devolve o lockfile tipado ou todos os erros encontrados. */
 export function validarLockfile(texto: string): Resultado<Lockfile> {
-  const lido = lerJsonSeguro(texto, { bytes: LIMITES.bytesDoLockfile, profundidade: LIMITES.profundidadeDoJson });
-  if (!lido.ok) return lido;
-  const erros: ErroDeContrato[] = [...validarSchema(lido.valor)];
-  procurarInvisiveis(lido.valor, '', erros);
-  if (erros.length > 0) return { ok: false, erros };
-  const dado = lido.valor as Json;
-  const lock = lockfileDe(dado);
-  const semanticos = regrasSemanticas(dado, lock);
-  return semanticos.length > 0 ? { ok: false, erros: semanticos } : { ok: true, valor: lock };
+  return lerEValidar(texto, LIMITES.bytesDoLockfile, validarSchema, (dado) => {
+    const lock = lockfileDe(dado);
+    return { valor: lock, semanticos: regrasSemanticas(dado, lock) };
+  });
 }
