@@ -6,19 +6,10 @@ import { adapterAgentsMd } from '../adapters/agents-md/index.js';
 import { adapterClaudeCode } from '../adapters/claude-code/index.js';
 import { adapterCopilot } from '../adapters/copilot/index.js';
 import { verificar } from '../core/comandos/verificar.js';
-import type { Contexto, ContextoDe, ContextoDoHub, LeitorDaBase, Relogio, SistemaDeArquivos } from '../core/index.js';
+import type { Contexto, ContextoDe, LeitorDaBase, Relogio, SistemaDeArquivos } from '../core/index.js';
 import {
   adicionar,
   aplicar,
-  arquivarNoHub,
-  evidenciaDoHub,
-  incluirNoHub,
-  iniciarHub,
-  statusDoHub,
-  verificarHub,
-  painelDoHub,
-  gerarTokenDoHub,
-  conferirAprovacoes,
   configurarProjeto,
   atualizar,
   avaliarBase,
@@ -59,6 +50,7 @@ import {
   planejar,
   procurarPacotes,
   proporAprendizado,
+  type OpcoesDeEvidencia,
   type ResultadoDoComando,
   rastrearSpec,
   registrarEtapaPelaCli,
@@ -93,19 +85,16 @@ import {
 } from '../plataforma/index.js';
 import { type Argumentos, lerArgumentos, USO } from './args.js';
 import { gravarConsumoDoTranscript } from './consumo.js';
-import { executarLicenca, negar, normasNovas, portaoDeLicencaPadrao, recursoExigido } from './licenca.js';
-import { type DependenciasDaSessao, executarHookDeSessao, lembretes } from './sessao.js';
 import {
-  abrirHubDoRepositorio,
-  aprovarGateComChave,
-  baixarHub,
-  enviarEPublicar,
-  envioAutomatico,
-  executarAprovador,
-  sincronizar,
-  executarLogin,
-  servirHub,
-} from './empresa.js';
+  catalogoProprio,
+  executarLicenca,
+  negar,
+  normasNovas,
+  portaoDeLicencaPadrao,
+  recursoExigido,
+} from './licenca.js';
+import { type DependenciasDaSessao, executarHookDeSessao, lembretes } from './sessao.js';
+import { ehComandoDeEmpresa, extensaoSeConfigurada, naoFalhaSemOPacote, obterExtensao } from './empresa.js';
 
 // dist/cli/main.js (ou src/cli/main.ts nos testes) -> ../../package.json (raiz do pacote).
 const caminhoDoPacote = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json');
@@ -270,6 +259,25 @@ export async function main(
       }
       if (decisao.aviso) saidas.stderr(`${decisao.aviso}\n`);
     }
+    if (ehComandoDeEmpresa(lido)) {
+      // Recursos de empresa (ADR-0054): o código vive no pacote privado @ez-ai/empresa, carregado só depois do portão.
+      const carga = await obterExtensao(deps);
+      if (!carga.ok) {
+        saidas.stderr(`ez-ai: ${carga.mensagem}\n`);
+        return naoFalhaSemOPacote(lido) ? 0 : 1;
+      }
+      resultado = await carga.extensao.executar(lido, {
+        criarContexto: deps.criarContexto,
+        criarArquivosDe: deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p))),
+        relogio: deps.relogio ?? relogioDoSistema,
+        harness: lerVersao(),
+        avisar: (l) => saidas.stderr(`${l}\n`),
+        deps,
+      });
+      for (const l of resultado.output) saidas.stdout(`${l}\n`);
+      for (const l of resultado.erros) saidas.stderr(`${l}\n`);
+      return resultado.code;
+    }
     if (lido.command === 'evidence' && lido.posicionais[0] === 'verify') {
       const pasta = lido.posicionais[1];
       if (pasta === undefined || lido.posicionais.length !== 2) {
@@ -280,29 +288,13 @@ export async function main(
       const emissor = lido.key
         ? { verificador: criarVerificadorSigstore(), chavePublica: readFileSync(resolve(lido.key), 'utf8') }
         : undefined;
-      resultado = await verificarEvidencia(await criar(pasta), lido.expect, emissor);
-      for (const l of resultado.output) saidas.stdout(`${l}\n`);
-      for (const l of resultado.erros) saidas.stderr(`${l}\n`);
-      return resultado.code;
-    }
-    if (lido.command === 'hub' && lido.posicionais[0] === 'fetch' && lido.posicionais.length === 1) {
-      resultado = await baixarHub(await deps.criarContexto(lido.project), lido.output, deps);
-      for (const l of resultado.output) saidas.stdout(`${l}\n`);
-      for (const l of resultado.erros) saidas.stderr(`${l}\n`);
-      return resultado.code;
-    }
-    if (lido.command === 'hub') {
-      const criar = deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p)));
-      const h = {
-        arquivos: await criar(lido.project),
-        relogio: deps.relogio ?? relogioDoSistema,
-        harness: lerVersao(),
-        ...(lido.keys ? { chavesConfiaveis: readFileSync(resolve(lido.keys), 'utf8') } : {}),
-      };
-      resultado =
-        lido.posicionais[0] === 'serve' && lido.posicionais.length === 1
-          ? await servirHub(lido, h, (l) => saidas.stderr(`${l}\n`))
-          : await executarHub(lido, h);
+      // A evidência da empresa (vários repositórios) é conferida pelo pacote de empresa, carregado só se a pasta for essa.
+      resultado = await verificarEvidencia(await criar(pasta), lido.expect, emissor, async (...p) => {
+        const carga = await obterExtensao(deps);
+        return carga.ok
+          ? carga.extensao.verificarEvidenciaDaEmpresa(...p)
+          : { code: 1, output: [], erros: [`Esta pasta é uma evidência da empresa: ${carga.mensagem}`] };
+      });
       for (const l of resultado.output) saidas.stdout(`${l}\n`);
       for (const l of resultado.erros) saidas.stderr(`${l}\n`);
       return resultado.code;
@@ -310,6 +302,14 @@ export async function main(
     const ctx = await deps.criarContexto(lido.project);
     if ((lido.command === 'apply' || lido.command === 'update') && (await normasNovas(ctx))) {
       const decisao = await (deps.licenca ?? portaoDeLicencaPadrao(deps.licencaDeps)).exigir('pacotes-de-conformidade');
+      if (!decisao.ok) {
+        saidas.stderr(`${decisao.mensagem}\n`);
+        return 1;
+      }
+      if (decisao.aviso) saidas.stderr(`${decisao.aviso}\n`);
+    }
+    if (lido.command === 'search' && (await catalogoProprio(ctx))) {
+      const decisao = await (deps.licenca ?? portaoDeLicencaPadrao(deps.licencaDeps)).exigir('pacotes-da-empresa');
       if (!decisao.ok) {
         saidas.stderr(`${decisao.mensagem}\n`);
         return 1;
@@ -324,8 +324,6 @@ export async function main(
       const linhas = deps.linhasDeEntrada ?? (() => createInterface({ input: process.stdin, crlfDelay: Infinity }));
       await servirMcp(ctx, linhas(), saidas.stdout, 'ez-ai');
       resultado = { code: 0, output: [], erros: [] };
-    } else if (lido.command === 'login') {
-      resultado = await executarLogin(lido, ctx, (l) => saidas.stderr(`${l}\n`));
     } else {
       resultado = await executar(lido, ctx, deps);
     }
@@ -385,10 +383,17 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
       ...(a.mode ? { mode: a.mode } : {}),
       ...(a.suggestedMode ? { suggestedMode: a.suggestedMode } : {}),
     };
-    const gravado = a.withKey
-      ? await aprovarGateComChave(ctx, o, deps ?? {})
-      : await registrarEtapaPelaCli(ctx, o, perguntar);
-    return envioAutomatico(ctx, o, gravado, deps ?? {});
+    const d = deps ?? {};
+    if (a.withKey) {
+      const carga = await obterExtensao(d);
+      if (!carga.ok) return { code: 1, output: [], erros: [carga.mensagem] };
+      return carga.extensao.envioAutomatico(ctx, o, await carga.extensao.aprovarGateComChave(ctx, o, d), d);
+    }
+    const gravado = await registrarEtapaPelaCli(ctx, o, perguntar);
+    // Envio ao hub depois do G3: só carrega o pacote quem configurou o hub; se ele não carrega, avisa em vez de calar.
+    const cfg = await extensaoSeConfigurada(ctx, d);
+    if (cfg?.carga.ok) return cfg.carga.extensao.envioAutomatico(ctx, o, gravado, d);
+    return cfg?.aviso ? { ...gravado, erros: [...gravado.erros, cfg.aviso] } : gravado;
   }
   return { code: 1, output: [], erros: USO_DO_WORKFLOW };
 }
@@ -422,60 +427,10 @@ const USO_DA_AUDITORIA = [
   '     ez-ai audit approvals [--keys <approver-keys.json do hub>]',
 ];
 
-async function executarAuditoria(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<ResultadoDoComando> {
+async function executarAuditoria(a: Argumentos, ctx: Contexto, _deps: Dependencias): Promise<ResultadoDoComando> {
   const [sub] = a.posicionais;
   if (sub === 'repair' && !a.hub && !a.repo) return repararLog(ctx, { dryRun: a.dryRun });
-  if (sub === 'approvals' && !a.hub && !a.repo)
-    return conferirAprovacoes(ctx, a.keys ? readFileSync(resolve(a.keys), 'utf8') : undefined);
-  if (sub === 'sync' && !a.hub && !a.repo) return sincronizar(ctx, deps, a.dryRun);
-  if (sub === 'ship' || sub === 'archive') {
-    const aberto = await abrirHubDoRepositorio(a, ctx, deps);
-    if (!aberto.ok) return { code: 1, output: [], erros: aberto.erros };
-    if (sub === 'ship') {
-      return enviarEPublicar(
-        ctx,
-        aberto,
-        { dryRun: a.dryRun, arquivar: aberto.destino?.archive === 'after-ship' },
-        deps,
-      );
-    }
-    return arquivarNoHub(ctx, aberto.hub, { repo: aberto.repo, dryRun: a.dryRun });
-  }
   return { code: 1, output: [], erros: USO_DA_AUDITORIA };
-}
-
-const USO_DO_HUB = [
-  'uso (dentro do clone do hub de auditoria, ou com --project <pasta-do-hub>):',
-  '     ez-ai hub init <nome>',
-  '     ez-ai hub add <repo> [--description <texto>]',
-  '     ez-ai hub status | verify [--keys <approver-keys.json aprovado>]',
-  '     ez-ai hub evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD] [--output <pasta>]',
-  '     ez-ai hub dashboard [--output <arquivo.html>]',
-  '     ez-ai hub serve --config <servidor.json> [--port 8443] [--bind 127.0.0.1] [--tls-cert <pem> --tls-key <pem>]',
-  '     ez-ai hub token <nome> [--role ship,view]',
-  '     ez-ai hub fetch --output <pasta>   (no projeto: baixa o hub do bucket S3 de .harness/audit-hub.json)',
-];
-
-function executarHub(a: Argumentos, h: ContextoDoHub): Promise<ResultadoDoComando> {
-  const [sub, nome] = a.posicionais;
-  if (sub === 'init' && nome !== undefined) return iniciarHub(h, nome, a.dryRun);
-  if (sub === 'add' && nome !== undefined) return incluirNoHub(h, nome, a.description, a.dryRun);
-  if (nome === undefined && sub === 'status') return statusDoHub(h);
-  if (nome === undefined && sub === 'verify') return verificarHub(h);
-  if (nome === undefined && sub === 'dashboard') {
-    return painelDoHub(h, { dryRun: a.dryRun, ...(a.output ? { output: a.output } : {}) });
-  }
-  if (sub === 'token' && nome !== undefined)
-    return Promise.resolve(gerarTokenDoHub(nome, (a.role ?? '').split(',').filter(Boolean)));
-  if (nome === undefined && sub === 'evidence') {
-    return evidenciaDoHub(h, {
-      dryRun: a.dryRun,
-      ...(a.from ? { from: a.from } : {}),
-      ...(a.to ? { to: a.to } : {}),
-      ...(a.output ? { output: a.output } : {}),
-    });
-  }
-  return Promise.resolve({ code: 1, output: [], erros: USO_DO_HUB });
 }
 
 const USO_DO_WORKSPACE = [
@@ -515,6 +470,31 @@ function executarWorkspace(a: Argumentos, ctx: Contexto, deps: Dependencias): Pr
   return Promise.resolve({ code: 1, output: [], erros: USO_DO_WORKSPACE });
 }
 
+/** Assina com a chave da empresa (EZ_AI_SIGNING_KEY) pelo pacote de empresa; sem ele, recusa com a explicação. */
+async function assinadorDeEvidencia(deps: Dependencias): Promise<NonNullable<OpcoesDeEvidencia['assinador']>> {
+  const carga = await obterExtensao(deps);
+  if (!carga.ok) throw new Error(carga.mensagem);
+  const chave = process.env[VARIAVEL_DA_CHAVE] ?? '';
+  return { assinar: (hash) => carga.extensao.assinarEvidencia(chave, hash) };
+}
+
+async function evidenciaPelaCli(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<ResultadoDoComando> {
+  if (a.posicionais.length !== 0) {
+    return {
+      code: 1,
+      output: [],
+      erros: ['uso: ez-ai evidence [--from ..] [--to ..] [--output <pasta>] | evidence verify <pasta>'],
+    };
+  }
+  return gerarEvidencia(ctx, {
+    dryRun: a.dryRun,
+    ...(a.sign ? { assinador: await assinadorDeEvidencia(deps) } : {}),
+    ...(a.from ? { from: a.from } : {}),
+    ...(a.to ? { to: a.to } : {}),
+    ...(a.output ? { output: a.output } : {}),
+  });
+}
+
 function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<ResultadoDoComando> {
   switch (a.command) {
     case 'init':
@@ -544,7 +524,7 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       return planejar(ctx, { details: a.details });
     case 'doctor':
       return diagnosticar(ctx).then(async (r) => {
-        const extra = await lembretes(ctx, deps.pastaDoEstado);
+        const extra = await lembretes(ctx, deps.pastaDoEstado, deps);
         return extra.length > 0 ? { ...r, output: [...r.output, ...extra] } : r;
       });
     case 'add':
@@ -587,31 +567,18 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
     case 'audit':
       return executarAuditoria(a, ctx, deps);
     case 'evidence':
-      return a.posicionais.length === 0
-        ? gerarEvidencia(ctx, {
-            dryRun: a.dryRun,
-            ...(a.sign ? { chaveDeAssinatura: process.env[VARIAVEL_DA_CHAVE] ?? '' } : {}),
-            ...(a.from ? { from: a.from } : {}),
-            ...(a.to ? { to: a.to } : {}),
-            ...(a.output ? { output: a.output } : {}),
-          })
-        : Promise.resolve({
-            code: 1,
-            output: [],
-            erros: ['uso: ez-ai evidence [--from ..] [--to ..] [--output <pasta>] | evidence verify <pasta>'],
-          });
+      return evidenciaPelaCli(a, ctx, deps);
     case 'workspace':
       return executarWorkspace(a, ctx, deps);
     case 'hub':
-      return Promise.resolve({ code: 1, output: [], erros: USO_DO_HUB });
+    case 'login':
+    case 'approver':
+      // Despachados antes, pelo pacote de empresa (ehComandoDeEmpresa); aqui só para o switch ser exaustivo.
+      return Promise.resolve({ code: 1, output: [], erros: ['comando de empresa não despachado'] });
     case 'matrix':
       return matrizPublica(ctx);
     case 'package':
       return comandoDePacote(ctx, a);
-    case 'approver':
-      return executarAprovador(a, ctx, deps);
-    case 'login':
-      return Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai login [status|logout]'] });
     case 'license':
       return executarLicenca(a, deps.licencaDeps);
     case 'learn':

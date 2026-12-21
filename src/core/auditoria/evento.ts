@@ -1,6 +1,5 @@
 // Validação do evento de auditoria v0 (docs/specs/auditoria-e-evidencias.md): bytes → JSON seguro → schema →
 // recusa de segredo → regras semânticas. Sem I/O: recebe uma linha do JSONL já lida.
-import type { AssinaturaDoGate } from '../aprovacao/chave-externa.js';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
 import { criarValidador } from '../contratos/validar-schema.js';
@@ -25,6 +24,16 @@ export type TipoDeEvento = (typeof TIPOS_DE_EVENTO)[number];
 export type ResultadoDoEvento = (typeof RESULTADOS)[number];
 export type CodigoDoMotivo = (typeof CODIGOS_DO_MOTIVO)[number];
 export type NivelDeEvidencia = (typeof NIVEIS_DE_EVIDENCIA)[number];
+
+/** Assinatura WebAuthn de um G1/G3 (ADR-0051); quem confere é o pacote @ez-ai/empresa. */
+export interface AssinaturaDoGate {
+  readonly keyId: string;
+  readonly owner: string;
+  readonly credentialId: string;
+  readonly authenticatorData: string;
+  readonly clientDataJSON: string;
+  readonly signature: string;
+}
 
 export interface Consumo {
   readonly source: (typeof FONTES_DE_CONSUMO)[number];

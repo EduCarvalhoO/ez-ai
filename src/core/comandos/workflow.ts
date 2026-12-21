@@ -1,6 +1,6 @@
 // Comandos `workflow` (ADR-0031): `status` mostra onde o item está e `etapa` registra uma etapa ou gate na auditoria.
 // O estado vem do log; `ciclo` e `rodada` do evento são calculados pelo motor, nunca informados pelo chamador.
-import type { AssinaturaDoGate } from '../aprovacao/chave-externa.js';
+import type { AssinaturaDoGate } from '../auditoria/evento.js';
 import type { Consumo, EventoDeAuditoria } from '../auditoria/evento.js';
 import { lerAuditoria, registrarEvento } from '../auditoria/registro.js';
 import { ETAPAS, RESULTADOS } from '../auditoria/schema.js';
