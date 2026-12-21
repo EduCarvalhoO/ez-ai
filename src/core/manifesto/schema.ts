@@ -81,8 +81,17 @@ export const ARQUIVOS_DE_AMBIENTE = [
 
 export const TIPOS_DE_COMPONENTE = ['instruction', 'agent', 'skill', 'hook', 'mcp', 'policy'] as const;
 export const EVENTOS_DE_HOOK = ['before-tool', 'after-tool', 'prompt-submit', 'session-start', 'session-end'] as const;
-export const AMBIENTES = ['claude-code', 'copilot', 'agents-md'] as const;
-/** Ambientes que o `init` liga sozinho; `agents-md` (ADR-0038) é opt-in. */
+export const AMBIENTES = ['claude-code', 'copilot', 'agents-md', 'gemini-cli'] as const;
+/**
+ * Nomes que apontam para um ambiente existente (ADR-0055): Codex e Cursor leem o AGENTS.md, então `--environments
+ * codex` e `--environments cursor` ligam `agents-md`.
+ */
+export const APELIDOS_DE_AMBIENTE: Readonly<Record<string, (typeof AMBIENTES)[number]>> = {
+  codex: 'agents-md',
+  cursor: 'agents-md',
+  gemini: 'gemini-cli',
+};
+/** Ambientes que o `init` liga sozinho; `agents-md` (ADR-0038) e `gemini-cli` (ADR-0055) são opt-in. */
 export const AMBIENTES_PADRAO = ['claude-code', 'copilot'] as const;
 
 /** Definições de componente, comando e permissões; o lockfile reusa para o retrato do que foi aprovado. */

@@ -21,14 +21,14 @@ Dados dos ambientes lidos na documentação dos fornecedores em **2026-10-24**. 
 
 Gerado das declarações dos adapters. "Projeta" = o ez-ai escreve o componente no ambiente; "interno" = o próprio ez-ai o consome.
 
-| Componente | Claude Code | GitHub Copilot (VS Code) | AGENTS.md (Codex, Cursor e outros) |
-|---|---|---|---|
-| instruction | nativo, projeta | nativo, projeta | nativo, projeta |
-| agent | nativo, projeta | parcial, projeta | ausente, não projeta (aviso) |
-| skill | nativo, projeta | nativo, projeta | ausente, não projeta (aviso) |
-| hook | nativo, projeta | parcial, não projeta (aviso) | ausente, não projeta (aviso) |
-| mcp | nativo, projeta | nativo, não projeta (aviso) | ausente, não projeta (aviso) |
-| policy | ausente, interno | ausente, interno | ausente, interno |
+| Componente | Claude Code | GitHub Copilot (VS Code) | AGENTS.md (Codex, Cursor e outros) | Gemini CLI (GEMINI.md) |
+|---|---|---|---|---|
+| instruction | nativo, projeta | nativo, projeta | nativo, projeta | nativo, projeta |
+| agent | nativo, projeta | parcial, projeta | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
+| skill | nativo, projeta | nativo, projeta | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
+| hook | nativo, projeta | parcial, não projeta (aviso) | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
+| mcp | nativo, projeta | nativo, não projeta (aviso) | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
+| policy | ausente, interno | ausente, interno | ausente, interno | ausente, interno |
 
 ## 3. Garantia de uma regra de policy
 
@@ -39,3 +39,4 @@ O `ez-ai plan` diz, por regra e por ambiente, se a garantia é `imposta-pelo-amb
 - **Claude Code:** Claude Code: instruções são carregadas pelo ambiente mas só "pedem" ao modelo; o bloqueio vem de hooks e permissões (ADR-0016).
 - **GitHub Copilot (VS Code):** Copilot (VS Code, harness Local): regras de permissão e sandbox só de runtime não são aplicadas pelo ambiente; instruções e agentes não são impostos. Regra crítica precisa de validador no CI (ADR-0016, lacunas 1 a 4 da matriz).
 - **AGENTS.md (Codex, Cursor e outros):** AGENTS.md: recebe só as instruções do pacote, em blocos delimitados por "<!-- ez-ai:inicio ... -->"; agentes, skills, hooks e MCP não têm equivalente. Instrução só "pede" ao modelo, não bloqueia (ADR-0016).
+- **Gemini CLI (GEMINI.md):** GEMINI.md: recebe só as instruções do pacote, em blocos delimitados por "<!-- ez-ai:inicio ... -->"; agentes, skills, hooks e MCP não têm equivalente neste adapter. Instrução só "pede" ao modelo, não bloqueia (ADR-0016).

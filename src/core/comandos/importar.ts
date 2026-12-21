@@ -24,6 +24,7 @@ const FONTES = [
   { caminho: '.cursorrules', id: 'cursorrules' },
   { caminho: '.github/copilot-instructions.md', id: 'copilot-instructions' },
   { caminho: 'AGENTS.md', id: 'agents-md' },
+  { caminho: 'GEMINI.md', id: 'gemini-md' },
 ] as const;
 
 const NOME_PADRAO = 'local/regras-importadas';
@@ -54,7 +55,7 @@ export async function importar(ctx: Contexto, opcoes: OpcoesDeImport): Promise<R
     // Uma leitura só, sem checar a existência antes: arquivo ausente simplesmente não é fonte.
     const original = await ctx.arquivos.read(f.caminho).catch(() => undefined);
     if (original === undefined) continue;
-    const texto = f.id === 'agents-md' ? semBlocosDoEzAi(original) : original;
+    const texto = f.id === 'agents-md' || f.id === 'gemini-md' ? semBlocosDoEzAi(original) : original;
     if (texto.trim() === '') {
       avisos.push(`aviso  ${f.caminho}: sem conteúdo próprio (vazio ou só blocos do ez-ai); ignorado.`);
       continue;
