@@ -102,6 +102,13 @@ Fonte: [automacao-do-dev.md](automacao-do-dev.md) (ADR-0052); no PDF, página 11
 - S3: `ez-ai hub fetch --output <pasta>` no lugar do `aws s3 sync`. O CI do hub grava painel e evidência mensal.
 - Continuam seus: G1/G3, chave de aprovador, review de PR de configuração, criar o hub, código do login, aceitar permissão nova.
 
+## 7g. Licença dos recursos de empresa (Sprint 35)
+Fonte: [licenca.md](licenca.md) (ADR-0053); no PDF, páginas 21 e 22.
+- Grátis: instalação, agentes, modos, G1/G3 locais, log local, relatório sem assinatura, `evidence verify`, `hub status|verify|evidence`. Pago (pacote `@ez-ai/empresa`): hub/painel/S3, envio automático, `ez-ai login`, `approver enroll`, `evidence --sign`, instalar pacotes de norma.
+- Ativar: `export EZ_AI_LICENSE_CODE="..."` e `ez-ai license activate --server <endereço>`; conferir com `ez-ai license status`; `renew` força a renovação; `deactivate` devolve a vaga (`--force` sem internet).
+- A licença é presa à máquina, vale até 30 dias (nunca além do período pago), é conferida sem internet e renova sozinha quando faltam 10 dias ou menos. Pagamento atrasado: 5 dias de tolerância com aviso, depois os recursos pagos param.
+- Sem licença: os comandos pagos param antes de tocar no projeto; nada é apagado nem trancado e o núcleo grátis segue funcionando.
+
 ## 8. Pendente para este manual virar oficial
 - Trocar `npx ez-ai` por instalação pública só depois que o pacote existir no npm (hoje o nome está livre, mas nada foi publicado).
 - Um vídeo/GIF curto do fluxo de 5 minutos.
