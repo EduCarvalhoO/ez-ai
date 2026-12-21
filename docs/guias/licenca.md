@@ -1,13 +1,25 @@
 # Licença dos recursos de empresa
 
-> Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [ADR-0053](../adr/0053-licenca-e-pacote-de-empresa.md), [runbook do servidor](runbook-servidor-de-licencas.md), [recursos para empresas](recursos-para-empresas.md)
+> Status: Vivo · Atualizado: 2026-12-21 · Relacionados: [ADR-0053](../adr/0053-licenca-e-pacote-de-empresa.md), [ADR-0054](../adr/0054-separar-o-codigo-pago-em-repositorio-privado.md), [recursos para empresas](recursos-para-empresas.md)
 
-O núcleo do ez-ai é grátis. Os recursos de empresa precisam de uma licença (um arquivo assinado, preso à sua máquina, conferido sem internet).
+O núcleo do ez-ai é grátis. Os recursos de empresa precisam de duas coisas, que vêm juntas com a assinatura:
+1. **A licença**: um arquivo assinado, preso à sua máquina, conferido sem internet.
+2. **O pacote `@ez-ai/empresa`**: o código dos recursos de empresa mora num repositório privado e é entregue só a quem paga, pelo registro do servidor de licenças (ADR-0054). Sem ele o ez-ai segue inteiro e grátis; os comandos de empresa dizem como obter.
 
 ## O que é grátis e o que é pago
 | Grátis | Pago (precisa de licença) |
 |---|---|
-| Instalação (`setup`, `init`), agentes e skills, modos leve, médio e complexo, G1 e G3 locais, log local e relatório de evidência sem assinatura, `audit repair`, `evidence verify`, `approver list`, `login status`, `hub status|verify|evidence` (conferir o hub e gerar a evidência, também no CI) | **hub**: hub de auditoria central (Git, servidor, S3), painel, `hub init|add|dashboard|serve|token|fetch`, `audit ship|archive`. **envio-automatico**: envio sozinho depois do G3 e nos hooks (sem licença só avisa). **oidc**: `ez-ai login`. **chave-externa**: `approver enroll` (aprovar G1/G3 com a chave já cadastrada nunca é trancado). **relatorio-assinado**: `evidence --sign`. **pacotes-de-conformidade**: instalar (`add`, `setup --with`, `apply`/`update` de pacote novo) `policy-owasp-agentic`, `policy-iso27001` e `policy-soc2`; quem já tem instalado continua usando |
+| Instalação (`setup`, `init`), agentes e skills, regras e policy, modos leve, médio e complexo, G1 e G3 locais, log local e relatório de evidência sem assinatura, `audit repair`, `evidence verify` (relatório simples), criar, validar e usar pacote local (`package new|add|check`), pacotes oficiais | **hub**: hub de auditoria central (Git, servidor, S3), painel, `hub init|add|dashboard|serve|token|fetch`, `audit ship|archive`. **envio-automatico**: envio sozinho depois do G3 e nos hooks (sem licença só avisa). **oidc**: `ez-ai login`. **chave-externa**: `approver enroll` (aprovar G1/G3 com a chave já cadastrada nunca é trancado). **relatorio-assinado**: `evidence --sign`. **pacotes-da-empresa**: compartilhar pacote na empresa (`package sign` com a chave da empresa e `search` num catálogo próprio). **pacotes-de-conformidade**: instalar (`add`, `setup --with`, `apply`/`update` de pacote novo) `policy-owasp-agentic`, `policy-iso27001` e `policy-soc2`; quem já tem instalado continua usando. Os comandos de **leitura** (`hub status|verify|evidence`, `audit approvals`, `approver list`, `login status|logout`, `evidence verify` de evidência da empresa) não conferem a licença, mas rodam no `@ez-ai/empresa`: precisam do pacote instalado |
+
+## Instalar o pacote de empresa
+Depois de ativar a licença, instale o pacote no mesmo lugar do ez-ai (a licença é a senha do registro; o endereço é o mesmo do servidor de licenças):
+```bash
+# .npmrc do projeto (ou do usuário): troque o endereço e o token pelo conteúdo do campo "token" de ~/.ez-ai/license.json
+@ez-ai:registry=https://licencas.exemplo.com.br/npm/
+//licencas.exemplo.com.br/npm/:_authToken=<token da licença>
+npm install --save-dev @ez-ai/empresa      # no projeto; para o ez-ai global: npm install -g @ez-ai/empresa
+```
+O pacote precisa ficar onde o ez-ai o enxerga: no mesmo `node_modules` do ez-ai (projeto ou global). O ez-ai confere a versão do contrato e recusa um pacote que não combina com ele (atualize os dois). Sem o pacote, comando de empresa responde "o pacote @ez-ai/empresa não está instalado" e o resto do ez-ai segue normal.
 
 ## Ativar
 Quem vende (o administrador do servidor de licenças) entrega o **endereço do servidor** e o **código da conta**. Na pasta de qualquer projeto, no terminal:
@@ -32,6 +44,8 @@ Os comandos pagos param **antes** de tocar no projeto e dizem como ativar. O env
 | Mensagem | O que fazer |
 |---|---|
 | "precisa de licença" | Rode `ez-ai license activate` (acima). |
+| "o pacote @ez-ai/empresa não está instalado" | Instale o pacote (seção acima). Ele só vem para quem tem licença. |
+| "fala o contrato N, e este ez-ai espera o M" | O ez-ai e o `@ez-ai/empresa` estão em versões que não combinam; atualize os dois. |
 | "esta licença foi emitida para outra máquina" | O arquivo veio de outra máquina ou o sistema foi reinstalado. Ative de novo (peça ao suporte para liberar a vaga antiga, se o limite estourou). |
 | "limite de N máquina(s) do plano" | `ez-ai license deactivate` numa máquina que não usa mais, ou peça ao suporte. |
 | "pagamento pendente" | Pague o próximo período; a licença volta a renovar sozinha. |

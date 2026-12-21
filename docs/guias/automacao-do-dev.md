@@ -1,6 +1,8 @@
 # Automação do dev: o que o ez-ai faz sozinho e o que continua com a pessoa
 
 > Status: Estável · Atualizado: 2026-12-20 · Relacionados: [ADR-0052](../adr/0052-automatizar-os-passos-do-dev.md), [auditoria central](auditoria-central.md), [recursos para empresas](recursos-para-empresas.md), [manual](manual-do-usuario.md)
+>
+> O envio automático ao hub, os lembretes de login e o `hub fetch` vêm do pacote `@ez-ai/empresa` ([guia da licença](licenca.md), ADR-0054); `setup` e a atualização dos oficiais são do núcleo grátis.
 
 ## Objetivo
 Ligar a automação da Sprint 34: instalar com um comando, manter os pacotes oficiais na versão mais nova e enviar o log de auditoria ao hub (com push no Git) sem o dev rodar nada.

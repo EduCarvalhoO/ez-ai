@@ -370,11 +370,20 @@ Decisão: G1 aprovado pelo Eduardo por cartão (pacote completo) e acréscimo de
 
 ### Sprint 35: licenças e pacote pago (Eduardo, 2026-12-20)
 
-Decisão: G1 aprovado pelo Eduardo na mensagem que abriu a thread; núcleo grátis no npm e recursos de empresa por licença ([ADR-0053](adr/0053-licenca-e-pacote-de-empresa.md), [guia](guias/licenca.md), [runbook](guias/runbook-servidor-de-licencas.md)). Publicação no npm, domínio e conta Efí ficam com o Eduardo depois do produto 100%.
+Decisão: G1 aprovado pelo Eduardo na mensagem que abriu a thread; núcleo grátis no npm e recursos de empresa por licença ([ADR-0053](adr/0053-licenca-e-pacote-de-empresa.md), [guia](guias/licenca.md), runbook do servidor, hoje no repositório privado). Publicação no npm, domínio e conta Efí ficam com o Eduardo depois do produto 100%.
 
 1. **Licença na CLI.** **Entregue:** `ez-ai license activate|status|renew|deactivate`, licença Ed25519 presa à máquina (~30 dias, tolerância de 5), conferida offline, renovada em segundo plano; portão nos 6 recursos pagos, sem apagar nada.
 2. **Servidor de licenças.** **Entregue:** ativação com limite de máquinas, renovação, webhook de Pix da Efí, registro privado do `@ez-ai/empresa` (licença como `_authToken`), administração local, Docker e Caddy em `ops/licencas/`, endereço configurável.
-3. **Pendente:** gerar o par de chaves e colocar a pública na CLI (runbook, passo 1); extração física do `@ez-ai/empresa` e dos packs para o registro privado; assinatura recorrente da Efí e cobrança Pix automática; teste com a conta Efí real; revogação imediata.
+3. **Pendente:** gerar o par de chaves e colocar a pública na CLI (runbook, passo 1); extração física do `@ez-ai/empresa` (**feita na Sprint 36**) e dos packs para o registro privado; assinatura recorrente da Efí e cobrança Pix automática; teste com a conta Efí real; revogação imediata.
+### Sprint 36: separar o código pago (Eduardo, 2026-12-21)
+
+Decisão: G1 aprovado pelo Eduardo na mensagem que abriu a thread ("se o cara consegue o código todo de graça, ele não vai pagar; pode separar"); [ADR-0054](adr/0054-separar-o-codigo-pago-em-repositorio-privado.md), [guia da licença](guias/licenca.md).
+
+1. **Separação física.** **Entregue:** repositório privado `EduCarvalhoO/ez-ai-empresa` (pacote `@ez-ai/empresa`) com hub, painel, servidor do hub, S3, envio automático, OIDC, chave externa, relatório assinado, packs de norma e servidor de licenças; o núcleo carrega o pacote por import dinâmico com interface tipada e versão de contrato (`VERSAO_DO_CONTRATO_DE_EMPRESA = 1`), só depois do portão da licença.
+2. **Compartilhar pacote na empresa por licença.** **Entregue:** recurso `pacotes-da-empresa` (`package sign`, catálogo próprio no `search`); criar e usar pacote local segue grátis.
+3. **Provas.** **Entregue:** testes do núcleo com extensão falsa (sem licença, sem pacote, contrato incompatível, pacote que falha) e instalação de ponta a ponta no CI do privado.
+4. **Pendente:** entregar os packs de norma pelo registro privado (hoje a origem do `add` são repositórios externos); verificador somente leitura no público para o auditor, se pedido; decisão do Eduardo sobre recriar o repositório público sem histórico (o código antigo continua no histórico sob a FSL).
+
 ### Achados do uso (melhorias descobertas ao usar o ez-ai nesta sprint)
 
 - 2026-12-19: o próprio repositório não usava o ez-ai (sem `.harness/`); `ez-ai init` resolveu e o item `sprint-23` passou a ter etapas registradas.

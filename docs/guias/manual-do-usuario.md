@@ -1,6 +1,6 @@
 # Manual do ez-ai: instalar e usar
 
-> Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [quickstart](quickstart.md), [relatório de evidência](relatorio-de-evidencia.md), [auditoria central](auditoria-central.md), [pacotes da empresa](pacotes-da-empresa.md), [recursos para empresas](recursos-para-empresas.md), [automação do dev](automacao-do-dev.md), [segurança para usuários](seguranca-para-usuarios.md)
+> Status: Vivo · Atualizado: 2026-12-21 · Relacionados: [quickstart](quickstart.md), [relatório de evidência](relatorio-de-evidencia.md), [auditoria central](auditoria-central.md), [pacotes da empresa](pacotes-da-empresa.md), [recursos para empresas](recursos-para-empresas.md), [automação do dev](automacao-do-dev.md), [segurança para usuários](seguranca-para-usuarios.md)
 
 ## Quando usar
 Você vai instalar o ez-ai num projeto, usá-lo no dia a dia ou configurar a empresa (auditoria central e pacotes próprios). A versão ilustrada, para enviar a clientes, é o [manual em PDF](../manual/manual-ez-ai.pdf); o logotipo está em [`docs/manual/`](../manual/logo.svg).
@@ -102,12 +102,21 @@ Fonte: [automacao-do-dev.md](automacao-do-dev.md) (ADR-0052); no PDF, página 11
 - S3: `ez-ai hub fetch --output <pasta>` no lugar do `aws s3 sync`. O CI do hub grava painel e evidência mensal.
 - Continuam seus: G1/G3, chave de aprovador, review de PR de configuração, criar o hub, código do login, aceitar permissão nova.
 
-## 7g. Licença dos recursos de empresa (Sprint 35)
-Fonte: [licenca.md](licenca.md) (ADR-0053); no PDF, páginas 21 e 22.
-- Grátis: instalação, agentes, modos, G1/G3 locais, log local, relatório sem assinatura, `evidence verify`, `hub status|verify|evidence`. Pago (pacote `@ez-ai/empresa`): hub/painel/S3, envio automático, `ez-ai login`, `approver enroll`, `evidence --sign`, instalar pacotes de norma.
+## 7g. Licença e pacote de empresa (Sprints 35 e 36)
+Fonte: [licenca.md](licenca.md) (ADR-0053 e [ADR-0054](../adr/0054-separar-o-codigo-pago-em-repositorio-privado.md)). O PDF (`docs/manual/manual-ez-ai.pdf`) ainda descreve só a Sprint 35 e será regenerado com este texto.
+
+**O que fica no ez-ai público (grátis):** instalação (`setup`, `init`), agentes e skills, regras e policy, modos leve, médio e complexo, G1 e G3 locais, log local encadeado (`audit repair`), relatório de evidência sem assinatura e `evidence verify`, criar, validar e usar pacote local (`package new|add|check`) e os pacotes oficiais.
+
+**O que vem no pacote privado `@ez-ai/empresa` (licença + pacote, entregues juntos):** hub e painel de auditoria (Git, servidor, S3: `hub *`, `audit ship|archive|sync|approvals`), envio automático e lembretes, login corporativo (`ez-ai login`), chave externa (`approver *`, `workflow step ... --with-key`), relatório assinado (`evidence --sign`, conferir evidência da empresa) e os pacotes de norma (OWASP, ISO 27001, SOC 2).
+
+**Compartilhar pacote na empresa agora exige licença** (recurso `pacotes-da-empresa`): `package sign` com a chave da empresa e pesquisar num catálogo próprio (`search`). Criar e usar pacote na sua máquina continua grátis.
+
 - Ativar: `export EZ_AI_LICENSE_CODE="..."` e `ez-ai license activate --server <endereço>`; conferir com `ez-ai license status`; `renew` força a renovação; `deactivate` devolve a vaga (`--force` sem internet).
+- Instalar o pacote: no `.npmrc`, `@ez-ai:registry=<endereço>/npm/` e o token da licença (campo `token` de `~/.ez-ai/license.json`) como senha; depois `npm install @ez-ai/empresa` no mesmo lugar do ez-ai.
+- Sem o pacote, o comando de empresa diz "o pacote @ez-ai/empresa não está instalado" e como obter; sem licença, para antes de tocar no projeto. Nos dois casos nada é apagado nem trancado e o núcleo grátis segue funcionando.
 - A licença é presa à máquina, vale até 30 dias (nunca além do período pago), é conferida sem internet e renova sozinha quando faltam 10 dias ou menos. Pagamento atrasado: 5 dias de tolerância com aviso, depois os recursos pagos param.
-- Sem licença: os comandos pagos param antes de tocar no projeto; nada é apagado nem trancado e o núcleo grátis segue funcionando.
+- Versão do ez-ai e do pacote precisam combinar (versão de contrato); se não combinarem, o ez-ai recusa o pacote e diz para atualizar os dois.
+- O código de empresa publicado antes da Sprint 36 continua no histórico público do Git, sob a licença FSL; só as versões novas ficam privadas.
 
 ## 8. Pendente para este manual virar oficial
 - Trocar `npx ez-ai` por instalação pública só depois que o pacote existir no npm (hoje o nome está livre, mas nada foi publicado).

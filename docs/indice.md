@@ -1,6 +1,6 @@
 # Índice da documentação
 
-> Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [padrão de documentação](guias/padrao-de-documentacao.md)
+> Status: Vivo · Atualizado: 2026-12-21 · Relacionados: [padrão de documentação](guias/padrao-de-documentacao.md)
 >
 > Leia este índice primeiro e abra só os documentos de que precisar. Uma linha por documento; ao criar ou mudar um doc, atualize a linha no mesmo PR (a skill `validar-docs` confere).
 
@@ -87,8 +87,8 @@
 | [adr/0051-recursos-para-empresas-hub-remoto-painel-oidc-e-chave-externa.md](adr/0051-recursos-para-empresas-hub-remoto-painel-oidc-e-chave-externa.md) | ADR-0051: hub em servidor próprio ou S3, envio automático depois do G3, painel da empresa, login OIDC e G1/G3 assinados com chave física ou celular (WebAuthn) |
 | [adr/0052-automatizar-os-passos-do-dev.md](adr/0052-automatizar-os-passos-do-dev.md) | ADR-0052: push automático do hub, `auto: always` com hooks de sessão, `setup` com pacotes oficiais liberados, atualização automática dos oficiais, custo por sessão e `hub fetch` |
 | [adr/0053-licenca-e-pacote-de-empresa.md](adr/0053-licenca-e-pacote-de-empresa.md) | ADR-0053: licença assinada presa à máquina, servidor de licenças (ativação, renovação, webhook Efí Pix, registro privado) e a separação open core |
-| [guias/licenca.md](guias/licenca.md) | O que é grátis e o que é pago, `license activate`, `status`, `renew`, `deactivate`, renovação, tolerância e problemas comuns |
-| [guias/runbook-servidor-de-licencas.md](guias/runbook-servidor-de-licencas.md) | Passo a passo para colocar o servidor de licenças no ar (Docker, Caddy, domínio, chaves, Efí Pix, pacote privado) |
+| [adr/0054-separar-o-codigo-pago-em-repositorio-privado.md](adr/0054-separar-o-codigo-pago-em-repositorio-privado.md) | ADR-0054: código pago em repositório privado (`@ez-ai/empresa`) carregado por ponto de extensão com versão de contrato; compartilhar pacote na empresa exige licença; o histórico público continua aberto |
+| [guias/licenca.md](guias/licenca.md) | O que é grátis e o que é pago, como instalar o pacote `@ez-ai/empresa`, `license activate`, `status`, `renew`, `deactivate`, renovação, tolerância e problemas comuns |
 | [guias/automacao-do-dev.md](guias/automacao-do-dev.md) | O que o ez-ai faz sozinho (setup, atualização dos oficiais, envio com push, arquivar, custo por sessão) e o que continua com a pessoa |
 | [guias/auditoria-central.md](guias/auditoria-central.md) | Criar e proteger o hub de auditoria da empresa, enviar o log, conferir, gerar a evidência da empresa e arquivar meses |
 | [guias/recursos-para-empresas.md](guias/recursos-para-empresas.md) | Destino do envio (Git, servidor, S3), envio automático, servidor do hub, painel, `ez-ai login` (OIDC) e aprovação com chave física ou celular |
