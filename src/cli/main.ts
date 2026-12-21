@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { adapterAgentsMd } from '../adapters/agents-md/index.js';
+import { adapterGeminiCli } from '../adapters/gemini-cli/index.js';
 import { adapterClaudeCode } from '../adapters/claude-code/index.js';
 import { adapterCopilot } from '../adapters/copilot/index.js';
 import { verificar } from '../core/comandos/verificar.js';
@@ -16,7 +17,9 @@ import {
   avaliarComponentes,
   buscarNaBase,
   catalogarMemoria,
+  analisarItem,
   clarificarSpec,
+  verificarPrincipios,
   conferirFichaDoProjeto,
   contextoDoWorkspace,
   curarTraces,
@@ -75,6 +78,7 @@ import {
   criarArquivos,
   criarEnviadorOtlp,
   criarGit,
+  criarArquivosAlterados,
   criarIdentidade,
   criarIndiceSqlite,
   criarLeitorDaBase,
@@ -186,12 +190,13 @@ export async function criarContexto(projeto: string, ator: 'human' | 'agent' | '
     arquivos: await criarArquivos(raiz),
     git: criarGit(),
     verificador: criarVerificadorSigstore(),
-    adapters: [adapterClaudeCode, adapterCopilot, adapterAgentsMd],
+    adapters: [adapterClaudeCode, adapterCopilot, adapterAgentsMd, adapterGeminiCli],
     relogio: relogioDoSistema,
     identity: criarIdentidade(undefined, raiz),
     harness: lerVersao(),
     tipoDeAtor: ator,
     enviador: criarEnviadorOtlp(),
+    arquivosAlterados: criarArquivosAlterados(raiz),
     ...(indice ? { indice } : {}),
   };
 }
@@ -341,7 +346,10 @@ const USO_DO_WORKFLOW = [
   '     ez-ai workflow docs <arquivo>',
   '     ez-ai workflow resume',
   '     ez-ai workflow clarify <item> [--round <n>]   (nota da spec em specs/<item>/spec.md e perguntas)',
+  '     ez-ai workflow clarify <item> --domain        (acrescenta perguntas de negócio, opcionais, fora da nota)',
   '     ez-ai workflow trace <item>                   (critério AC-n → plano → tarefas → testes)',
+  '     ez-ai workflow analyze <item> [--base <ref>] [--changed <a,b>]   (spec, plano e tarefas contra o código alterado)',
+  '     ez-ai workflow principles                     (valida specs/principios.md)',
   '     ez-ai workflow suggest "<pedido>"',
   '     ez-ai workflow step <item> <E0..E5|G0..G3> <solicitado|executado|verificado|falhou|ignorado> --agent <id> [--usage <arquivo.json>] [--document <arquivo>] [--evidence <arquivo>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
 ];
@@ -364,7 +372,25 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
   const [sub, item, etapa, resultado] = a.posicionais;
   if (sub === 'status' && item !== undefined && a.posicionais.length === 2) return statusDoWorkflow(ctx, item);
   if (sub === 'docs' && item !== undefined && a.posicionais.length === 2) return verificarDocumento(ctx, item);
-  if (sub === 'clarify' && item !== undefined && a.posicionais.length === 2) return clarificarSpec(ctx, item, a.round);
+  if (sub === 'clarify' && item !== undefined && a.posicionais.length === 2)
+    return clarificarSpec(ctx, item, a.round, a.domain);
+  if (sub === 'principles' && a.posicionais.length === 1) return verificarPrincipios(ctx);
+  if (sub === 'analyze' && item !== undefined && a.posicionais.length === 2) {
+    let alterados: readonly string[];
+    try {
+      if (a.changed !== undefined) alterados = a.changed;
+      else if (ctx.arquivosAlterados === undefined)
+        throw new Error('informe --changed <arquivos separados por vírgula>');
+      else alterados = await ctx.arquivosAlterados(a.base);
+    } catch (erro: unknown) {
+      return {
+        code: 1,
+        output: [],
+        erros: [`workflow analyze: ${erro instanceof Error ? erro.message : String(erro)}`],
+      };
+    }
+    return analisarItem(ctx, item, alterados);
+  }
   if (sub === 'trace' && item !== undefined && a.posicionais.length === 2) return rastrearSpec(ctx, item);
   if (sub === 'resume' && a.posicionais.length === 1) return retomarWorkflow(ctx);
   if (sub === 'suggest' && a.posicionais.length >= 2)

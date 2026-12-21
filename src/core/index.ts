@@ -129,7 +129,11 @@ export type { OpcoesDoServidor } from './comandos/servidor.js';
 export { validarNoServidor } from './comandos/servidor.js';
 export type { OpcoesDeExportacao } from './comandos/telemetria.js';
 export { exportarTelemetria } from './comandos/telemetria.js';
-export { clarificarSpec, rastrearSpec } from './comandos/spec.js';
+export { analisarItem, clarificarSpec, rastrearSpec, verificarPrincipios } from './comandos/spec.js';
+export { analisarCoerencia } from './workflow/analise.js';
+export type { AchadoDeAnalise, LaudoDaAnalise } from './workflow/analise.js';
+export { perguntasDeDominio } from './workflow/dominio.js';
+export { lerPrincipios, principiosCitados } from './workflow/principios.js';
 export type { OpcoesDeEtapa } from './comandos/workflow.js';
 export {
   gravarEstado,

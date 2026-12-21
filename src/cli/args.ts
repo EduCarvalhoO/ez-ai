@@ -1,4 +1,5 @@
 // Leitura dos argumentos da linha de comando (sem I/O): comandos, uso e validação das opções.
+import { APELIDOS_DE_AMBIENTE } from '../core/manifesto/schema.js';
 import { type ModoDeBloqueio, SEVERIDADES } from '../core/seguranca/scan.js';
 
 export const COMANDOS = [
@@ -146,6 +147,10 @@ export interface Argumentos {
   readonly mode?: string;
   readonly suggestedMode?: string;
   readonly round?: number;
+  /** `workflow clarify --domain`: acrescenta perguntas de negócio, fora da nota (ADR-0055). */
+  readonly domain: boolean;
+  /** `workflow analyze --changed a,b`: arquivos alterados informados, no lugar do git. */
+  readonly changed?: readonly string[];
   readonly export: boolean;
   readonly limit?: number;
   readonly kind?: string;
@@ -263,6 +268,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let evidencia: string | undefined;
   let modoDoItem: string | undefined;
   let modoSugerido: string | undefined;
+  let dominio = false;
+  let alterados: string[] | undefined;
   let exportar = false;
   let limite: number | undefined;
   let rodada: number | undefined;
@@ -311,7 +318,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--with' && valor !== undefined && cmd === 'setup')
       com = (resto[++i] ?? '').split(',').filter(Boolean);
     else if (a === '--environments' && valor !== undefined && (cmd === 'init' || cmd === 'setup'))
-      ambientes = (resto[++i] ?? '').split(',');
+      ambientes = [...new Set((resto[++i] ?? '').split(',').map((n) => APELIDOS_DE_AMBIENTE[n.trim()] ?? n))];
     else if (a === '--range' && valor !== undefined && cmd === 'add') versao = resto[++i];
     else if (a === '--approve' && valor !== undefined && instala) aprovar.push(resto[++i] ?? '');
     else if (a === '--details' && (cmd === 'plan' || instala)) detalhes = true;
@@ -321,7 +328,10 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--ci' && cmd === 'validate') ci = true;
     else if (a === '--require-evidence' && cmd === 'validate') requireEvidence = true;
     else if (a === '--server' && cmd === 'validate') servidor = true;
-    else if (a === '--base' && valor !== undefined && cmd === 'validate') base = resto[++i];
+    else if (a === '--base' && valor !== undefined && (cmd === 'validate' || cmd === 'workflow')) base = resto[++i];
+    else if (a === '--domain' && cmd === 'workflow') dominio = true;
+    else if (a === '--changed' && valor !== undefined && cmd === 'workflow')
+      alterados = (resto[++i] ?? '').split(',').filter(Boolean);
     else if (a === '--pr' && valor !== undefined && cmd === 'validate') pr = Number(resto[++i]);
     else if (a === '--sha' && valor !== undefined && cmd === 'validate') sha = resto[++i];
     else if (a === '--repo' && valor !== undefined && (cmd === 'validate' || cmd === 'audit')) repo = resto[++i];
@@ -436,6 +446,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     server: servidor,
     checks,
     export: exportar,
+    domain: dominio,
+    ...(alterados ? { changed: alterados } : {}),
     details: detalhes,
     strict: estrito,
     json,

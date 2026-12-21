@@ -31,6 +31,11 @@ export interface Contexto extends ContextoDeAuditoria {
   readonly indice?: IndiceDeBusca;
   /** Mapa C0 guardado numa sessão longa (servidor MCP, M3); ausente = recalcula a cada chamada. */
   readonly mapaEmCache?: () => Promise<readonly EntradaDoMapa[]>;
+  /**
+   * Arquivos alterados do projeto em relação a uma base do git (ADR-0055), para `workflow analyze`. O núcleo não roda
+   * git: a CLI fornece. Ausente = só vale `--changed`.
+   */
+  readonly arquivosAlterados?: (base?: string) => Promise<readonly string[]>;
 }
 
 /**

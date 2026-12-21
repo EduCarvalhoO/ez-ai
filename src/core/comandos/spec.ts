@@ -5,6 +5,9 @@ import type { EventoDeAuditoria } from '../auditoria/evento.js';
 import { escaparInvisiveis, problemaNoCaminhoDoProjeto } from '../seguranca/caminhos.js';
 import { ehModo, type ModoDeWorkflow } from '../workflow/modos.js';
 import { modoDoItem, type ConfiguracaoDoWorkflow } from '../workflow/motor.js';
+import { analisarCoerencia } from '../workflow/analise.js';
+import { perguntasDeDominio } from '../workflow/dominio.js';
+import { CAMINHO_DOS_PRINCIPIOS, lerPrincipios } from '../workflow/principios.js';
 import { caminhoDaSpec, clarificar, rastrear, SPEC_PADRAO } from '../workflow/spec.js';
 import type { Contexto, ResultadoDoComando } from './base.js';
 import { carregarConfiguracaoDoWorkflow } from './workflow.js';
@@ -39,6 +42,7 @@ export async function clarificarSpec(
   ctx: Contexto,
   item: string,
   rodadaInformada?: number,
+  dominio = false,
 ): Promise<ResultadoDoComando> {
   if (!NOME_DO_ITEM.test(item))
     return falha(`item inválido: ${escaparInvisiveis(item)} (use letras, números, ponto, hífen)`);
@@ -63,6 +67,16 @@ export async function clarificarSpec(
     `spec ${caminho}: nota ${c.nota.score}/100 (mínimo do modo ${modo}: ${c.minimo}); rodada ${rodada} de ${spec.maxRounds}`,
     ...c.nota.dimensoes.map((d) => `  ${d.rotulo}: ${d.pontos}/${d.maximo}`),
   ];
+  if (dominio) {
+    // Opcional (ADR-0055): perguntas de negócio, fora da nota e do veredito.
+    const d = perguntasDeDominio(texto);
+    saida.push(
+      d.perguntas.length === 0
+        ? 'perguntas de domínio (opcionais, não mudam a nota): nenhuma sugerida; ainda assim, pergunte à pessoa o que o negócio dela exige.'
+        : 'perguntas de domínio (opcionais, não mudam a nota; use como ponto de partida e acrescente as do negócio da pessoa):',
+      ...d.perguntas.map((p, i) => `  D${i + 1}. ${escaparInvisiveis(p)}`),
+    );
+  }
   if (c.veredicto === 'satisfatoria') {
     saida.push('satisfatória: pode seguir ao G1 (aprovação humana).');
     return { code: 0, output: saida, erros: [] };
@@ -93,15 +107,19 @@ const escaparRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\
  * Testes do projeto que dizem ser do item: o nome do item (palavra inteira) aparece no caminho ou no texto do arquivo.
  * Sem isso, um `AC-1` de outro item faria o rastreio passar antes de existirem testes deste item.
  */
-async function testesDoProjeto(ctx: Contexto, item: string): Promise<string[]> {
+async function testesDoProjeto(
+  ctx: Contexto,
+  item: string,
+): Promise<{ readonly caminho: string; readonly texto: string }[]> {
   const cita = new RegExp(`(?<![A-Za-z0-9._-])${escaparRegex(item)}(?![A-Za-z0-9_-])`);
-  const textos: string[] = [];
+  const textos: { caminho: string; texto: string }[] = [];
   let vistos = 0;
   for (const pasta of PASTAS_DE_TESTE) {
     for (const c of await ctx.arquivos.listar(pasta)) {
       if (!ARQUIVO_DE_TESTE.test(c) || ++vistos > LIMITE_DE_ARQUIVOS) continue;
       const t = await ler(ctx, c);
-      if (t !== undefined && t.length <= LIMITE_DE_BYTES && (cita.test(c) || cita.test(t))) textos.push(t);
+      if (t !== undefined && t.length <= LIMITE_DE_BYTES && (cita.test(c) || cita.test(t)))
+        textos.push({ caminho: c, texto: t });
     }
   }
   return textos;
@@ -127,7 +145,12 @@ export async function rastrearSpec(ctx: Contexto, item: string): Promise<Resulta
       `faltam arquivos da spec: ${faltam.join(', ')}. Crie-os na pasta do projeto (${ctx.arquivos.raiz}), cada um citando os critérios (AC-n) que atende, e rode: ez-ai workflow trace ${escaparInvisiveis(item)}`,
     );
   }
-  const r = rastrear(spec, plano, tarefas, await testesDoProjeto(ctx, item));
+  const r = rastrear(
+    spec,
+    plano,
+    tarefas,
+    (await testesDoProjeto(ctx, item)).map((t) => t.texto),
+  );
   const erros: string[] = [];
   if (r.criterios.length === 0) erros.push(`${caminhoDaSpec(item, 'spec')}: nenhum critério AC-n encontrado`);
   for (const [rotulo, lista] of [
@@ -151,6 +174,73 @@ export async function rastrearSpec(ctx: Contexto, item: string): Promise<Resulta
   };
 }
 
+/** `workflow principles`: valida `specs/principios.md` e lista os princípios para o revisor conferir no diff. */
+export async function verificarPrincipios(ctx: Contexto): Promise<ResultadoDoComando> {
+  const texto = await ler(ctx, CAMINHO_DOS_PRINCIPIOS);
+  if (texto === undefined) {
+    return falha(
+      `não encontrei ${CAMINHO_DOS_PRINCIPIOS}. Passo a passo, na pasta do projeto (${ctx.arquivos.raiz}):`,
+      `  1. Crie o arquivo ${CAMINHO_DOS_PRINCIPIOS} com uma lista: "- P-1: <regra da empresa, conferível>".`,
+      '  2. Rode de novo: ez-ai workflow principles',
+    );
+  }
+  const l = lerPrincipios(texto);
+  const saida = [
+    `${l.principios.length} princípio(s) em ${CAMINHO_DOS_PRINCIPIOS}; o revisor confere cada um no diff e o CI recusa o arquivo inválido:`,
+    ...l.principios.map((p) => `  ${p.id}: ${escaparInvisiveis(p.texto)}`),
+  ];
+  return { code: l.problemas.length === 0 ? 0 : 1, output: saida, erros: l.problemas.map((p) => escaparInvisiveis(p)) };
+}
+
+/**
+ * `workflow analyze <item>`: cruza spec, plano e tarefas com os arquivos que mudaram (ADR-0055). `alterados` vem do
+ * git (CLI) ou de `--changed`; o núcleo não executa git. Erros bloqueiam (código 1); avisos orientam.
+ */
+export async function analisarItem(
+  ctx: Contexto,
+  item: string,
+  alterados: readonly string[],
+): Promise<ResultadoDoComando> {
+  if (!NOME_DO_ITEM.test(item)) return falha(`item inválido: ${escaparInvisiveis(item)}`);
+  const [spec, plano, tarefas] = await Promise.all(
+    (['spec', 'plano', 'tarefas'] as const).map((a) => ler(ctx, caminhoDaSpec(item, a))),
+  );
+  if (spec === undefined || plano === undefined || tarefas === undefined) {
+    return falha(
+      `faltam arquivos da spec: ${(['spec', 'plano', 'tarefas'] as const)
+        .filter((_, i) => [spec, plano, tarefas][i] === undefined)
+        .map((a) => caminhoDaSpec(item, a))
+        .join(', ')}. Crie-os e rode: ez-ai workflow analyze ${escaparInvisiveis(item)}`,
+    );
+  }
+  const textoDosPrincipios = await ler(ctx, CAMINHO_DOS_PRINCIPIOS);
+  const principios = textoDosPrincipios === undefined ? [] : lerPrincipios(textoDosPrincipios).principios;
+  const laudo = analisarCoerencia({
+    spec,
+    plano,
+    tarefas,
+    alterados,
+    testes: await testesDoProjeto(ctx, item),
+    principios: principios.map((p) => p.id),
+  });
+  const erros = laudo.achados.filter((a) => a.severidade === 'erro');
+  const avisos = laudo.achados.filter((a) => a.severidade === 'aviso');
+  const linha = (a: { severidade: string; rule: string; mensagem: string }): string =>
+    `${a.severidade} [${a.rule}] ${escaparInvisiveis(a.mensagem)}`;
+  const saida = [
+    `análise de ${escaparInvisiveis(item)}: ${laudo.criterios.length} critério(s), ${alterados.length} arquivo(s) alterado(s), ${erros.length} erro(s), ${avisos.length} aviso(s)`,
+    ...avisos.map(linha),
+    ...(principios.length > 0
+      ? [
+          'princípios a conferir no diff (revisor):',
+          ...principios.map((p) => `  ${p.id}: ${escaparInvisiveis(p.texto)}`),
+        ]
+      : []),
+    ...(erros.length === 0 ? ['OK: spec, plano, tarefas e código estão coerentes'] : []),
+  ];
+  return { code: erros.length === 0 ? 0 : 1, output: saida, erros: erros.map(linha) };
+}
+
 /**
  * Conferência do G1 (ADR-0046): se a spec do item existe (ou `spec.required`), a nota precisa estar no mínimo do modo.
  * Devolve as recusas; vazio = pode registrar.
@@ -162,6 +252,17 @@ export async function conferirSpecDoG1(
   modo: ModoDeWorkflow,
 ): Promise<string[]> {
   if (!NOME_DO_ITEM.test(item) || !ehModo(modo)) return [];
+  // Princípios do projeto (ADR-0055): se o arquivo existe, precisa estar válido para o G1 seguir.
+  const principios = await ler(ctx, CAMINHO_DOS_PRINCIPIOS);
+  if (principios !== undefined) {
+    const p = lerPrincipios(principios).problemas;
+    if (p.length > 0) {
+      return [
+        `G1 recusado: ${CAMINHO_DOS_PRINCIPIOS} está inválido. Rode: ez-ai workflow principles`,
+        ...p.map((x) => `  ${escaparInvisiveis(x)}`),
+      ];
+    }
+  }
   const spec = cfg.spec ?? SPEC_PADRAO;
   const caminho = caminhoDaSpec(item, 'spec');
   const texto = await ler(ctx, caminho);
