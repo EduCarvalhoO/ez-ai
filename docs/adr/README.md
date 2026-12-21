@@ -60,6 +60,7 @@
 | [0052](0052-automatizar-os-passos-do-dev.md) | Automatizar os passos do dev: push do hub, gatilhos de sessão, setup com pacotes oficiais e atualização automática | Aceito |
 | [0053](0053-licenca-e-pacote-de-empresa.md) | Licença assinada, servidor de licenças e separação do pacote de empresa (open core) | Aceito |
 | [0054](0054-separar-o-codigo-pago-em-repositorio-privado.md) | Código pago em repositório privado (`@ez-ai/empresa`), carregado por ponto de extensão com versão de contrato; compartilhar pacote na empresa passa a exigir licença | Aceito |
+| [0055](0055-sdd-com-principios-analise-e-mais-ambientes.md) | SDD com princípios do projeto, `workflow analyze`, perguntas de domínio e adapter Gemini CLI | Aceito |
 
 ## Decisões em aberto
 

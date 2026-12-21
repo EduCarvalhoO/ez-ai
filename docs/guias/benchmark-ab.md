@@ -47,6 +47,15 @@ Tarefa `itens-parados-alerta`: pedido propositalmente vago, com 7 critérios que
 - **Régua extra:** critérios (dos 7) que o resultado cumpre **sem que o pedido os tenha dito** (grupo B precisa adivinhar); nota inicial e final da spec e perguntas feitas; retrabalho (commits e ciclos E3 a E4 depois do primeiro G2); revisão independente com Sonnet em sessão nova, cega ao grupo.
 - **Leitura:** o SDD só ganha se A cumprir mais dos 7 critérios ou tiver menos retrabalho que B; igualdade com mais tokens é custo, como nas rodadas 2 e 3.
 
+### Passo a passo da rodada 4 (Sprint 37)
+O pedido e os 7 critérios estão em `benchmark/tasks.json` (tarefa `itens-parados-alerta`); as respostas da clarificação, já escritas, em [`benchmark/rodada-4-respostas.md`](../../benchmark/rodada-4-respostas.md). A execução precisa dos seus cliques em G1 e G3, por isso não roda sozinha. Para cada uma das 2 execuções por grupo:
+1. Pasta: `D:\WorkSpace\harness-ai`. Terminal: PowerShell. Rode `git rev-parse HEAD` e anote o commit; depois `git worktree add .tmp\r4-<grupo>-<n> <commit>` (grupo `a` ou `b`, n = 1 ou 2) e `cd .tmp\r4-<grupo>-<n>`; no grupo A rode também `npm ci; npm run build`. Esperado: pasta limpa no mesmo commit.
+2. Grupo A: `node dist/cli/index.js init`, instale o `workflow-feature`, abra o Claude Code nessa pasta e peça exatamente o texto de `request` da tarefa. Quando o agente rodar `workflow clarify` (use `--domain`), responda só com as respostas prontas; anote a nota inicial, as rodadas e a nota final. Aprove G1 e G3 pelo clique.
+3. Grupo B: abra o Claude Code na pasta do grupo B (sem `.harness/`) e peça o mesmo texto. Não dê nenhuma das respostas prontas.
+4. No fim de cada execução: `node dist/cli/index.js usage <transcript.jsonl>` (tokens) e conte quantos dos 7 critérios o resultado cumpre sem o pedido tê-los dito.
+5. Revisão independente: abra uma sessão nova do Claude Code, sem dizer o grupo, e rode `/code-review` na pasta do resultado; conte os achados reais.
+6. Registre tudo em `docs/arquitetura/benchmark-ab-resultado.md` (seção "Rodada 4") e avise o orquestrador para atualizar a apresentação. Esperado: tabela com os 5 itens da régua preenchidos nos dois grupos.
+
 ## Como ler o resultado
 O ez-ai ganha se, com a mesma qualidade (critérios e testes), gastar menos retrabalho e menos intervenção, ou entregar mais critérios atendidos. Gastar mais tokens com resultado igual é um custo, e entra no relatório como tal. Poucas execuções valem como indício, não como prova.
 
