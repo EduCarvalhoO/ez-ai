@@ -59,6 +59,7 @@
 | [0051](0051-recursos-para-empresas-hub-remoto-painel-oidc-e-chave-externa.md) | Recursos para empresas: hub remoto (servidor e S3), envio automático, painel, login OIDC e aprovação com chave externa | Aceito |
 | [0052](0052-automatizar-os-passos-do-dev.md) | Automatizar os passos do dev: push do hub, gatilhos de sessão, setup com pacotes oficiais e atualização automática | Aceito |
 | [0053](0053-licenca-e-pacote-de-empresa.md) | Licença assinada, servidor de licenças e separação do pacote de empresa (open core) | Aceito |
+| [0054](0054-separar-o-codigo-pago-em-repositorio-privado.md) | Código pago em repositório privado (`@ez-ai/empresa`), carregado por ponto de extensão com versão de contrato; compartilhar pacote na empresa passa a exigir licença | Aceito |
 
 ## Decisões em aberto
 

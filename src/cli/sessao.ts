@@ -7,19 +7,18 @@ import { dirname, isAbsolute } from 'node:path';
 import {
   atualizarOficiais,
   type Contexto,
-  carregarDestinoDoHub,
   PASTA_DO_CONSUMO_DAS_SESSOES,
   type ResultadoDoComando,
 } from '../core/index.js';
-import { lerToken, pastaDosTokens } from '../plataforma/index.js';
+import { pastaDoEzAi } from '../plataforma/index.js';
 import { gravarConsumoDoTranscript } from './consumo.js';
-import { arquivoDoEstado, type DependenciasDaEmpresa, lerEstadoDoEnvio, sincronizar } from './empresa.js';
+import { arquivoDoEstadoDeAtualizacao, type DependenciasDeExtensao, extensaoSeConfigurada } from './empresa.js';
 
 export const EVENTOS_DA_SESSAO = ['session-start', 'session-end'] as const;
 const LIMITE_DA_ENTRADA = 64 * 1024;
 const ID_DA_SESSAO = /^[A-Za-z0-9._-]{1,64}$/;
 
-export interface DependenciasDaSessao extends DependenciasDaEmpresa {
+export interface DependenciasDaSessao extends DependenciasDeExtensao {
   /** Entrada do hook (JSON do ambiente); injetável para teste. */
   readonly lerEntrada?: () => Promise<string>;
   /** Atualização automática dos oficiais; injetável para teste. */
@@ -63,26 +62,14 @@ function lerEntradaDoHook(texto: string): { sessao?: string; transcript?: string
   }
 }
 
-/** Lembretes do que só a pessoa resolve: login corporativo vencendo e último envio automático que falhou. */
-export async function lembretes(ctx: Contexto, pastaDoEstado?: string | null): Promise<string[]> {
-  const saida: string[] = [];
-  const cfg = await carregarDestinoDoHub(ctx.arquivos).catch(() => undefined);
-  if (cfg?.ok && cfg.valor?.oidc && cfg.valor.destination.kind === 'server' && !process.env.EZ_AI_HUB_TOKEN) {
-    const t = await lerToken(cfg.valor.oidc.issuer, cfg.valor.oidc.clientId).catch(() => undefined);
-    const vence = t ? Date.parse(t.identidade.expiresAt) : Number.NaN;
-    const agora = ctx.relogio.agora().getTime();
-    if (!t || !(vence > agora)) saida.push('lembrete: faça "ez-ai login" (o login do hub não existe ou venceu).');
-    else if (vence - agora < 24 * 3600 * 1000)
-      saida.push(`lembrete: o login do hub vence em ${t.identidade.expiresAt}; rode "ez-ai login" antes.`);
-  }
-  if (pastaDoEstado !== null) {
-    const estado = lerEstadoDoEnvio(ctx.arquivos.raiz, pastaDoEstado ?? pastaDosTokens());
-    if (estado && !estado.ok)
-      saida.push(
-        `lembrete: o último envio automático ao hub falhou (${estado.at}: ${estado.error ?? 'sem detalhe'}); ele tenta de novo sozinho, mas confira.`,
-      );
-  }
-  return saida;
+/** Lembretes do que só a pessoa resolve (login vencendo, envio que falhou): vêm do pacote de empresa, se instalado. */
+export async function lembretes(
+  ctx: Contexto,
+  pastaDoEstado?: string | null,
+  deps: DependenciasDeExtensao = {},
+): Promise<string[]> {
+  const cfg = await extensaoSeConfigurada(ctx, deps);
+  return cfg?.carga.ok ? cfg.carga.extensao.lembretes(ctx, pastaDoEstado) : [];
 }
 
 const UM_DIA = 24 * 3600 * 1000;
@@ -92,7 +79,7 @@ function controleEmArquivo(raiz: string): {
   ler: () => Promise<string | undefined>;
   gravar: (iso: string) => Promise<void>;
 } {
-  const caminho = arquivoDoEstado(raiz, pastaDosTokens(), 'update');
+  const caminho = arquivoDoEstadoDeAtualizacao(raiz, pastaDoEzAi());
   return {
     ler: async () => (await readFile(caminho, 'utf8')).trim(),
     gravar: async (iso) => {
@@ -150,10 +137,16 @@ export async function executarHookDeSessao(
         if (r.code === 0 && r.erros.length === 0) await controle?.gravar(agora.toISOString()).catch(() => undefined);
       }
     }
-    const envio = await sincronizar(ctx, deps);
-    if (!envio.output[0]?.startsWith('audit sync: envio automático desligado')) somar(envio);
-    else erros.push(...envio.erros);
-    if (evento === 'session-start') output.push(...(await lembretes(ctx, deps.pastaDoEstado)));
+    const cfg = await extensaoSeConfigurada(ctx, deps);
+    if (cfg?.carga.ok) {
+      const envio = await cfg.carga.extensao.sincronizar(ctx, deps);
+      if (!envio.output[0]?.startsWith('audit sync: envio automático desligado')) somar(envio);
+      else erros.push(...envio.erros);
+    } else if (cfg?.aviso) {
+      // Só incomoda quem configurou o envio: o núcleo grátis não carrega o pacote nem fala dele.
+      erros.push(cfg.aviso);
+    }
+    if (evento === 'session-start') output.push(...(await lembretes(ctx, deps.pastaDoEstado, deps)));
   } catch (e: unknown) {
     erros.push(`aviso: hook ${evento}: ${e instanceof Error ? e.message : String(e)}`);
   }

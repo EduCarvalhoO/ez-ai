@@ -1,6 +1,6 @@
 # Mapa de módulos
 
-> Status: Estável · Atualizado: 2026-11-05 · Relacionados: [ADR-0010](../adr/0010-pacote-unico-com-fronteiras-internas.md), [ADR-0015](../adr/0015-nucleo-sem-io-com-portas-e-adapters-puros.md), [ADR-0001](../adr/0001-alvos-iniciais-claude-code-e-copilot.md), [ADR-0004](../adr/0004-observabilidade-langfuse-opcional.md), [roadmap](../roadmap.md)
+> Status: Estável · Atualizado: 2026-12-21 · Relacionados: [ADR-0010](../adr/0010-pacote-unico-com-fronteiras-internas.md), [ADR-0015](../adr/0015-nucleo-sem-io-com-portas-e-adapters-puros.md), [ADR-0001](../adr/0001-alvos-iniciais-claude-code-e-copilot.md), [ADR-0004](../adr/0004-observabilidade-langfuse-opcional.md), [roadmap](../roadmap.md)
 
 ## Objetivo
 Dizer onde cada responsabilidade do harness mora no código (`src/`), quem pode importar quem e em que fase cada módulo nasce. Responde "responsabilidades do núcleo vs. adapters" do [contexto §12](../contexto.md#12-perguntas-em-aberto).
@@ -21,6 +21,8 @@ flowchart LR
   adp --> core
   core --> portas
 ```
+
+Os recursos de empresa não estão em `src/`: ficam no repositório privado `ez-ai-empresa` (pacote `@ez-ai/empresa`), que o `src/cli` carrega por import dinâmico depois do portão de licença, pela interface `src/cli/extensao-de-empresa.ts` (ADR-0054). O pacote privado importa o núcleo por `ez-ai/interno/*`.
 
 | Camada | Pasta | Responsabilidade | Não faz | Nasce |
 |---|---|---|---|---|

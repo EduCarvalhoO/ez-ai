@@ -75,3 +75,5 @@ Ainda não aceitamos contribuições externas (veja [CONTRIBUTING.md](CONTRIBUTI
 - Cada versão vira Apache 2.0, uma licença aberta comum, dois anos depois de lançada.
 
 O texto que vale é o do [LICENSE.md](LICENSE.md). Motivos em [ADR-0012](docs/adr/0012-licenca-fsl-e-modelo-open-core.md).
+
+**Núcleo grátis, recursos de empresa por licença.** Este repositório tem o núcleo: agentes, regras, policy, workflow com gates, log local, relatório de evidência e pacotes locais. Hub de auditoria, painel, envio automático, login corporativo, chave de aprovação externa, relatório assinado e pacotes de norma vêm no pacote privado `@ez-ai/empresa`, entregue com a licença ([guia](docs/guias/licenca.md), [ADR-0054](docs/adr/0054-separar-o-codigo-pago-em-repositorio-privado.md)). O código dos recursos de empresa publicado antes da Sprint 36 continua no histórico deste repositório, sob a FSL.

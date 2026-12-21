@@ -3,6 +3,8 @@
 > Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [ADR-0050](../adr/0050-pacotes-da-empresa-hosts-e-raizes-de-confianca.md), [runbook de assinatura](runbook-assinatura.md), [spec de configuração](../specs/configuracao-e-lockfile.md)
 
 O dev pode fazer tudo pela IA: as skills `pacotes-da-empresa` e `ajuda-ez-ai` (pacote `workflow-feature` v0.10.0) chamam as ferramentas `ez_pacote_*` do `ez-ai mcp serve`. Pela CLI, o mesmo fluxo é `ez-ai package`. O texto completo de cada tópico sai de `ez-ai package guide <tópico>` (`overview`, `publish`, `sources`, `signing`, `trust-roots`, `hosts`, `catalog`, `components`).
+>
+> Criar, validar e usar pacote localmente é grátis. Compartilhar na empresa (`package sign` com a chave da empresa e catálogo próprio no `search`) exige licença, recurso `pacotes-da-empresa` ([guia da licença](licenca.md), ADR-0054).
 
 ## 1. Criar e completar
 ```bash
