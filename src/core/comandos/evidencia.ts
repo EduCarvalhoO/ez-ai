@@ -219,7 +219,7 @@ export async function verificarEvidencia(
     ? await (daEmpresa?.(arquivos, nomes, esperado) ??
         Promise.resolve<ConferenciaInterna>(
           erro(
-            'Esta pasta é uma evidência da empresa (várias repositórios), conferida pelo pacote @ez-ai/empresa, que não está instalado. Veja docs/guias/licenca.md.',
+            'Esta pasta é uma evidência da empresa (vários repositórios), conferida pelo pacote @ez-ai/empresa, que não está instalado. Veja docs/guias/licenca.md.',
           ),
         ))
     : await verificarEvidenciaDoProjeto(arquivos, nomes, esperado);

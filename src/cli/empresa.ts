@@ -19,12 +19,19 @@ export interface DependenciasDeExtensao extends DependenciasDaEmpresa {
   readonly importarExtensao?: (nome: string) => Promise<unknown>;
 }
 
+/** Destino do hub de auditoria (`.harness/audit-hub.json`): a existência dele diz que a empresa configurou o envio. */
+export const CAMINHO_DO_DESTINO_DO_HUB = '.harness/audit-hub.json';
+
 let carregadaDeVerdade: ExtensaoDeEmpresa | undefined;
 
 /** Entrega a extensão ou o motivo de não haver. Só o carregamento real é lembrado (e só quando deu certo). */
 export async function obterExtensao(deps: DependenciasDeExtensao): Promise<ResultadoDaCarga> {
   if (deps.extensao === null) {
-    return { ok: false, motivo: 'ausente', mensagem: `o pacote @ez-ai/empresa não está instalado. ${COMO_OBTER}` };
+    return {
+      ok: false,
+      motivo: 'ausente',
+      mensagem: `o pacote @ez-ai/empresa não está instalado junto do ez-ai (instale os dois do mesmo jeito). ${COMO_OBTER}`,
+    };
   }
   if (deps.extensao !== undefined) return { ok: true, extensao: deps.extensao };
   if (deps.importarExtensao === undefined && carregadaDeVerdade !== undefined) {
@@ -63,4 +70,17 @@ export const naoFalhaSemOPacote = (a: Argumentos): boolean => a.command === 'aud
 export function arquivoDoEstadoDeAtualizacao(raiz: string, pasta: string): string {
   const id = createHash('sha256').update(resolve(raiz)).digest('hex').slice(0, 16);
   return join(pasta, 'update', `${id}.json`);
+}
+
+/**
+ * O pacote só é carregado para quem precisa dele (ADR-0054 D2): comando de empresa, `--with-key`, evidência da empresa ou
+ * projeto com o envio ao hub configurado. Devolve `undefined` quando o projeto não usa nada disso.
+ */
+export async function extensaoSeConfigurada(
+  ctx: { readonly arquivos: { existe(c: string): Promise<boolean> } },
+  deps: DependenciasDeExtensao,
+): Promise<{ readonly carga: ResultadoDaCarga; readonly aviso?: string } | undefined> {
+  if (!(await ctx.arquivos.existe(CAMINHO_DO_DESTINO_DO_HUB))) return undefined;
+  const carga = await obterExtensao(deps);
+  return carga.ok ? { carga } : { carga, aviso: `aviso: o envio automático ao hub está parado: ${carga.mensagem}` };
 }

@@ -12,10 +12,7 @@ import {
 } from '../core/index.js';
 import { pastaDoEzAi } from '../plataforma/index.js';
 import { gravarConsumoDoTranscript } from './consumo.js';
-import { arquivoDoEstadoDeAtualizacao, type DependenciasDeExtensao, obterExtensao } from './empresa.js';
-
-/** Destino do hub de auditoria (`.harness/audit-hub.json`): a existência dele diz que a empresa configurou o envio. */
-const CAMINHO_DO_DESTINO_DO_HUB = '.harness/audit-hub.json';
+import { arquivoDoEstadoDeAtualizacao, type DependenciasDeExtensao, extensaoSeConfigurada } from './empresa.js';
 
 export const EVENTOS_DA_SESSAO = ['session-start', 'session-end'] as const;
 const LIMITE_DA_ENTRADA = 64 * 1024;
@@ -71,8 +68,8 @@ export async function lembretes(
   pastaDoEstado?: string | null,
   deps: DependenciasDeExtensao = {},
 ): Promise<string[]> {
-  const c = await obterExtensao(deps);
-  return c.ok ? c.extensao.lembretes(ctx, pastaDoEstado) : [];
+  const cfg = await extensaoSeConfigurada(ctx, deps);
+  return cfg?.carga.ok ? cfg.carga.extensao.lembretes(ctx, pastaDoEstado) : [];
 }
 
 const UM_DIA = 24 * 3600 * 1000;
@@ -140,14 +137,14 @@ export async function executarHookDeSessao(
         if (r.code === 0 && r.erros.length === 0) await controle?.gravar(agora.toISOString()).catch(() => undefined);
       }
     }
-    const carga = await obterExtensao(deps);
-    if (carga.ok) {
-      const envio = await carga.extensao.sincronizar(ctx, deps);
+    const cfg = await extensaoSeConfigurada(ctx, deps);
+    if (cfg?.carga.ok) {
+      const envio = await cfg.carga.extensao.sincronizar(ctx, deps);
       if (!envio.output[0]?.startsWith('audit sync: envio automático desligado')) somar(envio);
       else erros.push(...envio.erros);
-    } else if (carga.motivo !== 'ausente' || (await ctx.arquivos.existe(CAMINHO_DO_DESTINO_DO_HUB))) {
-      // Só incomoda quem configurou o envio (ou quem tem o pacote quebrado): o resto do núcleo segue grátis e quieto.
-      erros.push(`aviso: o envio automático ao hub está parado: ${carga.mensagem}`);
+    } else if (cfg?.aviso) {
+      // Só incomoda quem configurou o envio: o núcleo grátis não carrega o pacote nem fala dele.
+      erros.push(cfg.aviso);
     }
     if (evento === 'session-start') output.push(...(await lembretes(ctx, deps.pastaDoEstado, deps)));
   } catch (e: unknown) {

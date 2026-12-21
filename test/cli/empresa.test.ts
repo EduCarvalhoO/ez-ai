@@ -5,6 +5,8 @@ import { ehComandoDeEmpresa, naoFalhaSemOPacote, obterExtensao } from '../../src
 import {
   carregarExtensaoDeEmpresa,
   type ExtensaoDeEmpresa,
+  importadorRestritoA,
+  pastaDeInstalacaoDoEzAi,
   NOME_DO_PACOTE_DE_EMPRESA,
   VERSAO_DO_CONTRATO_DE_EMPRESA,
 } from '../../src/cli/extensao-de-empresa.js';
@@ -291,10 +293,11 @@ describe('main com o pacote de empresa', () => {
     expect(r.err).toContain('contrato 7');
   });
 
-  it('workflow step: com o pacote o envio automático roda depois do passo gravado', async () => {
+  it('workflow step: com o pacote e o hub configurado, o envio automático roda depois do passo gravado', async () => {
     const e = extensaoFalsa();
     const c = contexto();
     await init(c, { dryRun: false });
+    await c.arquivos.gravar('.harness/audit-hub.json', '{}');
     const r = await rodar(
       ['workflow', 'step', 'item-1', 'E0', 'requested', '--agent', 'arquiteto'],
       { extensao: e },
@@ -354,8 +357,15 @@ describe('hooks de sessão e o pacote de empresa', () => {
       ...extra,
     });
 
-  it('sem pacote e sem hub configurado: silêncio (o núcleo grátis não incomoda)', async () => {
-    const r = await sessao(contexto(), { extensao: null });
+  it('sem hub configurado o pacote nem é procurado: silêncio e nenhum import', async () => {
+    let importou = false;
+    const r = await sessao(contexto(), {
+      importarExtensao: async () => {
+        importou = true;
+        return {};
+      },
+    });
+    expect(importou).toBe(false);
     expect(r).toEqual({ code: 0, output: [], erros: [] });
   });
 
@@ -369,18 +379,101 @@ describe('hooks de sessão e o pacote de empresa', () => {
 
   it('com o pacote: sincroniza e soma os lembretes dele', async () => {
     const e = extensaoFalsa();
-    const r = await sessao(contexto(), { extensao: e });
+    const c = contexto();
+    await c.arquivos.gravar('.harness/audit-hub.json', '{}');
+    const r = await sessao(c, { extensao: e });
     expect(e.chamadas).toEqual(['sync']);
     expect(r.output).toContain('lembrete do pacote');
   });
 
   it('pacote que não carrega (erro dentro dele) avisa em vez de calar', async () => {
-    const r = await sessao(contexto(), {
+    const c = contexto();
+    await c.arquivos.gravar('.harness/audit-hub.json', '{}');
+    const r = await sessao(c, {
       importarExtensao: async () => {
         throw new Error('boom');
       },
     });
     expect(r.code).toBe(0);
     expect(r.erros.join()).toContain('boom');
+  });
+});
+
+describe('workflow step e o pacote de empresa', () => {
+  const passo = ['workflow', 'step', 'item-1', 'E0', 'requested', '--agent', 'arquiteto'];
+
+  it('projeto sem hub configurado: o pacote nem é carregado (núcleo grátis intocado)', async () => {
+    let importou = false;
+    const c = contexto();
+    await init(c, { dryRun: false });
+    const r = await rodar(
+      passo,
+      {
+        importarExtensao: async () => {
+          importou = true;
+          return {};
+        },
+      },
+      c,
+    );
+    expect(r.code, r.err).toBe(0);
+    expect(importou).toBe(false);
+  });
+
+  it('hub configurado e pacote quebrado: o passo é gravado e o aviso diz que o envio parou', async () => {
+    const c = contexto();
+    await init(c, { dryRun: false });
+    await c.arquivos.gravar('.harness/audit-hub.json', '{}');
+    const r = await rodar(passo, { extensao: null }, c);
+    expect(r.code, r.err).toBe(0);
+    expect(r.err).toContain('envio automático ao hub está parado');
+  });
+});
+
+describe('carga restrita à instalação do ez-ai (pacote plantado em pasta acima não vale)', () => {
+  it('a pasta de instalação é o node_modules onde o ez-ai está, ou o do repositório em desenvolvimento', () => {
+    expect(
+      pastaDeInstalacaoDoEzAi('/x/node_modules/ez-ai/dist/cli/extensao-de-empresa.js').replace(/\\/g, '/'),
+    ).toMatch(/\/x\/node_modules$/);
+    expect(pastaDeInstalacaoDoEzAi('/dev/ez-ai/dist/cli/extensao-de-empresa.js').replace(/\\/g, '/')).toMatch(
+      /\/dev\/ez-ai\/node_modules$/,
+    );
+  });
+
+  it('pacote que existe só fora da pasta de instalação é tratado como ausente (não executa)', async () => {
+    // "yaml" resolve a partir daqui (está no node_modules do repositório), mas a pasta de instalação inventada não o contém.
+    const importar = importadorRestritoA('/pasta/que/nao/e/a/do/ez-ai');
+    await expect(importar('yaml')).rejects.toMatchObject({ code: 'ERR_MODULE_NOT_FOUND' });
+    const r = await carregarExtensaoDeEmpresa(importar);
+    expect(r).toMatchObject({ ok: false, motivo: 'ausente' });
+  });
+
+  it('o mesmo pacote DENTRO da pasta de instalação é carregado', async () => {
+    const dentro = importadorRestritoA(pastaDeInstalacaoDoEzAi());
+    const modulo = (await dentro('yaml')) as Record<string, unknown>;
+    expect(typeof modulo.parse).toBe('function');
+  });
+
+  it('pacote que não existe em lugar nenhum continua ausente', async () => {
+    const r = await carregarExtensaoDeEmpresa(importadorRestritoA(pastaDeInstalacaoDoEzAi()));
+    expect(r).toMatchObject({ ok: false, motivo: 'ausente' });
+  });
+});
+
+describe('comandos grátis não carregam o pacote de empresa', () => {
+  it('doctor, validate e list rodam sem tocar no import', async () => {
+    const c = contexto();
+    await init(c, { dryRun: false });
+    let importou = false;
+    const extra = {
+      importarExtensao: async () => {
+        importou = true;
+        return {};
+      },
+    };
+    for (const cmd of [['doctor'], ['validate'], ['list']]) {
+      await rodar(cmd, extra, c);
+    }
+    expect(importou).toBe(false);
   });
 });

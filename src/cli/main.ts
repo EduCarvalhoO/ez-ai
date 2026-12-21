@@ -94,7 +94,7 @@ import {
   recursoExigido,
 } from './licenca.js';
 import { type DependenciasDaSessao, executarHookDeSessao, lembretes } from './sessao.js';
-import { ehComandoDeEmpresa, naoFalhaSemOPacote, obterExtensao } from './empresa.js';
+import { ehComandoDeEmpresa, extensaoSeConfigurada, naoFalhaSemOPacote, obterExtensao } from './empresa.js';
 
 // dist/cli/main.js (ou src/cli/main.ts nos testes) -> ../../package.json (raiz do pacote).
 const caminhoDoPacote = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json');
@@ -288,14 +288,13 @@ export async function main(
       const emissor = lido.key
         ? { verificador: criarVerificadorSigstore(), chavePublica: readFileSync(resolve(lido.key), 'utf8') }
         : undefined;
-      // A evidência da empresa (vários repositórios) é conferida pelo pacote de empresa, se instalado.
-      const carga = await obterExtensao(deps);
-      resultado = await verificarEvidencia(
-        await criar(pasta),
-        lido.expect,
-        emissor,
-        carga.ok ? (...p) => carga.extensao.verificarEvidenciaDaEmpresa(...p) : undefined,
-      );
+      // A evidência da empresa (vários repositórios) é conferida pelo pacote de empresa, carregado só se a pasta for essa.
+      resultado = await verificarEvidencia(await criar(pasta), lido.expect, emissor, async (...p) => {
+        const carga = await obterExtensao(deps);
+        return carga.ok
+          ? carga.extensao.verificarEvidenciaDaEmpresa(...p)
+          : { code: 1, output: [], erros: [`Esta pasta é uma evidência da empresa: ${carga.mensagem}`] };
+      });
       for (const l of resultado.output) saidas.stdout(`${l}\n`);
       for (const l of resultado.erros) saidas.stderr(`${l}\n`);
       return resultado.code;
@@ -384,19 +383,17 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
       ...(a.mode ? { mode: a.mode } : {}),
       ...(a.suggestedMode ? { suggestedMode: a.suggestedMode } : {}),
     };
-    const carga = await obterExtensao(deps ?? {});
+    const d = deps ?? {};
     if (a.withKey) {
+      const carga = await obterExtensao(d);
       if (!carga.ok) return { code: 1, output: [], erros: [carga.mensagem] };
-      return carga.extensao.envioAutomatico(
-        ctx,
-        o,
-        await carga.extensao.aprovarGateComChave(ctx, o, deps ?? {}),
-        deps ?? {},
-      );
+      return carga.extensao.envioAutomatico(ctx, o, await carga.extensao.aprovarGateComChave(ctx, o, d), d);
     }
     const gravado = await registrarEtapaPelaCli(ctx, o, perguntar);
-    // Envio ao hub depois do G3: só com o pacote de empresa (e a licença, que ele confere); sem ele, nada a fazer.
-    return carga.ok ? carga.extensao.envioAutomatico(ctx, o, gravado, deps ?? {}) : gravado;
+    // Envio ao hub depois do G3: só carrega o pacote quem configurou o hub; se ele não carrega, avisa em vez de calar.
+    const cfg = await extensaoSeConfigurada(ctx, d);
+    if (cfg?.carga.ok) return cfg.carga.extensao.envioAutomatico(ctx, o, gravado, d);
+    return cfg?.aviso ? { ...gravado, erros: [...gravado.erros, cfg.aviso] } : gravado;
   }
   return { code: 1, output: [], erros: USO_DO_WORKFLOW };
 }

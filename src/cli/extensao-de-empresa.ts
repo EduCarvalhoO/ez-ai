@@ -2,8 +2,18 @@
 // privado `@ez-ai/empresa` por import dinâmico, só depois que a licença deixou o comando passar, e fala com ele por
 // esta interface. `VERSAO_DO_CONTRATO_DE_EMPRESA` sobe sempre que esta interface muda de forma incompatível; o pacote
 // declara a versão que implementa e o núcleo recusa qualquer outra (falha fechada).
+import { realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename, dirname, join, relative, isAbsolute } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { OpcoesDeEtapa } from '../core/comandos/workflow.js';
-import type { Contexto, Relogio, ResultadoDoComando, SistemaDeArquivos } from '../core/index.js';
+import {
+  type Contexto,
+  escaparInvisiveis,
+  type Relogio,
+  type ResultadoDoComando,
+  type SistemaDeArquivos,
+} from '../core/index.js';
 import type { Argumentos } from './args.js';
 import type { PortaDeLicenca } from './licenca.js';
 
@@ -84,17 +94,53 @@ const METODOS: readonly (keyof ExtensaoDeEmpresa)[] = [
   'assinarEvidencia',
 ];
 
-const semControle = (t: string): string =>
-  Array.from(t.slice(0, 300))
-    .filter((c) => c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127)
-    .join('');
+const semControle = (t: string): string => escaparInvisiveis(t.slice(0, 300));
 
 /**
  * Carrega o pacote de empresa. `importar` é o `import()` real (ou um falso nos testes). Distingue "não está instalado"
  * (só quando falta o próprio pacote), "versão de contrato incompatível" e "falhou ao carregar" (erro dentro dele).
  */
+/**
+ * Pasta `node_modules` onde este ez-ai está instalado. O pacote de empresa só vale se estiver nela: o Node procura nome
+ * de pacote subindo por todas as pastas até a raiz do disco, e uma pasta `node_modules` plantada acima (disco
+ * compartilhado, `C:\\`) executaria código de terceiro em quem nem tem o pacote.
+ */
+export function pastaDeInstalacaoDoEzAi(arquivoDesteModulo: string = fileURLToPath(import.meta.url)): string {
+  const raiz = dirname(dirname(dirname(arquivoDesteModulo))); // dist/cli/<este arquivo> -> raiz do pacote
+  return basename(dirname(raiz)) === 'node_modules' ? dirname(raiz) : join(raiz, 'node_modules');
+}
+
+/** `import()` real, mas só de dentro de `pasta`; achado fora dela é tratado como pacote ausente. */
+export function importadorRestritoA(pasta: string): (nome: string) => Promise<unknown> {
+  return async (nome) => {
+    let alvo: string;
+    try {
+      // Mesma busca do import (subindo pastas), mas só resolve: dá o caminho para conferir antes de executar qualquer coisa.
+      alvo = createRequire(import.meta.url).resolve(nome);
+    } catch {
+      throw Object.assign(new Error(`Cannot find package '${nome}'`), { code: 'ERR_MODULE_NOT_FOUND' });
+    }
+    const dentro = (base: string) => {
+      const r = relative(base, alvo);
+      return r !== '' && !r.startsWith('..') && !isAbsolute(r);
+    };
+    let real = pasta;
+    try {
+      real = realpathSync(pasta);
+    } catch {
+      // pasta inexistente: cai na comparação literal
+    }
+    if (!dentro(pasta) && !dentro(real)) {
+      throw Object.assign(new Error(`Cannot find package '${nome}' (o que existe fora de ${pasta} é ignorado)`), {
+        code: 'ERR_MODULE_NOT_FOUND',
+      });
+    }
+    return import(pathToFileURL(alvo).href);
+  };
+}
+
 export async function carregarExtensaoDeEmpresa(
-  importar: (nome: string) => Promise<unknown> = (n) => import(n),
+  importar: (nome: string) => Promise<unknown> = importadorRestritoA(pastaDeInstalacaoDoEzAi()),
 ): Promise<ResultadoDaCarga> {
   let modulo: unknown;
   try {
@@ -107,7 +153,7 @@ export async function carregarExtensaoDeEmpresa(
       return {
         ok: false,
         motivo: 'ausente',
-        mensagem: `o pacote ${NOME_DO_PACOTE_DE_EMPRESA} não está instalado. ${COMO_OBTER}`,
+        mensagem: `o pacote ${NOME_DO_PACOTE_DE_EMPRESA} não está instalado junto do ez-ai (procurado no node_modules onde o ez-ai está; instale os dois do mesmo jeito, os dois no projeto ou os dois globais). ${COMO_OBTER}`,
       };
     }
     return {
@@ -132,7 +178,7 @@ export async function carregarExtensaoDeEmpresa(
     return {
       ok: false,
       motivo: 'incompativel',
-      mensagem: `${NOME_DO_PACOTE_DE_EMPRESA} ${typeof ext.versao === 'string' ? semControle(ext.versao) : '?'} fala o contrato ${String(ext.contrato)}, e este ez-ai espera o ${VERSAO_DO_CONTRATO_DE_EMPRESA}; atualize os dois para versões que combinam.`,
+      mensagem: `${NOME_DO_PACOTE_DE_EMPRESA} ${typeof ext.versao === 'string' ? semControle(ext.versao) : '?'} fala o contrato ${semControle(String(ext.contrato))}, e este ez-ai espera o ${VERSAO_DO_CONTRATO_DE_EMPRESA}; atualize os dois para versões que combinam.`,
     };
   }
   const faltando = METODOS.filter((m) => typeof ext[m] !== 'function');

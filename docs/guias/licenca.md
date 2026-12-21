@@ -14,12 +14,13 @@ O núcleo do ez-ai é grátis. Os recursos de empresa precisam de duas coisas, q
 ## Instalar o pacote de empresa
 Depois de ativar a licença, instale o pacote no mesmo lugar do ez-ai (a licença é a senha do registro; o endereço é o mesmo do servidor de licenças):
 ```bash
-# .npmrc do projeto (ou do usuário): troque o endereço e o token pelo conteúdo do campo "token" de ~/.ez-ai/license.json
-@ez-ai:registry=https://licencas.exemplo.com.br/npm/
-//licencas.exemplo.com.br/npm/:_authToken=<token da licença>
+# No ARQUIVO DO USUÁRIO (~/.npmrc), nunca no .npmrc do projeto: o token é senha e não pode ir para o Git.
+# Troque o endereço e o token pelo conteúdo do campo "token" de ~/.ez-ai/license.json
+npm config set @ez-ai:registry https://licencas.exemplo.com.br/npm/
+npm config set //licencas.exemplo.com.br/npm/:_authToken <token da licença>
 npm install --save-dev @ez-ai/empresa      # no projeto; para o ez-ai global: npm install -g @ez-ai/empresa
 ```
-O pacote precisa ficar onde o ez-ai o enxerga: no mesmo `node_modules` do ez-ai (projeto ou global). O ez-ai confere a versão do contrato e recusa um pacote que não combina com ele (atualize os dois). Sem o pacote, comando de empresa responde "o pacote @ez-ai/empresa não está instalado" e o resto do ez-ai segue normal.
+Sempre defina a linha `@ez-ai:registry=` (ela impede o npm de buscar um pacote de mesmo nome no registro público, o ataque de "confusão de dependência"). O pacote precisa ficar onde o ez-ai o enxerga: no mesmo `node_modules` do ez-ai (projeto ou global); instale os dois do mesmo jeito, os dois no projeto ou os dois globais. O ez-ai só aceita o pacote que está na pasta `node_modules` dele (não procura em pastas acima). O ez-ai confere a versão do contrato e recusa um pacote que não combina com ele (atualize os dois). Sem o pacote, comando de empresa responde "o pacote @ez-ai/empresa não está instalado" e o resto do ez-ai segue normal.
 
 ## Ativar
 Quem vende (o administrador do servidor de licenças) entrega o **endereço do servidor** e o **código da conta**. Na pasta de qualquer projeto, no terminal:

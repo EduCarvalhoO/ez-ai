@@ -112,7 +112,7 @@ Fonte: [licenca.md](licenca.md) (ADR-0053 e [ADR-0054](../adr/0054-separar-o-cod
 **Compartilhar pacote na empresa agora exige licença** (recurso `pacotes-da-empresa`): `package sign` com a chave da empresa e pesquisar num catálogo próprio (`search`). Criar e usar pacote na sua máquina continua grátis.
 
 - Ativar: `export EZ_AI_LICENSE_CODE="..."` e `ez-ai license activate --server <endereço>`; conferir com `ez-ai license status`; `renew` força a renovação; `deactivate` devolve a vaga (`--force` sem internet).
-- Instalar o pacote: no `.npmrc`, `@ez-ai:registry=<endereço>/npm/` e o token da licença (campo `token` de `~/.ez-ai/license.json`) como senha; depois `npm install @ez-ai/empresa` no mesmo lugar do ez-ai.
+- Instalar o pacote: no arquivo do usuário (`npm config set @ez-ai:registry <endereço>/npm/` e `npm config set //<host>/npm/:_authToken <token>`; o token é o campo `token` de `~/.ez-ai/license.json`, nunca vai no `.npmrc` do projeto); depois `npm install @ez-ai/empresa` no mesmo lugar do ez-ai.
 - Sem o pacote, o comando de empresa diz "o pacote @ez-ai/empresa não está instalado" e como obter; sem licença, para antes de tocar no projeto. Nos dois casos nada é apagado nem trancado e o núcleo grátis segue funcionando.
 - A licença é presa à máquina, vale até 30 dias (nunca além do período pago), é conferida sem internet e renova sozinha quando faltam 10 dias ou menos. Pagamento atrasado: 5 dias de tolerância com aviso, depois os recursos pagos param.
 - Versão do ez-ai e do pacote precisam combinar (versão de contrato); se não combinarem, o ez-ai recusa o pacote e diz para atualizar os dois.

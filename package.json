@@ -27,7 +27,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node scripts/limpar-dist.mjs && tsc -p tsconfig.build.json",
     "test": "npm run build && vitest run --coverage",
     "lint": "biome lint",
     "format": "biome format --write",
