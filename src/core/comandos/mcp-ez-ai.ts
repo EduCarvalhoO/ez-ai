@@ -14,7 +14,7 @@ import { diagnosticar, listar, planejar, validar } from './leitura.js';
 import { conferirFichaDoProjeto, gerarFicha } from './perfil.js';
 import { adicionarAoPacote, conferirPacote, mostrarGuia, novoPacote } from './pacote.js';
 import { escanear } from './scan.js';
-import { clarificarSpec, rastrearSpec } from './spec.js';
+import { analisarItem, clarificarSpec, rastrearSpec, verificarPrincipios } from './spec.js';
 import {
   motivoDeSoPessoa,
   registrarEtapa,
@@ -92,13 +92,25 @@ export const FERRAMENTAS_DO_EZ_AI = [
     name: 'ez_clarificar',
     description:
       'Dá a nota (0 a 100) da spec specs/<item>/spec.md e devolve perguntas para a pessoa enquanto a nota estiver abaixo do mínimo do modo. Faça as perguntas à pessoa, atualize a spec e chame de novo até ficar satisfatória. Equivale a "ez-ai workflow clarify".',
-    inputSchema: objeto({ item: texto, round: { type: 'integer' } }, ['item']),
+    inputSchema: objeto({ item: texto, round: { type: 'integer' }, domain: { type: 'boolean' } }, ['item']),
   },
   {
     name: 'ez_rastrear',
     description:
       'Confere se cada critério AC-n da spec tem plano técnico, tarefa e teste. Equivale a "ez-ai workflow trace".',
     inputSchema: objeto({ item: texto }, ['item']),
+  },
+  {
+    name: 'ez_analisar',
+    description:
+      'Cruza a spec, o plano e as tarefas do item com os arquivos que mudaram no git: aponta plano que promete arquivo que não mudou, código fora do plano, arquivo declarado fora de escopo tocado, critério com código mudado e sem teste, tarefa feita sem mudança e princípio citado que não existe. Rode antes do G2. Equivale a "ez-ai workflow analyze".',
+    inputSchema: objeto({ item: texto, base: texto }, ['item']),
+  },
+  {
+    name: 'ez_principios',
+    description:
+      'Valida specs/principios.md (regras da empresa, P-n) e lista os princípios que o revisor deve conferir no diff. Equivale a "ez-ai workflow principles".',
+    inputSchema: objeto({}),
   },
   {
     name: 'ez_plano',
@@ -178,6 +190,8 @@ const AJUDA = [
   '- "qual modo usar?" / antes de começar uma tarefa -> ez_sugerir_modo { request: pedido }; mostre a sugestão e o porquê, a pessoa decide, e o modo vai em ez_etapa (mode) no primeiro passo do item',
 
   '- "execute a tarefa X" / "avance a etapa" -> ez_status para ver as etapas aceitas, faça o trabalho da etapa e registre com ez_etapa',
+  '- "a spec está clara?" / "faltou perguntar algo do negócio?" -> ez_clarificar { item, domain: true }: além da nota, devolve perguntas de domínio (opcionais, não mudam a nota); faça-as à pessoa e acrescente as do negócio dela',
+  '- "o código bate com o plano?" / antes do G2 -> ez_analisar { item }; "quais são as regras da empresa?" -> ez_principios',
   '- "retome de onde parou" -> ez_retomar',
   '- "essa ficha está completa?" -> ez_documento',
   '- "o que vai mudar se eu aplicar?" -> ez_plano',
@@ -257,8 +271,23 @@ export async function chamarFerramentaDoEzAi(
     case 'ez_clarificar': {
       const item = cadeia(a.item);
       if (!item) return recusa('"item" é obrigatório.');
-      return comoTexto(await clarificarSpec(ctx, item, typeof a.round === 'number' ? a.round : undefined));
+      return comoTexto(
+        await clarificarSpec(ctx, item, typeof a.round === 'number' ? a.round : undefined, a.domain === true),
+      );
     }
+    case 'ez_analisar': {
+      const item = cadeia(a.item);
+      if (!item) return recusa('"item" é obrigatório.');
+      if (ctx.arquivosAlterados === undefined)
+        return recusa('este ambiente não lê o git; use a CLI: ez-ai workflow analyze.');
+      try {
+        return comoTexto(await analisarItem(ctx, item, await ctx.arquivosAlterados(cadeia(a.base))));
+      } catch (erro: unknown) {
+        return recusa(erro instanceof Error ? erro.message : String(erro));
+      }
+    }
+    case 'ez_principios':
+      return comoTexto(await verificarPrincipios(ctx));
     case 'ez_rastrear': {
       const item = cadeia(a.item);
       return item ? comoTexto(await rastrearSpec(ctx, item)) : recusa('"item" é obrigatório.');

@@ -39,10 +39,10 @@ export interface NotaDaSpec {
   readonly criterios: readonly string[];
 }
 
-const semAcento = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const AC = /\bAC-(\d+)\b/g;
+export const semAcento = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+export const AC = /\bAC-(\d+)\b/g;
 const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/;
-const VAGO =
+export const VAGO =
   /\betc\b\.?|\btalvez\b|\bprovavelmente\b|\bse necessario\b|\bquando possivel\b|\bde forma adequada\b|\bconforme (o )?necessario\b|\be assim por diante\b|\brapido\b|\bamigavel\b|\bintuitivo\b|\bflexivel\b|\brobusto\b|\bfuncionar bem\b|\bbem feito\b|\bbem organizad[oa]s?\b|\bbonit[oa]s?\b|\bmoderno\b|\bmelhor(ar|es|ia)?\b|\bmais (seguro|limpo|organizado|simples|facil|agil|estavel)\b|\bseguro contra\b|\bde todo tipo\b|\bqualquer coisa\b|\bvarios\b|\bdiversos\b|\balguns\b|\bgostar\b|\bbom para\b|\bsempre\b|\bnao sei\b|\bacha(r|mos)\b/;
 const PENDENCIA_SIGLA = /\b(?:TODO|TBD|FIXME|XXX)\b/; // só em maiúsculas: "todo" é palavra comum
 const PENDENCIA_TEXTO = /a definir|a preencher|<preencher[^>]*>|\[preencher[^\]]*\]/i;
@@ -54,13 +54,13 @@ const ANCORA_DE_TESTE = /`[^`]+`|\b[\w./-]+\.(?:ts|js|mjs|json|md|yml|yaml|sh)\b
 const RESPONDIDO = /resposta|respondid|decis(ao|ão)|decidido|resolvid|\[x\]/;
 const NENHUMA = /^(nenhum[a]?|nada|n\/a|-|—)\.?$/i;
 
-interface Bloco {
+export interface Bloco {
   readonly nome: string;
   readonly nivel: number;
   readonly linhas: readonly string[];
 }
 
-function blocos(texto: string): Bloco[] {
+export function blocos(texto: string): Bloco[] {
   const saida: { nome: string; nivel: number; linhas: string[] }[] = [];
   let codigo = false;
   for (const l of texto.split(/\r?\n/)) {
@@ -77,7 +77,7 @@ function blocos(texto: string): Bloco[] {
 }
 
 /** Corpo da primeira seção cujo título casa, incluindo subseções. */
-function corpoDa(bs: readonly Bloco[], casa: RegExp): string[] | undefined {
+export function corpoDa(bs: readonly Bloco[], casa: RegExp): string[] | undefined {
   const i = bs.findIndex((b) => b.nivel > 1 && casa.test(b.nome));
   const base = bs[i];
   if (!base) return undefined;
@@ -90,7 +90,7 @@ function corpoDa(bs: readonly Bloco[], casa: RegExp): string[] | undefined {
   return linhas;
 }
 
-function itens(linhas: readonly string[]): string[] {
+export function itens(linhas: readonly string[]): string[] {
   const saida: string[] = [];
   for (const l of linhas) {
     const m = ITEM.exec(l);

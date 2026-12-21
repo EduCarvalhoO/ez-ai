@@ -3,6 +3,7 @@
 export { criarArquivos } from './arquivos.js';
 export { criarVerificadorSigstore } from './assinatura.js';
 export { criarGit } from './git.js';
+export { criarArquivosAlterados } from './diff-local.js';
 export { criarIndiceSqlite } from './indice-sqlite.js';
 export { API_DO_GHES, criarLeitorDaBase, criarProvedorDoPr } from './servidor.js';
 export { criarIdentidade, relogioDoSistema } from './sistema.js';

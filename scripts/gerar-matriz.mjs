@@ -17,8 +17,9 @@ const carregar = (caminho) => import(pathToFileURL(join(raiz, 'dist', caminho)).
 const { adapterClaudeCode } = await carregar('adapters/claude-code/index.js');
 const { adapterCopilot } = await carregar('adapters/copilot/index.js');
 const { adapterAgentsMd } = await carregar('adapters/agents-md/index.js');
+const { adapterGeminiCli } = await carregar('adapters/gemini-cli/index.js');
 const { gerarMatrizPublica } = await carregar('core/index.js');
 
-const texto = `${gerarMatrizPublica([adapterClaudeCode, adapterCopilot, adapterAgentsMd]).trimEnd()}\n`;
+const texto = `${gerarMatrizPublica([adapterClaudeCode, adapterCopilot, adapterAgentsMd, adapterGeminiCli]).trimEnd()}\n`;
 writeFileSync(join(raiz, 'docs', 'matriz-publica.md'), texto, 'utf8');
 console.log('docs/matriz-publica.md atualizado');
