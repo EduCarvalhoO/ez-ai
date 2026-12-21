@@ -25,6 +25,9 @@ import {
   lerArquivoDaLicenca,
   pastaDoEzAi,
 } from '../plataforma/licenca.js';
+import { canonizarRepositorio } from '../core/configuracao/origem.js';
+import { validarConfiguracao } from '../core/configuracao/configuracao.js';
+import { CATALOGO_OFICIAL } from '../core/comandos/setup.js';
 import type { Argumentos } from './args.js';
 
 /** Endereço do servidor de licenças de fábrica. Vazio até o domínio existir; `--server` ou EZ_AI_LICENSE_SERVER vencem. */
@@ -228,6 +231,14 @@ export async function normasNovas(ctx: Contexto): Promise<boolean> {
   return [...nomes(config)].some((n) => !noLock.has(n));
 }
 
+/** O projeto fixou um catálogo que não é o oficial (o da empresa): pesquisar nele é compartilhar pacotes (ADR-0054). */
+export async function catalogoProprio(ctx: Contexto): Promise<boolean> {
+  const texto = (await ctx.arquivos.read(CAMINHO_DA_CONFIGURACAO).catch(() => undefined)) ?? '';
+  const lido = validarConfiguracao(texto);
+  const catalogo = lido.ok ? lido.valor.catalog : undefined;
+  return catalogo !== undefined && catalogo.repository !== canonizarRepositorio(CATALOGO_OFICIAL.repository);
+}
+
 /** Qual recurso pago o comando usa, se algum. Função pura: só olha os argumentos. */
 export function recursoExigido(a: Argumentos): Recurso | undefined {
   const [sub] = a.posicionais;
@@ -244,6 +255,9 @@ export function recursoExigido(a: Argumentos): Recurso | undefined {
       return sub === 'enroll' ? 'chave-externa' : undefined;
     case 'evidence':
       return a.sign && sub !== 'verify' ? 'relatorio-assinado' : undefined;
+    case 'package':
+      // Compartilhar pacote na empresa: assinar com a chave da empresa (ADR-0054). Criar, conferir e usar é grátis.
+      return sub === 'sign' ? 'pacotes-da-empresa' : undefined;
     case 'add':
       return a.posicionais.some(ehPacoteDeConformidade) ? 'pacotes-de-conformidade' : undefined;
     case 'setup':

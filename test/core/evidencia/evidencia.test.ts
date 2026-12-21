@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { lerLockfileApm } from '../../../src/core/apm/lockfile-apm.js';
 import { conferirEvidencia } from '../../../src/core/evidencia/relatorio.js';
@@ -11,8 +10,6 @@ import {
   registrarEvento,
   verificarEvidencia,
 } from '../../../src/core/index.js';
-import { validarManifesto } from '../../../src/core/manifesto/manifesto.js';
-import { validarPolicy } from '../../../src/core/policy/policy.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa } from '../../helpers/memoria.js';
 
 function projeto(inicial: Record<string, string> = {}, agora = '2026-12-10T12:00:00.000Z') {
@@ -52,6 +49,20 @@ async function comEventos() {
   });
   p.em('2026-12-20T10:00:00.000Z');
   return p;
+}
+
+/** Policy de norma sintética (o conteúdo real dos pacotes de norma vive em @ez-ai/empresa, ADR-0054). */
+function policyDeNorma(prefixo: string, quantidade: number): string {
+  return JSON.stringify({
+    policyVersion: 0,
+    rules: Array.from({ length: quantidade }, (_, n) => ({
+      id: `${prefixo}${String(n + 1).padStart(2, '0')}-leitura-sensivel`,
+      effect: 'deny',
+      category: 'read',
+      mark: 'sensitive',
+      reason: 'regra sintética de teste',
+    })),
+  });
 }
 
 describe('evidence: relatório para auditor', () => {
@@ -140,7 +151,7 @@ describe('evidence: relatório para auditor', () => {
 
   it('lê policy do projeto e o apm.lock.yaml; APM inválido vira aviso no relatório, não falha', async () => {
     const p = projeto({
-      '.harness/policy.json': readFileSync('packs/policy-owasp-agentic/policy.json', 'utf8'),
+      '.harness/policy.json': policyDeNorma('ast', 9),
       'apm.lock.yaml':
         'lockfile_version: "1"\ndependencies:\n  - repo_url: github.com/org/kit\n    resolved_commit: 0123456789abcdef0123456789abcdef01234567\n    depth: 2\n',
     });
@@ -200,19 +211,6 @@ mcp_servers:
   });
 });
 
-describe('pacotes de policy por norma (packs/)', () => {
-  for (const nome of ['policy-owasp-agentic', 'policy-iso27001', 'policy-soc2']) {
-    it(`${nome}: manifesto e policy válidos e README com aviso`, () => {
-      const m = validarManifesto(readFileSync(`packs/${nome}/harness-package.json`, 'utf8'));
-      expect(m.ok, JSON.stringify(m)).toBe(true);
-      const p = validarPolicy(readFileSync(`packs/${nome}/policy.json`, 'utf8'), 'package');
-      expect(p.ok, JSON.stringify(p)).toBe(true);
-      if (p.ok) expect(new Set(p.valor.rules.map((r) => r.id)).size).toBe(p.valor.rules.length);
-      expect(readFileSync(`packs/${nome}/README.md`, 'utf8')).toContain('nao garantem conformidade');
-    });
-  }
-});
-
 describe('evidence com pacote de policy instalado', () => {
   const ORG = 'https://github.com/acme/politicas';
   const SHA = '2'.repeat(40);
@@ -249,7 +247,7 @@ describe('evidence com pacote de policy instalado', () => {
   }
 
   it('lista as regras do pacote de organização no relatório e conta o pacote de norma', async () => {
-    const p = await instalado(readFileSync('packs/policy-iso27001/policy.json', 'utf8'));
+    const p = await instalado(policyDeNorma('iso27001-a-8', 8));
     expect((await gerarEvidencia(p.ctx, { dryRun: false, output: 'ev' })).code).toBe(0);
     const rel = JSON.parse(p.arquivos.mapa.get('ev/evidence-report.json') ?? '{}');
     expect(rel.installed[0].name).toBe('acme/politicas');
@@ -258,7 +256,7 @@ describe('evidence com pacote de policy instalado', () => {
   });
 
   it('policy de pacote ilegível vira aviso, não falha', async () => {
-    const p = await instalado(readFileSync('packs/policy-soc2/policy.json', 'utf8'));
+    const p = await instalado(policyDeNorma('soc2-cc', 6));
     p.arquivos.mapa.set('.harness/packages/acme/politicas/policy.json', 'não é json');
     const r = await gerarEvidencia(p.ctx, { dryRun: false, output: 'ev' });
     expect(r.code).toBe(0);

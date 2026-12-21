@@ -12,8 +12,6 @@ import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { conferirNoServidor } from '../servidor/conferir.js';
 import { CAMINHO_DA_POLICY_DE_MCP } from '../policy/mcp-parametros.js';
 import { afrouxamentosDoWorkflow } from '../workflow/afrouxamento.js';
-import { CAMINHO_DAS_CHAVES } from '../aprovacao/chave-externa.js';
-import { CAMINHO_DO_DESTINO_DO_HUB } from '../hub/destino.js';
 import { CAMINHO_DO_WORKFLOW, validarConfiguracaoDoWorkflow } from '../workflow/configuracao.js';
 import { WORKFLOW_PADRAO } from '../workflow/motor.js';
 import {
@@ -35,6 +33,10 @@ export const CAMINHO_DA_POLICY_DO_PROJETO = '.harness/policy.json';
  * mudança neles conta (M1, ADR-0048), salvo o workflow legível dos dois lados, comparado pelo significado: só afrouxar
  * exige review (ADR-0050).
  */
+// Caminhos dos arquivos dos recursos de empresa (o código que os lê vive em @ez-ai/empresa, ADR-0054).
+const CAMINHO_DO_DESTINO_DO_HUB = '.harness/audit-hub.json';
+const CAMINHO_DAS_CHAVES = '.harness/approver-keys.json';
+
 export const ARQUIVOS_DE_ENFORCEMENT = [
   '.github/workflows/aprovacao.yml',
   '.github/CODEOWNERS',

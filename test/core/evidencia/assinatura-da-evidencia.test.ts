@@ -2,6 +2,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { type Contexto, gerarEvidencia, init, verificarEvidencia } from '../../../src/core/index.js';
+import { assinarComChave, impressaoDaChave } from '../../../src/core/assinatura/chave.js';
 import { criarVerificadorSigstore } from '../../../src/plataforma/assinatura.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../../helpers/memoria.js';
 
@@ -27,7 +28,17 @@ async function gerada(chave?: string) {
   const r = await gerarEvidencia(ctx, {
     dryRun: false,
     output: 'ev',
-    ...(chave !== undefined ? { chaveDeAssinatura: chave } : {}),
+    ...(chave !== undefined
+      ? {
+          // Faz o papel do pacote @ez-ai/empresa (ADR-0054), que é quem assina de verdade.
+          assinador: {
+            assinar: (hash: string) => ({
+              assinatura: assinarComChave(chave, hash),
+              impressao: impressaoDaChave(chave),
+            }),
+          },
+        }
+      : {}),
   });
   const pasta = Object.fromEntries(
     [...arquivos.mapa.entries()].filter(([c]) => c.startsWith('ev/')).map(([c, t]) => [c.slice(3), t]),

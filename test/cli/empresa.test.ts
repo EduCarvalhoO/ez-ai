@@ -1,219 +1,386 @@
+// Ponto de extensão dos recursos de empresa (ADR-0054): o núcleo público sem o pacote, com ele e com ele quebrado.
 import { describe, expect, it } from 'vitest';
-import { lerArgumentos } from '../../src/cli/args.js';
-import { tokenParaOServidor } from '../../src/cli/empresa.js';
-import { type Dependencias, main } from '../../src/cli/main.js';
+import type { Argumentos } from '../../src/cli/args.js';
+import { ehComandoDeEmpresa, naoFalhaSemOPacote, obterExtensao } from '../../src/cli/empresa.js';
 import {
-  type Contexto,
-  incluirNoHub,
-  iniciarHub,
-  init,
-  registrarEtapa,
-  type SistemaDeArquivos,
-  verificarHub,
-} from '../../src/core/index.js';
-import { autenticadorFalso } from '../helpers/autenticador.js';
+  carregarExtensaoDeEmpresa,
+  type ExtensaoDeEmpresa,
+  NOME_DO_PACOTE_DE_EMPRESA,
+  VERSAO_DO_CONTRATO_DE_EMPRESA,
+} from '../../src/cli/extensao-de-empresa.js';
+import { lerArgumentos } from '../../src/cli/args.js';
+import { type Dependencias, main } from '../../src/cli/main.js';
+import { executarHookDeSessao } from '../../src/cli/sessao.js';
+import { type Contexto, init, type ResultadoDoComando } from '../../src/core/index.js';
+import type { PortaDeLicenca } from '../../src/cli/licenca.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../helpers/memoria.js';
-import { LICENCA_LIBERADA } from '../helpers/licenca.js';
 
-async function executar(args: string[], projeto: Contexto, extra: Partial<Dependencias> = {}) {
+const args = (...a: string[]): Argumentos => {
+  const r = lerArgumentos(a);
+  if (typeof r === 'string') throw new Error(r);
+  return r;
+};
+
+function extensaoFalsa(sobre: Partial<ExtensaoDeEmpresa> = {}): ExtensaoDeEmpresa & { readonly chamadas: string[] } {
+  const chamadas: string[] = [];
+  const ok: ResultadoDoComando = { code: 0, output: ['feito pelo pacote'], erros: [] };
+  return {
+    contrato: VERSAO_DO_CONTRATO_DE_EMPRESA,
+    versao: '9.9.9',
+    chamadas,
+    executar: async (a) => {
+      chamadas.push(`executar:${a.command}:${a.posicionais.join(' ')}`);
+      return ok;
+    },
+    aprovarGateComChave: async () => {
+      chamadas.push('chave');
+      return ok;
+    },
+    envioAutomatico: async (_c, _o, gravado) => {
+      chamadas.push('envio');
+      return gravado;
+    },
+    sincronizar: async () => {
+      chamadas.push('sync');
+      return { code: 0, output: [], erros: [] };
+    },
+    lembretes: async () => ['lembrete do pacote'],
+    verificarEvidenciaDaEmpresa: async () => ({ code: 0, output: ['evidência da empresa confere'], erros: [] }),
+    assinarEvidencia: (_chave, hash) => ({ assinatura: `assinado:${hash}`, impressao: 'sha256:abc' }),
+    ...sobre,
+  };
+}
+
+const liberada = (pedidos: string[] = []): PortaDeLicenca => ({
+  exigir: async (r) => {
+    pedidos.push(r);
+    return { ok: true };
+  },
+});
+const negada = (pedidos: string[] = []): PortaDeLicenca => ({
+  exigir: async (r) => {
+    pedidos.push(r);
+    return { ok: false, mensagem: `sem licença para ${r}` };
+  },
+});
+
+function contexto(): Contexto {
+  return {
+    arquivos: arquivosEmMemoria(),
+    git: gitEmMemoria({}),
+    relogio: relogioFixo('2026-12-20T12:00:00.000Z'),
+    identity: identidadeFixa('ana@empresa.com'),
+    harness: '0.0.0',
+    tipoDeAtor: 'human',
+  };
+}
+
+async function rodar(argv: string[], extra: Partial<Dependencias> = {}, c: Contexto = contexto()) {
   const out: string[] = [];
   const err: string[] = [];
-  const c = await main(
-    args,
+  const code = await main(
+    argv,
     { stdout: (t) => out.push(t), stderr: (t) => err.push(t) },
     {
-      criarContexto: async () => projeto,
-      relogio: relogioFixo(),
+      criarContexto: async () => c,
+      relogio: relogioFixo('2026-12-20T12:00:00.000Z'),
       perguntarNoTerminal: null,
-      licenca: LICENCA_LIBERADA,
+      pastaDoEstado: null,
       ...extra,
     },
   );
-  return { c, out: out.join(''), err: err.join('') };
+  return { code, out: out.join(''), err: err.join(''), c };
 }
 
-async function projeto(ator: Contexto['tipoDeAtor'] = 'human'): Promise<Contexto> {
-  const c: Contexto = {
-    arquivos: arquivosEmMemoria(),
-    git: gitEmMemoria({}),
-    relogio: relogioFixo(),
-    identity: identidadeFixa('ana@empresa.com'),
-    harness: '0.0.0',
-    tipoDeAtor: ator,
+describe('carregador do pacote de empresa', () => {
+  const falha = (codigo: string | undefined, mensagem: string) => async () => {
+    throw Object.assign(new Error(mensagem), codigo ? { code: codigo } : {});
   };
-  await init(c, { dryRun: false });
-  return c;
-}
 
-async function ateG3(c: Contexto) {
-  for (const [step, result] of [
-    ['E1', 'executed'],
-    ['E2', 'executed'],
-    ['G0', 'verified'],
-    ['G1', 'verified'],
-    ['E3', 'executed'],
-    ['G2', 'verified'],
-    ['E4', 'verified'],
-    ['E5', 'executed'],
-  ] as const) {
-    const r = await registrarEtapa(c, { item: 'x', step, result, agent: 'a' });
-    if (r.code !== 0) throw new Error(`${step}: ${r.erros.join('\n')}`);
-  }
-}
-
-describe('CLI: recursos para empresas', () => {
-  it('lê as opções novas e recusa onde não se aplicam', () => {
-    expect(lerArgumentos(['workflow', 'step', 'x', 'G1', 'verified', '--agent', 'human', '--with-key'])).toMatchObject({
-      withKey: true,
-    });
-    expect(lerArgumentos(['approver', 'enroll', '--id', 'k', '--owner', 'a@b.com'])).toMatchObject({
-      id: 'k',
-      owner: 'a@b.com',
-    });
-    expect(
-      lerArgumentos([
-        'hub',
-        'serve',
-        '--config',
-        's.json',
-        '--port',
-        '9000',
-        '--bind',
-        '0.0.0.0',
-        '--tls-cert',
-        'c',
-        '--tls-key',
-        'k',
-      ]),
-    ).toMatchObject({ config: 's.json', port: 9000, bind: '0.0.0.0', tlsCert: 'c', tlsKey: 'k' });
-    expect(lerArgumentos(['login', '--issuer', 'https://x', '--client-id', 'c'])).toMatchObject({
-      issuer: 'https://x',
-      clientId: 'c',
-    });
-    expect(lerArgumentos(['hub', 'token', 'ana', '--role', 'ship,view'])).toMatchObject({ role: 'ship,view' });
-    expect(typeof lerArgumentos(['hub', 'serve', '--port', '70000'])).toBe('string');
-    expect(typeof lerArgumentos(['list', '--with-key'])).toBe('string');
-    expect(typeof lerArgumentos(['login', '--dry-run'])).toBe('string');
-  });
-
-  it('approver enroll, list, workflow step --with-key e audit approvals', async () => {
-    const c = await projeto();
-    const aut = autenticadorFalso();
-    const comChave: Partial<Dependencias> = {
-      pedirChave: async (p) => (p.tipo === 'cadastrar' ? aut.cadastrar(p.challenge) : aut.assinar(p.challenge)),
-    };
-    const cad = await executar(['approver', 'enroll', '--id', 'ana-key', '--owner', 'ana@empresa.com'], c, comChave);
-    expect(cad.c, cad.err).toBe(0);
-    expect((await executar(['approver', 'list'], c)).out).toContain('ana-key: ana@empresa.com (ES256');
-    expect((await executar(['approver', 'x'], c)).err).toContain('uso: ez-ai approver');
-    for (const [step, result] of [
-      ['E1', 'executed'],
-      ['E2', 'executed'],
-      ['G0', 'verified'],
-    ] as const)
-      await registrarEtapa(c, { item: 'x', step, result, agent: 'a' });
-    const g1 = await executar(
-      ['workflow', 'step', 'x', 'G1', 'verified', '--agent', 'human', '--with-key'],
-      c,
-      comChave,
+  it('pacote ausente: explica como obter, sem tratar como erro do núcleo', async () => {
+    const r = await carregarExtensaoDeEmpresa(
+      falha('ERR_MODULE_NOT_FOUND', `Cannot find package '${NOME_DO_PACOTE_DE_EMPRESA}' imported from x`),
     );
-    expect(g1.c, g1.err).toBe(0);
-    expect(g1.out).toContain('assinado com a chave "ana-key"');
-    const ap = await executar(['audit', 'approvals'], c);
-    expect(ap.c).toBe(0);
-    expect(ap.out).toContain('via webauthn: assinatura confere');
-    expect(
-      (await executar(['workflow', 'step', 'x', 'E3', 'executed', '--agent', 'a', '--with-key'], c, comChave)).err,
-    ).toContain('só para G1 e G3');
-    const semNavegador = await executar(['approver', 'enroll', '--id', 'k2', '--owner', 'b@b.com'], c, {
-      pedirChave: null,
-    });
-    expect(semNavegador.err).toContain('navegador');
+    expect(r).toMatchObject({ ok: false, motivo: 'ausente' });
+    expect(!r.ok && r.mensagem).toContain('license activate');
   });
 
-  it('audit ship pelo .harness/audit-hub.json e envio automático depois do G3', async () => {
-    const c = await projeto();
-    const hub: SistemaDeArquivos = arquivosEmMemoria();
-    const h = { arquivos: hub, relogio: relogioFixo(), harness: '0.0.0' };
-    await iniciarHub(h, 'empresa', false);
-    await incluirNoHub(h, 'api', undefined, false);
+  it('dependência do pacote faltando não vira "pacote ausente"', async () => {
+    const r = await carregarExtensaoDeEmpresa(
+      falha('ERR_MODULE_NOT_FOUND', "Cannot find package 'outra-coisa' imported from y"),
+    );
+    expect(r).toMatchObject({ ok: false, motivo: 'falhou' });
+  });
+
+  it('erro ao carregar: mensagem sem caracteres de controle e limitada', async () => {
+    const r = await carregarExtensaoDeEmpresa(falha(undefined, `quebrou\u001b[31m${'x'.repeat(1000)}`));
+    expect(r).toMatchObject({ ok: false, motivo: 'falhou' });
+    expect(!r.ok && r.mensagem).not.toContain('\u001b');
+    expect(!r.ok && r.mensagem.length).toBeLessThan(400);
+  });
+
+  it('versão de contrato incompatível ou interface incompleta é recusada (falha fechada)', async () => {
+    const velha = await carregarExtensaoDeEmpresa(async () => ({ extensao: { ...extensaoFalsa(), contrato: 0 } }));
+    expect(velha).toMatchObject({ ok: false, motivo: 'incompativel' });
+    expect(!velha.ok && velha.mensagem).toContain('contrato 0');
+    const semNada = await carregarExtensaoDeEmpresa(async () => ({}));
+    expect(semNada).toMatchObject({ ok: false, motivo: 'incompativel' });
+    const incompleta = await carregarExtensaoDeEmpresa(async () => ({
+      extensao: { contrato: VERSAO_DO_CONTRATO_DE_EMPRESA, versao: '1.0.0' },
+    }));
+    expect(incompleta).toMatchObject({ ok: false, motivo: 'incompativel' });
+    expect(!incompleta.ok && incompleta.mensagem).toContain('faltam');
+  });
+
+  it('pacote que combina é entregue', async () => {
+    const e = extensaoFalsa();
+    expect(await carregarExtensaoDeEmpresa(async () => ({ extensao: e }))).toEqual({ ok: true, extensao: e });
+  });
+
+  it('obterExtensao: null = ausente, objeto = injetado, importador falso = carregador', async () => {
+    expect((await obterExtensao({ extensao: null })).ok).toBe(false);
+    const e = extensaoFalsa();
+    expect(await obterExtensao({ extensao: e })).toEqual({ ok: true, extensao: e });
+    expect((await obterExtensao({ importarExtensao: async () => ({ extensao: e }) })).ok).toBe(true);
+  });
+});
+
+describe('quais comandos são do pacote', () => {
+  it('hub, login, approver e os subcomandos de audit que enviam ou conferem', () => {
+    for (const c of [
+      ['hub', 'status'],
+      ['hub', 'init', 'x'],
+      ['login'],
+      ['approver', 'list'],
+      ['audit', 'ship'],
+      ['audit', 'archive'],
+      ['audit', 'sync'],
+      ['audit', 'approvals'],
+    ]) {
+      expect(ehComandoDeEmpresa(args(...c)), c.join(' ')).toBe(true);
+    }
+  });
+  it('núcleo grátis fica fora: audit repair, evidence, workflow, package', () => {
+    for (const c of [
+      ['audit', 'repair'],
+      ['evidence'],
+      ['workflow', 'status', 'x'],
+      ['package', 'check', 'p'],
+      ['validate'],
+    ]) {
+      expect(ehComandoDeEmpresa(args(...c)), c.join(' ')).toBe(false);
+    }
+  });
+  it('só o audit sync não falha sem o pacote', () => {
+    expect(naoFalhaSemOPacote(args('audit', 'sync'))).toBe(true);
+    expect(naoFalhaSemOPacote(args('hub', 'status'))).toBe(false);
+  });
+});
+
+describe('main sem o pacote de empresa', () => {
+  it('comando de leitura do hub: recusa com a explicação, sem licença nem arquivo tocado', async () => {
+    const pedidos: string[] = [];
+    const r = await rodar(['hub', 'status'], { extensao: null, licenca: negada(pedidos) });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('não está instalado');
+    expect(pedidos).toEqual([]);
+  });
+
+  it('comando pago sem licença: o portão nega ANTES de procurar o pacote', async () => {
+    const e = extensaoFalsa();
+    const pedidos: string[] = [];
+    const r = await rodar(['hub', 'init', 'auditoria'], { extensao: e, licenca: negada(pedidos) });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('sem licença para hub');
+    expect(e.chamadas).toEqual([]);
+  });
+
+  it('comando pago com licença e sem pacote: explica como obter o pacote (código 1)', async () => {
+    const r = await rodar(['hub', 'init', 'auditoria'], { extensao: null, licenca: liberada() });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('@ez-ai/empresa');
+  });
+
+  it('audit sync sem pacote só avisa e sai com 0 (nunca trava o hook)', async () => {
+    const r = await rodar(['audit', 'sync'], { extensao: null, licenca: negada() });
+    expect(r.code).toBe(0);
+    expect(r.err).toContain('não está instalado');
+  });
+
+  it('audit repair e evidence continuam no núcleo, sem pacote e sem licença', async () => {
+    const c = contexto();
+    await init(c, { dryRun: false });
+    const r = await rodar(['audit', 'repair', '--dry-run'], { extensao: null, licenca: negada() }, c);
+    expect(r.code).toBe(0);
+    const e = await rodar(['evidence', '--output', 'ev'], { extensao: null, licenca: negada() }, c);
+    expect(e.code, e.err).toBe(0);
+    expect(await c.arquivos.existe('ev/manifest.json')).toBe(true);
+  });
+
+  it('evidence --sign: portão primeiro; depois exige o pacote; com ele a assinatura vem do pacote', async () => {
+    const c = contexto();
+    await init(c, { dryRun: false });
+    const semLicenca = await rodar(
+      ['evidence', '--sign', '--output', 'e1'],
+      { extensao: extensaoFalsa(), licenca: negada() },
+      c,
+    );
+    expect(semLicenca.code).toBe(1);
+    expect(semLicenca.err).toContain('sem licença para relatorio-assinado');
+    const semPacote = await rodar(['evidence', '--sign', '--output', 'e2'], { extensao: null, licenca: liberada() }, c);
+    expect(semPacote.code).toBe(1);
+    expect(semPacote.err).toContain('@ez-ai/empresa');
+    expect(await c.arquivos.existe('e2/manifest.json')).toBe(false);
+    const com = await rodar(
+      ['evidence', '--sign', '--output', 'e3'],
+      { extensao: extensaoFalsa(), licenca: liberada() },
+      c,
+    );
+    expect(com.code, com.err).toBe(0);
+    expect(await c.arquivos.read('e3/manifest.sigstore.json')).toMatch(/^assinado:sha256:/);
+    expect(com.out).toContain('sha256:abc');
+  });
+
+  it('evidence verify de evidência da empresa: sem pacote recusa explicando; com pacote delega', async () => {
+    const pasta = arquivosEmMemoria({ 'company-manifest.json': '{}' });
+    const verifica = async () => pasta;
+    const sem = await rodar(['evidence', 'verify', 'p'], { extensao: null, criarArquivosDe: verifica });
+    expect(sem.code).toBe(1);
+    expect(sem.err).toContain('@ez-ai/empresa');
+    const com = await rodar(['evidence', 'verify', 'p'], { extensao: extensaoFalsa(), criarArquivosDe: verifica });
+    expect(com.out).toContain('evidência da empresa confere');
+  });
+
+  it('aprovar G1/G3 com a chave externa sem o pacote: recusa e nada é gravado', async () => {
+    const c = contexto();
+    await init(c, { dryRun: false });
+    const r = await rodar(
+      ['workflow', 'step', 'item-1', 'G1', 'approved', '--agent', 'human', '--with-key'],
+      { extensao: null },
+      c,
+    );
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('@ez-ai/empresa');
+  });
+});
+
+describe('main com o pacote de empresa', () => {
+  it('delega o comando ao pacote e devolve o código e a saída dele', async () => {
+    const e = extensaoFalsa();
+    const pedidos: string[] = [];
+    const r = await rodar(['hub', 'dashboard'], { extensao: e, licenca: liberada(pedidos) });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('feito pelo pacote');
+    expect(e.chamadas).toEqual(['executar:hub:dashboard']);
+    expect(pedidos).toEqual(['hub']);
+  });
+
+  it('o código de saída do pacote vale (falha dele = falha da CLI)', async () => {
+    const e = extensaoFalsa({ executar: async () => ({ code: 1, output: [], erros: ['deu ruim lá dentro'] }) });
+    const r = await rodar(['login'], { extensao: e, licenca: liberada() });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('deu ruim lá dentro');
+  });
+
+  it('pacote com contrato incompatível: recusa o comando em vez de rodar', async () => {
+    const r = await rodar(['hub', 'status'], {
+      licenca: liberada(),
+      importarExtensao: async () => ({ extensao: { ...extensaoFalsa(), contrato: 7 } }),
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('contrato 7');
+  });
+
+  it('workflow step: com o pacote o envio automático roda depois do passo gravado', async () => {
+    const e = extensaoFalsa();
+    const c = contexto();
+    await init(c, { dryRun: false });
+    const r = await rodar(
+      ['workflow', 'step', 'item-1', 'E0', 'requested', '--agent', 'arquiteto'],
+      { extensao: e },
+      c,
+    );
+    expect(r.code, r.err).toBe(0);
+    expect(e.chamadas).toEqual(['envio']);
+  });
+});
+
+describe('portões novos: compartilhar pacote na empresa (ADR-0054)', () => {
+  it('package sign pede o recurso pacotes-da-empresa; package new e check continuam grátis', async () => {
+    const pedidos: string[] = [];
+    const sign = await rodar(['package', 'sign', 'pasta'], { extensao: null, licenca: negada(pedidos) });
+    expect(sign.code).toBe(1);
+    expect(pedidos).toEqual(['pacotes-da-empresa']);
+    const livre: string[] = [];
+    await rodar(['package', 'check', 'pasta'], { extensao: null, licenca: negada(livre) });
+    expect(livre).toEqual([]);
+  });
+
+  it('search no catálogo próprio pede licença; no oficial não', async () => {
+    const config = (repository: string) => ({
+      configVersion: 0,
+      catalog: { repository, repositoryId: '1', workflow: 'assinar-catalogo.yml' },
+    });
+    const c = contexto();
+    await init(c, { dryRun: false });
+    const base = JSON.parse(await c.arquivos.read('.harness/config.json'));
+    const proprio: string[] = [];
     await c.arquivos.gravar(
-      '.harness/audit-hub.json',
+      '.harness/config.json',
+      JSON.stringify({ ...base, catalog: config('https://github.com/acme/catalogo').catalog }),
+    );
+    const r = await rodar(['search', 'x'], { extensao: null, licenca: negada(proprio) }, c);
+    expect(r.code).toBe(1);
+    expect(proprio).toEqual(['pacotes-da-empresa']);
+    const oficial: string[] = [];
+    await c.arquivos.gravar(
+      '.harness/config.json',
       JSON.stringify({
-        auditHubVersion: 0,
-        repo: 'api',
-        auto: 'after-gate',
-        destination: { kind: 'server', url: 'https://hub.empresa.com' },
+        ...base,
+        catalog: config('https://github.com/educarvalhoo/ez-ai-catalogo').catalog,
       }),
     );
-    const destinos: string[] = [];
-    const deps: Partial<Dependencias> = {
-      abrirHubRemoto: async (d) => {
-        destinos.push(d.destination.kind);
-        return hub;
-      },
-    };
-    await ateG3(c);
-    const g3 = await executar(['workflow', 'step', 'x', 'G3', 'verified', '--agent', 'human'], c, {
-      ...deps,
-      perguntarNoTerminal: async () => 'x',
+    await rodar(['search', 'x'], { extensao: null, licenca: negada(oficial) }, c);
+    expect(oficial).toEqual([]);
+  });
+});
+
+describe('hooks de sessão e o pacote de empresa', () => {
+  const sessao = (c: Contexto, extra: Partial<Dependencias>) =>
+    executarHookDeSessao('session-start', c, {
+      pastaDoEstado: null,
+      ultimaAtualizacao: null,
+      atualizarOficiais: async () => ({ code: 0, output: [], erros: [] }),
+      ...extra,
     });
-    expect(g3.c, g3.err).toBe(0);
-    expect(g3.out).toContain('envio automático ao hub');
-    expect(destinos).toEqual(['server']);
-    expect((await verificarHub(h)).code).toBe(0);
-    const ship = await executar(['audit', 'ship'], c, deps);
-    expect(ship.c, ship.err).toBe(0);
-    expect(ship.out).toContain('Nada novo');
-    // Destino quebrado: o G3 já gravado não é desfeito; só avisa.
-    const falho: Partial<Dependencias> = {
-      abrirHubRemoto: async () => {
-        throw new Error('rede fora');
-      },
-    };
-    const c2 = await projeto();
-    await c2.arquivos.gravar('.harness/audit-hub.json', await c.arquivos.read('.harness/audit-hub.json'));
-    await ateG3(c2);
-    const r2 = await executar(['workflow', 'step', 'x', 'G3', 'verified', '--agent', 'human'], c2, {
-      ...falho,
-      perguntarNoTerminal: async () => 'x',
-    });
-    expect(r2.c).toBe(0);
-    expect(r2.err).toContain('o envio automático ao hub falhou (rede fora)');
-    await c2.arquivos.gravar('.harness/audit-hub.json', '{"auditHubVersion":0}');
-    expect((await executar(['audit', 'ship'], c2)).err).toContain('.harness/audit-hub.json');
-    const c3 = await projeto();
-    expect((await executar(['audit', 'ship'], c3)).err).toContain('--hub <clone-do-hub> --repo <nome>');
-    expect((await executar(['audit', 'ship', '--hub', 'x'], c3)).err).toContain('--hub precisa de --repo');
+
+  it('sem pacote e sem hub configurado: silêncio (o núcleo grátis não incomoda)', async () => {
+    const r = await sessao(contexto(), { extensao: null });
+    expect(r).toEqual({ code: 0, output: [], erros: [] });
   });
 
-  it('hub token e hub dashboard pela CLI; login sem provedor explica o que falta', async () => {
-    const hub = arquivosEmMemoria();
-    const h = { arquivos: hub, relogio: relogioFixo(), harness: '0.0.0' };
-    await iniciarHub(h, 'empresa', false);
-    const deps: Partial<Dependencias> = { criarArquivosDe: async () => hub };
-    const c = await projeto();
-    const tok = await executar(['hub', 'token', 'ana', '--role', 'ship'], c, deps);
-    expect(tok.c).toBe(0);
-    expect(tok.out).toContain('"roles":["ship"]');
-    const painel = await executar(['hub', 'dashboard', '--output', 'p.html'], c, deps);
-    expect(painel.c, painel.err).toBe(0);
-    expect(await hub.read('p.html')).toContain('Painel de governança de IA');
-    expect((await executar(['hub', 'serve'], c, deps)).err).toContain('--config');
-    expect((await executar(['login'], c)).err).toContain('--issuer');
+  it('sem pacote, mas com o envio configurado: avisa que está parado (e sai com 0)', async () => {
+    const c = contexto();
+    await c.arquivos.gravar('.harness/audit-hub.json', '{}');
+    const r = await sessao(c, { extensao: null });
+    expect(r.code).toBe(0);
+    expect(r.erros.join()).toContain('envio automático ao hub está parado');
   });
 
-  it('token para o servidor: variável de ambiente, ou login ainda válido', async () => {
-    const cfg = {
-      auditHubVersion: 0 as const,
-      repo: 'api',
-      auto: 'off' as const,
-      destination: { kind: 'server' as const, url: 'https://hub' },
-    };
-    expect(await tokenParaOServidor(cfg, { EZ_AI_HUB_TOKEN: 'abc' })).toBe('abc');
-    await expect(tokenParaOServidor(cfg, {})).rejects.toThrow(/EZ_AI_HUB_TOKEN/);
-    await expect(
-      tokenParaOServidor({ ...cfg, oidc: { issuer: 'https://login.nao-existe.example', clientId: 'x' } }, {}),
-    ).rejects.toThrow(/ez-ai login/);
+  it('com o pacote: sincroniza e soma os lembretes dele', async () => {
+    const e = extensaoFalsa();
+    const r = await sessao(contexto(), { extensao: e });
+    expect(e.chamadas).toEqual(['sync']);
+    expect(r.output).toContain('lembrete do pacote');
+  });
+
+  it('pacote que não carrega (erro dentro dele) avisa em vez de calar', async () => {
+    const r = await sessao(contexto(), {
+      importarExtensao: async () => {
+        throw new Error('boom');
+      },
+    });
+    expect(r.code).toBe(0);
+    expect(r.erros.join()).toContain('boom');
   });
 });

@@ -13,6 +13,7 @@ export const RECURSOS = [
   'chave-externa',
   'relatorio-assinado',
   'pacotes-de-conformidade',
+  'pacotes-da-empresa',
 ] as const;
 export type Recurso = (typeof RECURSOS)[number];
 
