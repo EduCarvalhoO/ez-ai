@@ -52,11 +52,24 @@ export function criarArquivosAlterados(
           : `a base "${base}" não existe neste repositório.`,
       );
     }
-    const [commitados, locais, novos] = await Promise.all([
-      executor(['diff', '--name-only', '--relative', '-z', `${escolhida}...HEAD`, '--'], raiz),
-      executor(['diff', '--name-only', '--relative', '-z', 'HEAD', '--'], raiz),
-      executor(['ls-files', '--others', '--exclude-standard', '-z', '--'], raiz),
-    ]);
+    let commitados: string;
+    let locais: string;
+    let novos: string;
+    try {
+      // --no-renames: um arquivo renomeado aparece com o caminho antigo (apagado) e o novo, nunca só o novo.
+      [commitados, locais, novos] = await Promise.all([
+        executor(['diff', '--name-only', '--no-renames', '--relative', '-z', `${escolhida}...HEAD`, '--'], raiz),
+        executor(['diff', '--name-only', '--no-renames', '--relative', '-z', 'HEAD', '--'], raiz),
+        executor(['ls-files', '--others', '--exclude-standard', '-z', '--'], raiz),
+      ]);
+    } catch (erro) {
+      const msg = erro instanceof Error ? erro.message : String(erro);
+      throw new Error(
+        /no merge base/i.test(msg)
+          ? `sem ancestral comum com "${escolhida}" (clone raso?). Rode "git fetch --unshallow" ou informe --changed <arquivos>.`
+          : 'o git não conseguiu listar as mudanças (veja se esta pasta é um repositório git). Informe --changed <arquivos> como alternativa.',
+      );
+    }
     return [...new Set([...caminhos(commitados), ...caminhos(locais), ...caminhos(novos)])].sort();
   };
 }

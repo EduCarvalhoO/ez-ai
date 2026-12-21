@@ -112,6 +112,7 @@ export const DESTINOS_PROTEGIDOS = [
   '**/CLAUDE.md',
   '**/CLAUDE.local.md',
   '**/AGENTS.md',
+  '**/GEMINI.md',
 ] as const;
 
 /**

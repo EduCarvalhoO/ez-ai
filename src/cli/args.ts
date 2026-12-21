@@ -69,7 +69,7 @@ export const USO = [
   '  scan [<login/pacote>|<pasta>] [--block low|medium|high]',
   '                                        varre o conteúdo dos pacotes atrás de Unicode oculto, comando remoto, URL de exfiltração, frontmatter perigoso e injeção de instrução; só avisa, salvo com --block ou "scan.blockFrom" na configuração (offline)',
   '  import [--package <login/nome>] [--output <pasta>]',
-  '                                        lê CLAUDE.md, .cursorrules, .github/copilot-instructions.md e AGENTS.md e grava uma proposta de pacote local (nunca sobrescreve; --dry-run só mostra)',
+  '                                        lê CLAUDE.md, .cursorrules, .github/copilot-instructions.md, AGENTS.md e GEMINI.md e grava uma proposta de pacote local (nunca sobrescreve; --dry-run só mostra)',
   '  quality [<login/pacote>|<pasta>] [--strict] [--json]',
   '                                        confere agentes, skills e scripts contra o checklist de qualidade (descrição com gatilho, tamanho, tools, model, Gotchas, --help nos scripts); erro tranca, --strict tranca também por aviso (offline)',
   '  search <termo...> [--limit <n>]',
@@ -318,7 +318,14 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--with' && valor !== undefined && cmd === 'setup')
       com = (resto[++i] ?? '').split(',').filter(Boolean);
     else if (a === '--environments' && valor !== undefined && (cmd === 'init' || cmd === 'setup'))
-      ambientes = [...new Set((resto[++i] ?? '').split(',').map((n) => APELIDOS_DE_AMBIENTE[n.trim()] ?? n))];
+      ambientes = [
+        ...new Set(
+          (resto[++i] ?? '')
+            .split(',')
+            .map((n) => n.trim())
+            .map((n) => (Object.hasOwn(APELIDOS_DE_AMBIENTE, n) ? (APELIDOS_DE_AMBIENTE[n] ?? n) : n)),
+        ),
+      ];
     else if (a === '--range' && valor !== undefined && cmd === 'add') versao = resto[++i];
     else if (a === '--approve' && valor !== undefined && instala) aprovar.push(resto[++i] ?? '');
     else if (a === '--details' && (cmd === 'plan' || instala)) detalhes = true;

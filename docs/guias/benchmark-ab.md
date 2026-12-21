@@ -17,7 +17,7 @@ Para medir o ganho do ez-ai: a mesma tarefa feita com o workflow (grupo A) e sem
 4. **Mesma régua nos dois grupos**, anotada numa tabela por tarefa e grupo:
    - critérios de aceite da tarefa atendidos (sim ou não, cada um);
    - `npm test` passou, no fim, na primeira tentativa (sim ou não);
-   - tokens: rode `node dist/cli/index.js usage <transcript.jsonl>` no transcript da sessão (fica em `C:\Users\<você>\.claude\projects\...`);
+   - tokens: rode `node <pasta do grupo A>\dist\cli\index.js usage <transcript.jsonl>` no transcript da sessão (fica em `C:\Users\<você>\.claude\projects\...`);
    - minutos totais e quantas vezes você precisou intervir;
    - achados de revisão: rode a mesma revisão de código (`/code-review`) nos dois resultados e conte os problemas reais.
 5. **Rode cada tarefa duas vezes por grupo, se der**, para ver variação (uma execução só não prova nada).
@@ -49,7 +49,7 @@ Tarefa `itens-parados-alerta`: pedido propositalmente vago, com 7 critérios que
 
 ### Passo a passo da rodada 4 (Sprint 37)
 O pedido e os 7 critérios estão em `benchmark/tasks.json` (tarefa `itens-parados-alerta`); as respostas da clarificação, já escritas, em [`benchmark/rodada-4-respostas.md`](../../benchmark/rodada-4-respostas.md). A execução precisa dos seus cliques em G1 e G3, por isso não roda sozinha. Para cada uma das 2 execuções por grupo:
-1. Pasta: `D:\WorkSpace\harness-ai`. Terminal: PowerShell. Rode `git rev-parse HEAD` e anote o commit; depois `git worktree add .tmp\r4-<grupo>-<n> <commit>` (grupo `a` ou `b`, n = 1 ou 2) e `cd .tmp\r4-<grupo>-<n>`; no grupo A rode também `npm ci; npm run build`. Esperado: pasta limpa no mesmo commit.
+1. Pasta: `D:\WorkSpace\harness-ai`. Terminal: PowerShell. Rode `git rev-parse HEAD` e anote o commit; depois `git worktree add .tmp\r4-<grupo>-<n> <commit>` (grupo `a` ou `b`, n = 1 ou 2) e `cd .tmp\r4-<grupo>-<n>`; **nos dois grupos apague `benchmark\` e a seção "Passo a passo da rodada 4" deste guia dentro da pasta da execução** (`Remove-Item -Recurse benchmark`), para a IA não achar as respostas prontas nem o critério; no grupo A rode também `npm ci; npm run build`. Esperado: pasta limpa no mesmo commit.
 2. Grupo A: `node dist/cli/index.js init`, instale o `workflow-feature`, abra o Claude Code nessa pasta e peça exatamente o texto de `request` da tarefa. Quando o agente rodar `workflow clarify` (use `--domain`), responda só com as respostas prontas; anote a nota inicial, as rodadas e a nota final. Aprove G1 e G3 pelo clique.
 3. Grupo B: abra o Claude Code na pasta do grupo B (sem `.harness/`) e peça o mesmo texto. Não dê nenhuma das respostas prontas.
 4. No fim de cada execução: `node dist/cli/index.js usage <transcript.jsonl>` (tokens) e conte quantos dos 7 critérios o resultado cumpre sem o pedido tê-los dito.

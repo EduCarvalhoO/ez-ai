@@ -27,7 +27,7 @@ Gerado das declarações dos adapters. "Projeta" = o ez-ai escreve o componente 
 | agent | nativo, projeta | parcial, projeta | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
 | skill | nativo, projeta | nativo, projeta | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
 | hook | nativo, projeta | parcial, não projeta (aviso) | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
-| mcp | nativo, projeta | nativo, não projeta (aviso) | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
+| mcp | nativo, projeta | nativo, não projeta (aviso) | ausente, não projeta (aviso) | nativo, não projeta (aviso) |
 | policy | ausente, interno | ausente, interno | ausente, interno | ausente, interno |
 
 ## 3. Garantia de uma regra de policy

@@ -28,6 +28,24 @@ async function ler(ctx: Contexto, caminho: string): Promise<string | undefined> 
   }
 }
 
+type Leitura =
+  | { readonly tipo: 'ausente' }
+  | { readonly tipo: 'ilegivel' }
+  | { readonly tipo: 'ok'; readonly texto: string };
+
+/** Como `ler`, mas separa arquivo ausente de arquivo que existe e não pôde ser lido (UTF-8 inválido, link, grande demais). */
+async function lerComEstado(ctx: Contexto, caminho: string): Promise<Leitura> {
+  if (problemaNoCaminhoDoProjeto(caminho)) return { tipo: 'ilegivel' };
+  try {
+    return { tipo: 'ok', texto: await ctx.arquivos.read(caminho) };
+  } catch (erro: unknown) {
+    const codigo = typeof erro === 'object' && erro !== null && 'code' in erro ? erro.code : undefined;
+    return codigo === 'ENOENT' || codigo === 'ENOTDIR' ? { tipo: 'ausente' } : { tipo: 'ilegivel' };
+  }
+}
+
+const PRINCIPIOS_ILEGIVEIS = `${CAMINHO_DOS_PRINCIPIOS} existe mas não pôde ser lido (precisa ser texto UTF-8 comum, sem link simbólico). Salve-o de novo como UTF-8.`;
+
 const rodadasDe = (eventos: readonly EventoDeAuditoria[], item: string): number =>
   eventos.filter(
     (e) =>
@@ -176,7 +194,9 @@ export async function rastrearSpec(ctx: Contexto, item: string): Promise<Resulta
 
 /** `workflow principles`: valida `specs/principios.md` e lista os princípios para o revisor conferir no diff. */
 export async function verificarPrincipios(ctx: Contexto): Promise<ResultadoDoComando> {
-  const texto = await ler(ctx, CAMINHO_DOS_PRINCIPIOS);
+  const lidoP = await lerComEstado(ctx, CAMINHO_DOS_PRINCIPIOS);
+  if (lidoP.tipo === 'ilegivel') return falha(PRINCIPIOS_ILEGIVEIS);
+  const texto = lidoP.tipo === 'ok' ? lidoP.texto : undefined;
   if (texto === undefined) {
     return falha(
       `não encontrei ${CAMINHO_DOS_PRINCIPIOS}. Passo a passo, na pasta do projeto (${ctx.arquivos.raiz}):`,
@@ -213,8 +233,9 @@ export async function analisarItem(
         .join(', ')}. Crie-os e rode: ez-ai workflow analyze ${escaparInvisiveis(item)}`,
     );
   }
-  const textoDosPrincipios = await ler(ctx, CAMINHO_DOS_PRINCIPIOS);
-  const principios = textoDosPrincipios === undefined ? [] : lerPrincipios(textoDosPrincipios).principios;
+  const lidoP = await lerComEstado(ctx, CAMINHO_DOS_PRINCIPIOS);
+  if (lidoP.tipo === 'ilegivel') return falha(PRINCIPIOS_ILEGIVEIS);
+  const principios = lidoP.tipo === 'ok' ? lerPrincipios(lidoP.texto).principios : [];
   const laudo = analisarCoerencia({
     spec,
     plano,
@@ -251,11 +272,12 @@ export async function conferirSpecDoG1(
   cfg: ConfiguracaoDoWorkflow,
   modo: ModoDeWorkflow,
 ): Promise<string[]> {
-  if (!NOME_DO_ITEM.test(item) || !ehModo(modo)) return [];
-  // Princípios do projeto (ADR-0055): se o arquivo existe, precisa estar válido para o G1 seguir.
-  const principios = await ler(ctx, CAMINHO_DOS_PRINCIPIOS);
-  if (principios !== undefined) {
-    const p = lerPrincipios(principios).problemas;
+  // Princípios do projeto (ADR-0055): se o arquivo existe, precisa estar legível e válido para o G1 seguir. Vem antes
+  // de qualquer saída antecipada, para o nome do item não desligar a trava.
+  const principios = await lerComEstado(ctx, CAMINHO_DOS_PRINCIPIOS);
+  if (principios.tipo === 'ilegivel') return [`G1 recusado: ${PRINCIPIOS_ILEGIVEIS}`];
+  if (principios.tipo === 'ok') {
+    const p = lerPrincipios(principios.texto).problemas;
     if (p.length > 0) {
       return [
         `G1 recusado: ${CAMINHO_DOS_PRINCIPIOS} está inválido. Rode: ez-ai workflow principles`,
@@ -263,6 +285,7 @@ export async function conferirSpecDoG1(
       ];
     }
   }
+  if (!NOME_DO_ITEM.test(item) || !ehModo(modo)) return [];
   const spec = cfg.spec ?? SPEC_PADRAO;
   const caminho = caminhoDaSpec(item, 'spec');
   const texto = await ler(ctx, caminho);

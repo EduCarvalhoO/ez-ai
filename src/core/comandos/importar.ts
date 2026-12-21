@@ -79,7 +79,7 @@ export async function importar(ctx: Contexto, opcoes: OpcoesDeImport): Promise<R
       code: 1,
       output: [],
       erros: [
-        'nenhuma instrução para importar: não achei CLAUDE.md, .cursorrules, .github/copilot-instructions.md nem AGENTS.md com conteúdo.',
+        'nenhuma instrução para importar: não achei CLAUDE.md, .cursorrules, .github/copilot-instructions.md, AGENTS.md nem GEMINI.md com conteúdo.',
       ],
     };
   }

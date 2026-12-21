@@ -11,7 +11,7 @@ export const adapterGeminiCli: Adapter = criarAdapter({
     agent: { suporte: 'ausente', projeta: false },
     skill: { suporte: 'ausente', projeta: false },
     hook: { suporte: 'ausente', projeta: false },
-    mcp: { suporte: 'ausente', projeta: false },
+    mcp: { suporte: 'nativo', projeta: false },
     policy: { suporte: 'ausente', projeta: false, interno: true },
   },
   avisosGerais: [

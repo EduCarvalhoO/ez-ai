@@ -38,7 +38,8 @@ export interface LaudoDaAnalise {
   readonly achados: readonly AchadoDeAnalise[];
 }
 
-const CAMINHO = /`([^`\s]+)`/g;
+const CAMINHO = /`([^`\n]{1,200})`/g;
+const ARQUIVO_SEM_EXTENSAO = /^(Dockerfile|Makefile|Jenkinsfile|Procfile|Gemfile|Rakefile|LICENSE)$/;
 const ARQUIVO_DE_TESTE = /(\.test\.|\.spec\.|_test\.|(^|\/)test_[^/]*$|(^|\/)(test|tests|__tests__)\/)/;
 const SO_DOCUMENTO = /^(docs\/|specs\/|\.tmp\/|README|CHANGELOG|LICENSE|package-lock\.json$)/i;
 const ARQUIVO_GERADO = /(^|\/)(dist|node_modules|coverage)\//;
@@ -49,24 +50,51 @@ const normaliza = (c: string): string => c.replaceAll('\\', '/').replace(/^\.\//
 /** Caminhos entre crases que parecem arquivo ou pasta (têm `/` ou extensão). */
 function caminhosDe(linha: string): string[] {
   return [...linha.matchAll(CAMINHO)]
-    .map((m) => normaliza(m[1] ?? ''))
-    .filter((c) => (c.includes('/') || /\.[A-Za-z0-9]{1,5}$/.test(c)) && !/^(https?:|-)/.test(c) && !/\s/.test(c));
+    .map((m) => normaliza((m[1] ?? '').trim()).replace(/\/\*\*?$/, '/'))
+    .filter(
+      (c) =>
+        c !== '' &&
+        !/^(https?:|-)/.test(c) &&
+        !/[<>|;&$]/.test(c) &&
+        // Espaço só é aceito em caminho com pasta ("docs/meu guia.md"); comando entre crases ("npm run x") fica de fora.
+        (/\s/.test(c) ? c.includes('/') : true) &&
+        (c.includes('/') || /\.[A-Za-z0-9]{1,5}$/.test(c) || ARQUIVO_SEM_EXTENSAO.test(c)),
+    );
 }
 
-/** O caminho citado cobre o arquivo alterado: igual, ou pasta (termina em `/`) que o contém. */
+/** O caminho citado cobre o arquivo alterado: igual, ou pasta (com ou sem `/` final) que o contém. */
 const cobre = (citado: string, alterado: string): boolean =>
-  citado === alterado || (citado.endsWith('/') && alterado.startsWith(citado));
+  citado === alterado || alterado.startsWith(`${citado.replace(/\/$/, '')}/`);
+
+const ehTeste = (c: string): boolean => ARQUIVO_DE_TESTE.test(c);
 
 const criteriosDa = (texto: string): string[] => [...new Set([...texto.matchAll(AC)].map((m) => `AC-${m[1]}`))];
 
 /** Linhas (com continuação indentada) agrupadas por critério citado nelas. */
 function linhasPorCriterio(texto: string): Map<string, string[]> {
   const mapa = new Map<string, string[]>();
-  let anterior: string[] = [];
+  let dono: string[] = [];
+  let recuoDoDono = 0;
   for (const l of texto.split(/\r?\n/)) {
-    const ids = /^\s{2,}\S/.test(l) && !/^\s*[-*+\d]/.test(l) ? anterior : criteriosDa(l);
-    anterior = ids;
-    for (const id of ids) mapa.set(id, [...(mapa.get(id) ?? []), l]);
+    if (l.trim() === '') continue;
+    const recuo = l.length - l.trimStart().length;
+    const proprios = criteriosDa(l);
+    let ids: string[];
+    if (proprios.length > 0) {
+      dono = proprios;
+      recuoDoDono = recuo;
+      ids = proprios;
+    } else if (dono.length > 0 && recuo > recuoDoDono) {
+      ids = dono; // sub-item ou continuação: herda o critério da linha-mãe
+    } else {
+      dono = [];
+      ids = [];
+    }
+    for (const id of ids) {
+      const lista = mapa.get(id);
+      if (lista === undefined) mapa.set(id, [l]);
+      else lista.push(l);
+    }
   }
   return mapa;
 }
@@ -79,14 +107,21 @@ export function analisarCoerencia(e: EntradaDaAnalise): LaudoDaAnalise {
   const alterados = e.alterados.map(normaliza).filter((c) => !ARQUIVO_GERADO.test(c));
   const codigo = alterados.filter((c) => !ARQUIVO_DE_TESTE.test(c) && !SO_DOCUMENTO.test(c));
   const testesAlterados = alterados.filter((c) => ARQUIVO_DE_TESTE.test(c));
-  const criterios = criteriosDa(e.spec);
-  const conhecidos = new Set(criterios);
+  // Critérios vêm da seção de critérios de aceitação; sem seção, da spec inteira.
+  const secaoDeCriterios = corpoDa(blocos(e.spec), /criterio|aceit/);
+  const criterios = criteriosDa(secaoDeCriterios === undefined ? e.spec : secaoDeCriterios.join('\n'));
+  const conhecidos = new Set(criteriosDa(e.spec));
+  if (criterios.length === 0) {
+    add('erro', 'criterio-desconhecido', 'a spec não tem nenhum critério AC-n. Escreva os critérios de aceitação.');
+  }
 
   const doPlano = linhasPorCriterio(e.plano);
   const dasTarefas = linhasPorCriterio(e.tarefas);
-  const citadosPorCriterio = (id: string): string[] => [
-    ...new Set([...(doPlano.get(id) ?? []), ...(dasTarefas.get(id) ?? [])].flatMap(caminhosDe)),
-  ];
+  // O plano promete o código; as tarefas só entram quando o plano não diz nada sobre o critério.
+  const citadosPorCriterio = (id: string): string[] => {
+    const noPlano = [...new Set((doPlano.get(id) ?? []).flatMap(caminhosDe))];
+    return noPlano.length > 0 ? noPlano : [...new Set((dasTarefas.get(id) ?? []).flatMap(caminhosDe))];
+  };
 
   for (const id of new Set([...doPlano.keys(), ...dasTarefas.keys()])) {
     if (!conhecidos.has(id))
@@ -103,7 +138,9 @@ export function analisarCoerencia(e: EntradaDaAnalise): LaudoDaAnalise {
       );
       continue;
     }
-    const alteradosDoCriterio = citados.filter((c) => alterados.some((a) => cobre(c, a)));
+    // Só vale como cumprido o caminho citado cujo arquivo mudou; mudar apenas um teste não cumpre promessa de código.
+    const cumpre = (c: string): boolean => alterados.some((a) => cobre(c, a) && (ehTeste(c) || !ehTeste(a)));
+    const alteradosDoCriterio = citados.filter(cumpre);
     if (alteradosDoCriterio.length === 0) {
       add(
         'erro',
@@ -114,9 +151,14 @@ export function analisarCoerencia(e: EntradaDaAnalise): LaudoDaAnalise {
       for (const c of citados.filter((x) => !alteradosDoCriterio.includes(x))) {
         add('aviso', 'plano-fora-do-diff', `${id}: o plano cita \`${c}\`, que não mudou.`);
       }
-      // Código do critério mudou: precisa de teste que cite o AC-n.
+      // Código (não só documento) do critério mudou: precisa de teste que cite o AC-n.
+      const mudouCodigo = alterados.some(
+        (a) => !ehTeste(a) && !SO_DOCUMENTO.test(a) && citados.some((c) => cobre(c, a)),
+      );
       const testesDoCriterio = e.testes.filter((t) => new RegExp(`\\b${id}\\b`).test(t.texto));
-      if (testesDoCriterio.length === 0) {
+      if (!mudouCodigo) {
+        // critério só de documentação: não exige teste
+      } else if (testesDoCriterio.length === 0) {
         add('erro', 'criterio-sem-teste', `${id}: o código mudou, mas nenhum teste do item cita ${id}.`);
       } else if (!testesDoCriterio.some((t) => testesAlterados.some((a) => cobre(normaliza(t.caminho), a)))) {
         add(
@@ -143,6 +185,13 @@ export function analisarCoerencia(e: EntradaDaAnalise): LaudoDaAnalise {
   // Fora de escopo da spec tocado no diff.
   const fora = corpoDa(blocos(e.spec), /fora de escopo|nao objetivos|nao inclui/) ?? [];
   const foraCitados = fora.flatMap(caminhosDe);
+  if (fora.some((l) => l.trim() !== '') && foraCitados.length === 0) {
+    add(
+      'aviso',
+      'fora-de-escopo',
+      'a seção "fora de escopo" não cita nenhum caminho entre crases (ex.: `src/legado/`), então não dá para conferir o diff contra ela.',
+    );
+  }
   for (const a of alterados) {
     const casado = foraCitados.find((x) => cobre(x, a));
     if (casado) add('erro', 'fora-de-escopo', `\`${a}\` mudou, mas a spec declara \`${casado}\` fora de escopo.`);
