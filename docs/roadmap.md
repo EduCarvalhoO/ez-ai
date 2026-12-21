@@ -395,3 +395,9 @@ Decisão: G1 aprovado pelo Eduardo na mensagem que abriu a thread ("se o cara co
 - 2026-12-19: o G1 só pode ser registrado por pessoa; como o Eduardo dispensou a espera, ele precisa rodar `ez-ai workflow step sprint-23 G1 verified --agent eduardo` para o log refletir isso.
 
 Fora da sprint (decidido): paralelismo em worktrees (t5-B: segue sequencial), embeddings (p1-B/x4), fine-tuning (x1). Mensagem de posicionamento "evidência e conformidade" (t6 A) orienta a documentação, sem código.
+
+### Sprint 37: SDD mais forte (ADR-0055)
+Pedido do Eduardo em 2026-12-21, para fechar as lacunas frente ao Spec Kit antes da reunião com o sócio. Spec em [`specs/sprint-37-sdd/`](../specs/sprint-37-sdd/spec.md).
+1. **Entregue:** `specs/principios.md` (`P-n`) validado por `ez-ai workflow principles`, com o G1 recusado se o arquivo for inválido; `ez-ai workflow analyze <item>` (spec, plano e tarefas contra o código alterado no git); `workflow clarify --domain` (perguntas de negócio opcionais, fora da nota); adapter `gemini-cli` (`GEMINI.md`) e apelidos `codex` e `cursor` para `agents-md`.
+2. **Preparado, não executado:** rodada 4 do benchmark ([passo a passo](guias/benchmark-ab.md), respostas prontas em `benchmark/rodada-4-respostas.md`); precisa dos cliques de G1 e G3 do Eduardo.
+3. **Pendente:** adapters nativos de Cursor e Gemini CLI com prova manual, princípio com verificação automática, instruções novas no pacote `workflow-feature` (publicação assinada), specs vivas em projetos antigos.

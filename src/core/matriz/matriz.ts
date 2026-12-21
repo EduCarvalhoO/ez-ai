@@ -97,6 +97,7 @@ const NOME_DO_AMBIENTE: Readonly<Record<string, string>> = {
   'claude-code': 'Claude Code',
   copilot: 'GitHub Copilot (VS Code)',
   'agents-md': 'AGENTS.md (Codex, Cursor e outros)',
+  'gemini-cli': 'Gemini CLI (GEMINI.md)',
 };
 
 const celula = (c: { readonly bloqueia: Bloqueia; readonly nota: string }): string =>
