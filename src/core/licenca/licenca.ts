@@ -51,10 +51,18 @@ export interface ChavePublicaDaLicenca {
 
 /**
  * Chaves públicas do servidor de licenças, embutidas na CLI. Lista para permitir rotação: a nova entra antes de a
- * antiga sair. Vazia até o Eduardo gerar o par (`node scripts/gerar-chave-de-licenca.mjs`, runbook do servidor):
- * sem chave, nenhuma licença é aceita e os recursos pagos ficam parados (falha fechada).
+ * antiga sair. A chave `k1` foi gerada em 2026-12-22 (`node scripts/gerar-chave-de-licenca.mjs`, runbook do servidor);
+ * a privada fica só com o Eduardo e no servidor de licenças. Sem nenhuma chave na lista, nenhuma licença seria aceita
+ * e os recursos pagos ficariam parados (falha fechada).
  */
-export const CHAVES_PUBLICAS_DA_LICENCA: readonly ChavePublicaDaLicenca[] = [];
+export const CHAVES_PUBLICAS_DA_LICENCA: readonly ChavePublicaDaLicenca[] = [
+  {
+    kid: 'k1',
+    pem: `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAREebPogDg86/LuTPT/oWMb/cYLvBl+Ayo8HQcxB9Nww=
+-----END PUBLIC KEY-----`,
+  },
+];
 
 function emBase64Url(buffer: Buffer): string {
   return buffer.toString('base64url');
