@@ -144,6 +144,9 @@ export async function garantirPacotes(
     dryRun: opcoes.dryRun,
   });
   if (r.code !== 0) {
+    // Se a falha foi edição à mão, a dica de acesso ao repositório confunde: o passo a passo certo já veio no erro.
+    const editadoAMao = r.erros.some((x) => x.includes('editados à mão'));
+    if (editadoAMao) return { code: 1, output: r.output, erros: [...r.erros] };
     return {
       code: 1,
       output: r.output,
