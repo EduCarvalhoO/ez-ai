@@ -36,7 +36,10 @@ export type ExecutorDeGit = (
 ) => Promise<string>;
 
 const executar = promisify(execFile);
-const DECODIFICADOR = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+const DECODIFICADOR = new TextDecoder('utf-8', {
+  fatal: true,
+  ignoreBOM: true,
+});
 
 const TRAVAS = ['-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', '-c', 'core.hooksPath=/dev/null'];
 
@@ -46,13 +49,91 @@ const TRAVAS = ['-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always
  */
 export function ambienteDoGit(herdado: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const limpo = Object.fromEntries(Object.entries(herdado).filter(([k]) => !/^GIT_/i.test(k)));
-  return { ...limpo, GIT_ALLOW_PROTOCOL: 'https', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1' };
+  return {
+    ...limpo,
+    GIT_ALLOW_PROTOCOL: 'https',
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
+}
+
+/** Ajudantes de credencial aceitos da configuração do sistema (ADR-0057): só estes nomes, nunca caminho nem shell. */
+const AJUDANTES_CONHECIDOS = new Set(['manager', 'manager-core', 'osxkeychain', 'wincred', 'libsecret']);
+
+/**
+ * Interpreta `git config --system --get-all credential.helper` (um valor por linha) como o git faria: valor vazio zera
+ * a lista; ficam só os ajudantes conhecidos. Forma `!comando`, caminho e nome desconhecido são descartados (ADR-0057).
+ */
+export function ajudantesDeCredencial(saida: string): string[] {
+  let lista: string[] = [];
+  // O git termina a saída com `\n`; o último pedaço vazio não é valor vazio.
+  for (const linha of saida.replace(/\n$/, '').split('\n')) {
+    const valor = linha.replace(/\r$/, '').trim();
+    if (valor === '') lista = [];
+    else if (AJUDANTES_CONHECIDOS.has(valor)) lista.push(valor);
+  }
+  return lista;
+}
+
+/** Argumentos `-c` que repõem os ajudantes do sistema (a lista do git é cumulativa; o vazio zera o resto). */
+export function argumentosDeCredencial(ajudantes: readonly string[]): string[] {
+  if (ajudantes.length === 0) return [];
+  return ['-c', 'credential.helper=', ...ajudantes.flatMap((a) => ['-c', `credential.helper=${a}`])];
+}
+
+let credenciaisDoSistema: Promise<string[]> | undefined;
+
+/**
+ * Lê uma vez só o ajudante de credencial da configuração do sistema (onde o Git para Windows põe o `manager`). Só esse
+ * valor entra; o resto da configuração do sistema continua ignorado (`GIT_CONFIG_NOSYSTEM`). Falha ao ler = sem ajudante.
+ */
+function lerCredenciaisDoSistema(): Promise<string[]> {
+  credenciaisDoSistema ??= (async () => {
+    try {
+      const env = ambienteDoGit(process.env);
+      delete env.GIT_CONFIG_NOSYSTEM;
+      const { stdout } = await executar('git', ['config', '--system', '--get-all', 'credential.helper'], {
+        env,
+        timeout: 10_000,
+      });
+      return ajudantesDeCredencial(stdout);
+    } catch {
+      return [];
+    }
+  })();
+  return credenciaisDoSistema;
+}
+
+/** Texto do erro do git: distingue falta de login das demais falhas, sem repetir a saída bruta (pode ter URL). */
+export function mensagemDeFalhaDoGit(stderr: string): string {
+  if (
+    /could not read (?:Username|Password)|terminal prompts disabled|Authentication failed|HTTP 40[13]|error: 40[13]/i.test(
+      stderr,
+    )
+  ) {
+    return (
+      'o GitHub pediu login e o ez-ai não encontrou credencial. Se o repositório é privado, entre no Git desta máquina ' +
+      '(`gh auth login` e depois `gh auth setup-git`, ou o Git Credential Manager) e tente de novo. ' +
+      'O GitHub responde igual para repositório privado sem acesso e para repositório inexistente; confira também o endereço.'
+    );
+  }
+  if (/Repository not found|repository '.*' not found/i.test(stderr)) {
+    return 'o GitHub não achou o repositório: ele não existe ou a sua conta não tem acesso (o GitHub responde igual nos dois casos). Confira o endereço e o login do Git.';
+  }
+  if (/Could not resolve host|unable to access|timed out|Connection (?:refused|reset)|SSL/i.test(stderr)) {
+    return 'o git não conseguiu falar com o servidor (rede, proxy ou certificado); confira a conexão e tente de novo.';
+  }
+  if (/couldn't find remote ref|not our ref|invalid ref|Remote branch/i.test(stderr)) {
+    return 'a versão pedida não existe no repositório; confira a tag.';
+  }
+  return 'o git falhou ao acessar o repositório (rede, login, repositório ou versão inexistente); confira a origem e a tag.';
 }
 
 /** Executor real: sem shell, sem prompt de credencial, só https. */
 export const executorDoSistema: ExecutorDeGit = async (argumentos, cwd, binario, entrada) => {
   try {
-    const processo = executar('git', [...TRAVAS, ...argumentos], {
+    const credencial = argumentosDeCredencial(await lerCredenciaisDoSistema());
+    const processo = executar('git', [...TRAVAS, ...credencial, ...argumentos], {
       ...(cwd ? { cwd } : {}),
       maxBuffer: MAXIMO_DE_BYTES_DO_PACOTE + 1024 * 1024,
       timeout: 120_000,
@@ -69,10 +150,12 @@ export const executorDoSistema: ExecutorDeGit = async (argumentos, cwd, binario,
     return stdout;
   } catch (erro: unknown) {
     const ausente = typeof erro === 'object' && erro !== null && 'code' in erro && erro.code === 'ENOENT';
+    const stderr =
+      typeof erro === 'object' && erro !== null && 'stderr' in erro ? String((erro as { stderr: unknown }).stderr) : '';
     throw new Error(
       ausente
         ? 'git não encontrado no PATH; instale o Git para resolver pacotes do GitHub.'
-        : 'o git falhou ao acessar o repositório (rede, repositório ou versão inexistente); confira a origem e a tag.',
+        : mensagemDeFalhaDoGit(stderr),
     );
   }
 };
@@ -125,7 +208,12 @@ export function entradasDaArvore(saida: string): EntradaDaArvore[] {
       // Com `-l` o tamanho vem alinhado à direita (vários espaços); árvore e submódulo mostram "-".
       const [modo = '', , sha = '', tamanho] = meta.split(/ +/);
       const n = tamanho === undefined ? Number.NaN : Number(tamanho);
-      return { modo, sha, caminho, ...(Number.isInteger(n) ? { tamanho: n } : {}) };
+      return {
+        modo,
+        sha,
+        caminho,
+        ...(Number.isInteger(n) ? { tamanho: n } : {}),
+      };
     });
   if (entradas.length > MAXIMO_DE_ARQUIVOS) {
     throw new Error(`o pacote tem mais de ${MAXIMO_DE_ARQUIVOS} arquivos; o harness recusa.`);

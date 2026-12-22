@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ambienteDoGit, blobsDoBatch, entradasDaArvore, shaDaTag, tagsDoLsRemote } from '../../src/plataforma/git.js';
+import {
+  ajudantesDeCredencial,
+  ambienteDoGit,
+  argumentosDeCredencial,
+  blobsDoBatch,
+  entradasDaArvore,
+  mensagemDeFalhaDoGit,
+  shaDaTag,
+  tagsDoLsRemote,
+} from '../../src/plataforma/git.js';
 import { criarGit, criarIdentidade } from '../../src/plataforma/index.js';
 
 const REPO = 'https://github.com/eduardo/revisao-ts';
@@ -195,5 +204,51 @@ describe('criarIdentidade', () => {
       }).atorAtual(),
     ).toBe('Nome');
     expect(await criarIdentidade(async () => '').atorAtual()).toBe('desconhecido');
+  });
+});
+
+describe('credencial do sistema (ADR-0057)', () => {
+  it('aceita só ajudantes conhecidos e descarta shell, caminho e desconhecidos', () => {
+    expect(ajudantesDeCredencial('manager\n')).toEqual(['manager']);
+    expect(ajudantesDeCredencial('manager\r\nosxkeychain\n')).toEqual(['manager', 'osxkeychain']);
+    expect(ajudantesDeCredencial('!rm -rf ~\n/tmp/x\nC:/x/git-credential-x.exe\nstore\n')).toEqual([]);
+    expect(ajudantesDeCredencial('')).toEqual([]);
+  });
+
+  it('valor vazio zera os anteriores, como no git', () => {
+    expect(ajudantesDeCredencial('wincred\n\nmanager\n')).toEqual(['manager']);
+    expect(ajudantesDeCredencial('manager\n\n')).toEqual([]);
+  });
+
+  it('gera -c que zera e repõe só os ajudantes aceitos', () => {
+    expect(argumentosDeCredencial([])).toEqual([]);
+    expect(argumentosDeCredencial(['manager'])).toEqual([
+      '-c',
+      'credential.helper=',
+      '-c',
+      'credential.helper=manager',
+    ]);
+  });
+
+  it('o ambiente continua ignorando a configuração do sistema', () => {
+    expect(ambienteDoGit({}).GIT_CONFIG_NOSYSTEM).toBe('1');
+  });
+});
+
+describe('mensagemDeFalhaDoGit', () => {
+  it('fala em login quando o GitHub pediu usuário e não afirma se o repositório existe', () => {
+    const m = mensagemDeFalhaDoGit(
+      "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+    );
+    expect(m).toMatch(/pediu login/);
+    expect(m).toMatch(/gh auth setup-git/);
+    expect(m).toMatch(/privado sem acesso e para repositório inexistente/);
+  });
+
+  it('separa rede, versão inexistente e falha genérica', () => {
+    expect(mensagemDeFalhaDoGit('fatal: unable to access x: Could not resolve host: github.com')).toMatch(/rede/);
+    expect(mensagemDeFalhaDoGit("fatal: couldn't find remote ref abc")).toMatch(/não existe/);
+    expect(mensagemDeFalhaDoGit('remote: Repository not found.')).toMatch(/não existe ou a sua conta/);
+    expect(mensagemDeFalhaDoGit('')).toMatch(/falhou ao acessar/);
   });
 });
