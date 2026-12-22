@@ -1,5 +1,6 @@
 // Origens de pacote (D2, D3, D4 da ficha de configuração; ADR-0018): repositório do GitHub exato ou pasta local
 // dentro do projeto. Comuns à configuração e ao lockfile.
+import { compararTags } from '../resolucao/semver.js';
 import { problemaNoCaminho } from '../manifesto/caminhos.js';
 import { partesDoRepositorio } from '../manifesto/manifesto.js';
 import { CARACTERES_DE_CAMINHO, LIMITES } from '../manifesto/schema.js';
@@ -24,6 +25,29 @@ export const ORIGENS_OFICIAIS: readonly string[] = [
   'https://github.com/educarvalhoo/policy-iso27001',
   'https://github.com/educarvalhoo/policy-soc2',
 ];
+
+/**
+ * Vers?o m?nima de cada origem oficial (ADR-0059): o workflow-feature at? a 0.11.0 chama o comando antigo `ez-ai` nos
+ * hooks e nas instru??es; com o `ezproof` instalado o hook de pedido travaria tudo. Tags abaixo disto s?o ignoradas.
+ */
+export const VERSAO_MINIMA_DOS_OFICIAIS: Readonly<Record<string, string>> = {
+  'https://github.com/educarvalhoo/workflow-feature': '0.12.0',
+};
+
+/** Vers?o m?nima exigida da origem (vazia se n?o houver). */
+export function versaoMinimaDe(url: string): string | undefined {
+  return VERSAO_MINIMA_DOS_OFICIAIS[canonizarRepositorio(url)];
+}
+
+/** Tira as tags abaixo da vers?o m?nima da origem oficial; as demais origens passam inteiras. */
+export function tagsPermitidas(url: string, tags: readonly string[]): readonly string[] {
+  const minima = versaoMinimaDe(url);
+  if (minima === undefined) return tags;
+  return tags.filter((t) => {
+    const r = compararTags(t, `v${minima}`);
+    return r === undefined || r >= 0;
+  });
+}
 
 const PREFIXO_LOCAL = 'local:';
 

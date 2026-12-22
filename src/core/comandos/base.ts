@@ -6,6 +6,7 @@ import type { VerificadorDeAssinatura } from '../assinatura/assinatura.js';
 import { type ContextoDeAuditoria, registrarEvento } from '../auditoria/registro.js';
 import type { COMANDOS_DA_CLI } from '../auditoria/schema.js';
 import { type Configuracao, validarConfiguracao } from '../configuracao/configuracao.js';
+import { tagsPermitidas } from '../configuracao/origem.js';
 import type { ErroDeContrato } from '../contratos/resultado.js';
 import { hashDoConteudo } from '../lockfile/hash.js';
 import { arquivosParaHash } from '../lockfile/integridade.js';
@@ -174,7 +175,7 @@ export async function obterPacote(
   let commit = alvo.commit;
   let tag = alvo.tag;
   if (commit === undefined) {
-    const tags = await ctx.git.listarTags(origem.url);
+    const tags = tagsPermitidas(origem.url, await ctx.git.listarTags(origem.url));
     const achada = alvo.intervalo === undefined ? undefined : resolverVersao(alvo.intervalo, tags);
     if (!achada)
       throw new Error(`${nome}: nenhuma tag semver estável de ${origem.url} satisfaz "${alvo.intervalo ?? ''}".`);
