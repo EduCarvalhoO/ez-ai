@@ -62,6 +62,7 @@
 | [0054](0054-separar-o-codigo-pago-em-repositorio-privado.md) | Código pago em repositório privado (`@ez-ai/empresa`), carregado por ponto de extensão com versão de contrato; compartilhar pacote na empresa passa a exigir licença | Aceito |
 | [0055](0055-sdd-com-principios-analise-e-mais-ambientes.md) | SDD com princípios do projeto, `workflow analyze`, perguntas de domínio e adapter Gemini CLI | Aceito |
 | [0056](0056-analista-de-contexto-e-nota-minima-85.md) | Agente da E0 renomeado para `analista-de-contexto` (log antigo continua válido) e nota mínima da clarificação 85 em todos os modos | Aceito |
+| [0057](0057-login-do-git-do-sistema-para-repositorio-privado.md) | Repositório privado no Windows: só o ajudante de credencial do Git do sistema (lista fixa) é reaproveitado; plano B `gh auth setup-git` | Aceito |
 
 ## Decisões em aberto
 
