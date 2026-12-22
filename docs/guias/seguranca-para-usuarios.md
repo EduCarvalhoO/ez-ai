@@ -20,6 +20,8 @@ Para saber o que o EZProof garante, o que não garante e como reduzir risco ao i
 - Não prova que o conteúdo de um pacote assinado é bom, só quem o publicou.
 - Não impede o modelo de IA de errar; os gates e validadores reduzem, não eliminam.
 - Não há sandbox (isolamento de execução) para scripts de pacotes nesta versão.
+- **Não barra comando nem edição de arquivo da IA por conta própria.** O EZProof barra o início da sessão se os pacotes foram alterados e recusa chamadas das ferramentas MCP dele que a policy de MCP proíbe (testado numa sessão real do Claude Code). Rodar comando ou editar arquivo fora disso depende das permissões do próprio Claude Code; repita a regra no CI.
+- **A recusa pela policy de MCP ainda não vai para o registro de auditoria.** Quem precisar de rastro dessas recusas deve olhar a saída do Claude Code.
 - Não garante conformidade com ISO 27001, SOC 2 ou OWASP: o mapa de controles é rascunho não revisado por auditor e só "apoia".
 - O log local só vira prova depois de enviado ao hub; quem controla a máquina antes disso pode alterá-lo (limite T-aud1 do [modelo de ameaças](../arquitetura/modelo-de-ameacas.md)).
 - A atualização automática dos pacotes oficiais só instala release assinado e sem permissão nova, mas quem controla o repositório oficial controla o que chega: use `autoUpdate: "off"` se não aceitar esse risco.
