@@ -317,12 +317,14 @@ export function diagnosticar(ctx: Contexto): Promise<ResultadoDoComando> {
   return executarComAuditoria(ctx, 'doctor', false, async () => {
     const saida: string[] = [];
     const erros: string[] = [];
+    const novo = await ctx.arquivos.existe(ARQUIVO_PRINCIPAL);
+    const nomeDaConfig = novo ? ARQUIVO_PRINCIPAL : CAMINHO_DA_CONFIGURACAO;
+    const nomeDoLock = novo ? '.harness/ez-ai.lock.json' : CAMINHO_DO_LOCKFILE;
     const config = await carregarConfiguracao(ctx.arquivos);
-    if (config.ok) saida.push(`ok     ${CAMINHO_DA_CONFIGURACAO} válido (${config.valor.packages.length} pacote(s))`);
+    if (config.ok) saida.push(`ok     ${nomeDaConfig} válido (${config.valor.packages.length} pacote(s))`);
     else erros.push(...config.erros.map((m) => `erro   ${m}`));
     const lock = await carregarLockfile(ctx.arquivos);
-    if (lock.ok)
-      saida.push(`ok     ${CAMINHO_DO_LOCKFILE} ${lock.valor.packages.length === 0 ? 'ausente ou vazio' : 'válido'}`);
+    if (lock.ok) saida.push(`ok     ${nomeDoLock} ${lock.valor.packages.length === 0 ? 'ausente ou vazio' : 'válido'}`);
     else erros.push(...lock.erros.map((m) => `erro   ${m}`));
     if (config.ok && lock.ok) {
       const soltos = diferencaDeConfiguracao(config.valor, lock.valor).filter((d) => d.estado !== 'em-dia');

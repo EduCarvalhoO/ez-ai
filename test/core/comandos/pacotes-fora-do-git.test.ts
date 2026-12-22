@@ -4,6 +4,7 @@ import {
   adicionar,
   aplicar,
   conferirPacotes,
+  diagnosticar,
   type Contexto,
   garantirPacotes,
   init,
@@ -419,5 +420,68 @@ describe('restaurar com hook e MCP já no arquivo compartilhado (clone)', () => 
       true,
     );
     expect(h.erros.join()).toContain('já existe');
+  });
+});
+
+describe('Windows e aprovação (teste do Eduardo, 2026-12-22)', () => {
+  const op = { baixar: true, dryRun: false, force: false, acceptPermissions: false };
+
+  it('pacote local com CRLF (core.autocrlf) tem o mesmo hash que com LF', async () => {
+    const montar = async (crlf: boolean) => {
+      const arqs: Record<string, string> = {};
+      for (const [c, t] of Object.entries(arquivosDoStarter())) arqs[`pk/${c}`] = crlf ? t.replaceAll('\n', '\r\n') : t;
+      const { ctx } = contexto(arqs);
+      await init(ctx, { dryRun: false, environments: ['claude-code'] });
+      const r = await adicionar(ctx, { source: 'local:pk', dryRun: false });
+      expect(r.erros).toEqual([]);
+      return r.output.join('\n').match(/sha256:[0-9a-f]{64}/u)?.[0];
+    };
+    expect(await montar(true)).toBe(await montar(false));
+  });
+
+  it('doctor mostra os nomes novos no layout novo', async () => {
+    const { dev } = await projetoEClone();
+    const texto = (await diagnosticar(dev.ctx)).output.join('\n');
+    expect(texto).toContain('.harness/ez-ai.yaml válido');
+    expect(texto).toContain('.harness/ez-ai.lock.json');
+    expect(texto).not.toContain('.harness/config.json');
+  });
+
+  it('clone de um colega não pede de novo a aprovação própria de pacote com hook', async () => {
+    const pacote = (() => {
+      const a = arquivosDoStarter();
+      const m = JSON.parse(a['harness-package.json'] ?? '{}');
+      m.components.push({
+        id: 'lint',
+        type: 'hook',
+        file: 'hooks/lint.mjs',
+        event: 'before-tool',
+        command: { program: 'node', arguments: ['hooks/lint.mjs'] },
+        permissions: { configureEnvironment: ['.claude/settings.json'] },
+      });
+      return { ...a, 'harness-package.json': JSON.stringify(m), 'hooks/lint.mjs': 'process.exit(0)' };
+    })();
+    const git = gitEmMemoria({ [REPO]: { tags: { 'v1.0.0': SHA1 }, commits: { [SHA1]: pacote } } });
+    const dev = contexto({}, git);
+    await init(dev.ctx, { dryRun: false, environments: ['claude-code'] });
+    const cfg = JSON.parse(await dev.ctx.arquivos.read('.harness/config.json'));
+    cfg.allowedSources = [REPO];
+    await dev.ctx.arquivos.gravar('.harness/config.json', JSON.stringify(cfg));
+    await adicionar(dev.ctx, { source: REPO, version: '1.0.0', dryRun: false });
+    const sem = await aplicar(dev.ctx, SEM_OPCOES);
+    expect(sem.code).toBe(1);
+    const ids = [...sem.erros.join('\n').matchAll(/--approve (\S+)/gu)].map((m) => m[1] as string);
+    const ok = await aplicar(dev.ctx, { ...SEM_OPCOES, approve: [...new Set(ids)] });
+    expect(ok.erros).toEqual([]);
+    const settingsDoDev = dev.mapa.get('.claude/settings.json') ?? '';
+    const noGit = [...dev.mapa].filter(
+      ([c]) => c.startsWith('.harness/ez-ai') || c === '.claude/settings.json' || c === '.gitignore',
+    );
+    const colega = contexto(Object.fromEntries(noGit), git);
+    const r = await garantirPacotes(colega.ctx, op);
+    expect(r.erros).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(colega.mapa.get('.claude/settings.json')).toBe(settingsDoDev);
+    expect((await conferirPacotes(colega.ctx)).ausentes).toEqual([]);
   });
 });
