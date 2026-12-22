@@ -4,7 +4,7 @@
 import { LIMITES, PADRAO_LOGIN, PADRAO_PACOTE } from '../manifesto/schema.js';
 
 export const ID_DO_SCHEMA_DA_POLICY =
-  'https://raw.githubusercontent.com/EduCarvalhoO/ez-ai/main/schemas/policy.v0.schema.json';
+  'https://raw.githubusercontent.com/EduCarvalhoO/ezproof/main/schemas/policy.v0.schema.json';
 
 /** Limites do arquivo de policy (D1 do modelo de ameaças). */
 export const LIMITES_DA_POLICY = {

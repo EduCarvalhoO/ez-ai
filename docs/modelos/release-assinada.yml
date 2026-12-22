@@ -27,7 +27,7 @@ jobs:
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
       - name: Obter o ezproof em commit fixo (ainda nao esta no npm)
         run: |
-          git clone https://github.com/EduCarvalhoO/ez-ai.git "$RUNNER_TEMP/ezproof"
+          git clone https://github.com/EduCarvalhoO/ezproof.git "$RUNNER_TEMP/ezproof"
           git -C "$RUNNER_TEMP/ezproof" checkout 2362f40e1bb670461b6c53bfe61e1e062b37d0e9
           cd "$RUNNER_TEMP/ezproof"
           npm ci --ignore-scripts

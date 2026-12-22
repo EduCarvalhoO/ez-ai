@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/EduCarvalhoO/ez-ai/main/schemas/package-manifest.v0.schema.json",
+  "$id": "https://raw.githubusercontent.com/EduCarvalhoO/ezproof/main/schemas/package-manifest.v0.schema.json",
   "title": "Manifesto de pacote do ezproof (v0)",
   "type": "object",
   "additionalProperties": false,

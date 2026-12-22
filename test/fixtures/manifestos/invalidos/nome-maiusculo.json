@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/EduCarvalhoO/ez-ai/main/schemas/package-manifest.v0.schema.json",
+  "$schema": "https://raw.githubusercontent.com/EduCarvalhoO/ezproof/main/schemas/package-manifest.v0.schema.json",
   "manifestVersion": 0,
   "name": "Eduardo/revisao-ts",
   "version": "1.2.0-beta.1",

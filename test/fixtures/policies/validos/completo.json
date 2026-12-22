@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/EduCarvalhoO/ez-ai/main/schemas/policy.v0.schema.json",
+  "$schema": "https://raw.githubusercontent.com/EduCarvalhoO/ezproof/main/schemas/policy.v0.schema.json",
   "policyVersion": 0,
   "rules": [
     {

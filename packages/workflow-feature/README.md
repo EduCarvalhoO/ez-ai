@@ -1,6 +1,6 @@
 # workflow-feature
 
-Pacote oficial do [EZProof](https://github.com/educarvalhoo/ez-ai): workflow de feature com gates (ficha, revisão da documentação, execução, revisão de código e entrega), quatro agentes (analista de contexto, arquiteto, implementador, revisor), a instrução do fluxo e sete skills: `registrar-etapa`, `revisao-de-pr` (com checklist em `references/`), `depuracao-estruturada`, `gotchas-do-projeto`, `linguagem-natural` (pedidos em português viram as ferramentas `ez_*` do servidor `ezproof mcp serve`), `pacotes-da-empresa` (leva uma skill ou agente seu para os pacotes da empresa, conferindo o padrão) e `ajuda-ezproof` (como configurar o EZProof sem o manual).
+Pacote oficial do [EZProof](https://github.com/educarvalhoo/ezproof): workflow de feature com gates (ficha, revisão da documentação, execução, revisão de código e entrega), quatro agentes (analista de contexto, arquiteto, implementador, revisor), a instrução do fluxo e sete skills: `registrar-etapa`, `revisao-de-pr` (com checklist em `references/`), `depuracao-estruturada`, `gotchas-do-projeto`, `linguagem-natural` (pedidos em português viram as ferramentas `ez_*` do servidor `ezproof mcp serve`), `pacotes-da-empresa` (leva uma skill ou agente seu para os pacotes da empresa, conferindo o padrão) e `ajuda-ezproof` (como configurar o EZProof sem o manual).
 
 ## Instalar
 
@@ -19,11 +19,11 @@ Ele faz `init`, registra este pacote com `--range ">=0.1.0 <1.0.0"` (a versão m
 - `.claude/settings.json`: os hooks de início e fim de sessão (só Claude Code).
 
 ## Usar
-Registre cada etapa com `npx ezproof workflow step <item> <etapa> <resultado> --agent <id>`; veja o exemplo completo no [quickstart do EZProof](https://github.com/educarvalhoo/ez-ai/blob/main/docs/guias/quickstart.md).
+Registre cada etapa com `npx ezproof workflow step <item> <etapa> <resultado> --agent <id>`; veja o exemplo completo no [quickstart do EZProof](https://github.com/educarvalhoo/ezproof/blob/main/docs/guias/quickstart.md).
 
 ## Publicar uma versão (para quem mantém este repositório)
 1. Esta pasta é a raiz do repositório `educarvalhoo/workflow-feature`: `harness-package.json` fica na raiz, ao lado de `agentes/`, `instrucoes/` e `skills/`.
 2. Suba a versão em `harness-package.json` (semver) e marque a tag `v<versao>` no mesmo commit.
-3. Para o nível `verified`, assine o hash do conteúdo (`npx ezproof hash-package .`) pelo workflow do repositório, como descrito no [runbook de assinatura](https://github.com/educarvalhoo/ez-ai/blob/main/docs/guias/runbook-assinatura.md).
+3. Para o nível `verified`, assine o hash do conteúdo (`npx ezproof hash-package .`) pelo workflow do repositório, como descrito no [runbook de assinatura](https://github.com/educarvalhoo/ezproof/blob/main/docs/guias/runbook-assinatura.md).
 
 Licença: FSL-1.1-ALv2 (veja o campo `license` do manifesto).
