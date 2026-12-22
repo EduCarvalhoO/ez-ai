@@ -11,7 +11,7 @@ const SHA = 'a'.repeat(40);
 const manifesto = JSON.stringify({
   manifestVersion: 0,
   name: 'educarvalhoo/workflow-feature',
-  version: '0.11.0',
+  version: '0.12.0',
   description: 'Workflow de teste',
   license: 'MIT',
   repository: WF,
@@ -19,7 +19,7 @@ const manifesto = JSON.stringify({
 });
 const repos = {
   [WF]: {
-    tags: { 'v0.11.0': SHA },
+    tags: { 'v0.12.0': SHA },
     commits: { [SHA]: { 'harness-package.json': manifesto, 'instrucoes/w.md': 'w' } },
   },
 };

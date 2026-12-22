@@ -30,10 +30,10 @@ const manifesto = (versao: string) =>
   });
 const repos = {
   [WF]: {
-    tags: { 'v0.10.0': SHA, 'v0.11.0': 'b'.repeat(40) },
+    tags: { 'v0.12.0': SHA, 'v0.13.0': 'b'.repeat(40) },
     commits: {
-      [SHA]: { 'harness-package.json': manifesto('0.10.0'), 'instrucoes/w.md': 'w' },
-      ['b'.repeat(40)]: { 'harness-package.json': manifesto('0.11.0'), 'instrucoes/w.md': 'w2' },
+      [SHA]: { 'harness-package.json': manifesto('0.12.0'), 'instrucoes/w.md': 'w' },
+      ['b'.repeat(40)]: { 'harness-package.json': manifesto('0.13.0'), 'instrucoes/w.md': 'w2' },
     },
   },
 };
@@ -92,7 +92,7 @@ describe('setup e pacotes oficiais (ADR-0052)', () => {
       catalog: { repository: 'https://github.com/educarvalhoo/ez-ai-catalogo' },
       packages: [{ name: 'educarvalhoo/workflow-feature', version: '>=0.1.0 <1.0.0' }],
     });
-    expect(await c.arquivos.read('.harness/lock.json')).toContain('"version": "0.11.0"');
+    expect(await c.arquivos.read('.harness/lock.json')).toContain('"version": "0.13.0"');
     expect(cfg.ok && nomesOficiais(cfg.valor)).toEqual(['educarvalhoo/workflow-feature']);
     const de_novo = await configurarProjeto(c, { with: [], acceptPermissions: false, dryRun: false });
     expect(de_novo.output.join('\n')).toContain('Pacotes em dia (1)');

@@ -12,6 +12,7 @@ import { hashDoConteudo } from '../lockfile/hash.js';
 import { diferencaDeConfiguracao } from '../lockfile/integridade.js';
 import { arquivosParaHash } from '../lockfile/integridade.js';
 import { caminhosProjetados, pacoteInstalado } from './projecao.js';
+import { tagsPermitidas, versaoMinimaDe } from '../configuracao/origem.js';
 import { lerVersao } from '../resolucao/semver.js';
 import { escaparInvisiveis as e } from '../seguranca/caminhos.js';
 import { caminhosForaDoGit, manterArranque } from './arranque-do-projeto.js';
@@ -175,7 +176,8 @@ export async function voltarVersao(ctx: Contexto, o: OpcoesDeRollback): Promise<
       erros: [`${e(o.nome)}: pacote local não tem versões para voltar; mude a pasta e rode "ezproof update".`],
     };
   }
-  const tags = (await ctx.git.listarTags(p.source.url))
+  const todas = await ctx.git.listarTags(p.source.url);
+  const tags = tagsPermitidas(p.source.url, todas)
     .map((t) => ({ t, v: lerVersao(t) }))
     .filter((x) => x.v !== undefined && !x.v.prerelease)
     .map((x) => x.t.replace(/^v/u, ''));
@@ -194,6 +196,16 @@ export async function voltarVersao(ctx: Contexto, o: OpcoesDeRollback): Promise<
     };
   }
   const alvo = o.para.replace(/^v/u, '');
+  const minima = versaoMinimaDe(p.source.url);
+  if (minima !== undefined && todas.some((t) => t.replace(/^v/u, '') === alvo) && !tags.includes(alvo)) {
+    return {
+      code: 1,
+      output: [],
+      erros: [
+        `${e(o.nome)}: a vers?o ${e(alvo)} usa o nome antigo do comando (ez-ai) e trava o projeto. A menor vers?o aceita ? ${e(minima)}.`,
+      ],
+    };
+  }
   if (!tags.includes(alvo)) {
     return {
       code: 1,
