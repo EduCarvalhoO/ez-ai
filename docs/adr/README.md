@@ -66,6 +66,7 @@
 | [0058](0058-pacotes-fora-do-git-do-cliente-e-configuracao-em-yaml.md) | Pacotes fora do Git do cliente e configuração em YAML | Aceito |
 | [0059](0059-nome-do-produto-ezproof.md) | Nome do produto passa a ser EZProof | Aceito |
 | [0060](0060-aprovacao-de-pacote-so-por-pessoa.md) | Aprovação de pacote só por pessoa | Aceito |
+| [0062](0062-guarda-das-ferramentas-nativas-do-ambiente.md) | Guarda das ferramentas nativas do ambiente (Bash, Edit, Write) | Aceito |
 
 ## Decisões em aberto
 
