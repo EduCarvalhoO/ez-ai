@@ -7,6 +7,7 @@ import {
   type IdentidadeAssinante,
   type RaizCarregada,
 } from '../assinatura/assinatura.js';
+import { HOST_DO_ESPELHO_OFICIAL, partesDaUrl } from '../configuracao/hosts.js';
 import { LIMITE_DO_ARQUIVO_DA_RAIZ } from '../configuracao/raizes.js';
 import type { Configuracao } from '../configuracao/configuracao.js';
 import type { Origem } from '../configuracao/origem.js';
@@ -79,7 +80,10 @@ export async function decidirAssinatura(
     lido.hash,
     confianca.valor,
   );
-  const exige = config.minTrust === 'verified' || config.minTrust === 'official';
+  // Regras pagas vindas do espelho do servidor de licenças (ADR-0061): sem assinatura conferida contra o repositório
+  // original não entram, mesmo sem `minTrust`; um espelho comprometido não consegue entregar conteúdo sem assinatura.
+  const doEspelhoOficial = partesDaUrl(origem.url)?.host === HOST_DO_ESPELHO_OFICIAL;
+  const exige = config.minTrust === 'verified' || config.minTrust === 'official' || doEspelhoOficial;
   if (r.estado === 'verificada') {
     const antes = travado?.signature;
     // O ref (`@refs/tags/vX`) muda a cada versão; o assinante é o repositório + o arquivo do workflow + a raiz.
@@ -105,7 +109,9 @@ export async function decidirAssinatura(
   if (exige) {
     return {
       erros: [
-        `${e(nome)}: a configuração exige confiança "${config.minTrust}" e o pacote não tem assinatura conferida (${e(descreverAssinatura(r))}).`,
+        doEspelhoOficial
+          ? `${e(nome)}: o pacote vem do espelho do servidor de licenças e precisa de assinatura conferida contra o repositório original (${e(descreverAssinatura(r))}); recusado.`
+          : `${e(nome)}: a configuração exige confiança "${config.minTrust}" e o pacote não tem assinatura conferida (${e(descreverAssinatura(r))}).`,
       ],
     };
   }

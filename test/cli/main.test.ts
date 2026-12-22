@@ -20,7 +20,7 @@ function capturar(): SaidasCapturadas {
   };
 }
 
-const versaoValida = /^\d+\.\d+\.\d+\n$/;
+const versaoValida = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?\n$/;
 const usoEsperado = /Uso: ezproof --version/;
 
 describe('main', () => {

@@ -1,6 +1,7 @@
 // Origens de pacote (D2, D3, D4 da ficha de configuração; ADR-0018): repositório do GitHub exato ou pasta local
 // dentro do projeto. Comuns à configuração e ao lockfile.
 import { compararTags } from '../resolucao/semver.js';
+import { HOST_DO_ESPELHO_OFICIAL } from './hosts.js';
 import { problemaNoCaminho } from '../manifesto/caminhos.js';
 import { partesDoRepositorio } from '../manifesto/manifesto.js';
 import { CARACTERES_DE_CAMINHO, LIMITES } from '../manifesto/schema.js';
@@ -24,6 +25,11 @@ export const ORIGENS_OFICIAIS: readonly string[] = [
   'https://github.com/educarvalhoo/policy-owasp-agentic',
   'https://github.com/educarvalhoo/policy-iso27001',
   'https://github.com/educarvalhoo/policy-soc2',
+  // Regras de norma pagas: os repositórios são privados e a cópia vem do servidor de licenças (ADR-0061). Estar aqui
+  // exige também o host em `trustedHosts` (o `setup` o declara) e a assinatura conferida contra o repositório original.
+  `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-owasp-agentic`,
+  `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-iso27001`,
+  `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-soc2`,
 ];
 
 /**

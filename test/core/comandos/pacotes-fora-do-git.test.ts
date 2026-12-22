@@ -157,6 +157,7 @@ describe('layout novo: pacotes fora do Git', () => {
     const r = await garantirPacotes(dev.ctx, { baixar: true, dryRun: false, force: false, acceptPermissions: false });
     expect(r.code).toBe(1);
     expect(r.erros.join('\n')).toContain('editados à mão');
+    expect(r.erros.join('\n')).not.toContain('Não consegui baixar');
   });
 
   it('projeto sem ezproof: ensure orienta o setup', async () => {

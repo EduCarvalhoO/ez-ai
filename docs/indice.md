@@ -115,3 +115,4 @@
 | [guias/configuracao-em-yaml-e-pacotes-fora-do-git.md](guias/configuracao-em-yaml-e-pacotes-fora-do-git.md) | Quais arquivos do EZProof ficam no Git do cliente, como baixar pacotes (install, ensure), notas de versão, rollback, migrate e CI |
 | [adr/0059-nome-do-produto-ezproof.md](adr/0059-nome-do-produto-ezproof.md) | ADR-0059: o produto se chama EZProof; o que foi renomeado e o que ficou |
 | [adr/0060-aprovacao-de-pacote-so-por-pessoa.md](adr/0060-aprovacao-de-pacote-so-por-pessoa.md) | ADR-0060: `--approve` e `--accept-permissions` só com terminal real e frase de confirmação |
+| [adr/0061-regras-iso-e-soc2-por-espelho-no-servidor-de-licencas.md](adr/0061-regras-iso-e-soc2-por-espelho-no-servidor-de-licencas.md) | ADR-0061: regras ISO 27001 e SOC 2 pagas chegam por espelho Git do servidor de licenças (licença como senha) |
