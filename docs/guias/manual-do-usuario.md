@@ -116,6 +116,7 @@ Fonte: [licenca.md](licenca.md) (ADR-0053 e [ADR-0054](../adr/0054-separar-o-cod
 - Sem o pacote, o comando de empresa diz "o pacote @ez-ai/empresa não está instalado" e como obter; sem licença, para antes de tocar no projeto. Nos dois casos nada é apagado nem trancado e o núcleo grátis segue funcionando.
 - A licença é presa à máquina, vale até 30 dias (nunca além do período pago), é conferida sem internet e renova sozinha quando faltam 10 dias ou menos. Pagamento atrasado: 5 dias de tolerância com aviso, depois os recursos pagos param.
 - Versão do ez-ai e do pacote precisam combinar (versão de contrato); se não combinarem, o ez-ai recusa o pacote e diz para atualizar os dois.
+- **Repositório privado e login:** o ez-ai usa o login do GitHub que o Git já tem na máquina (no Windows, o Git Credential Manager). Se aparecer "o GitHub pediu login", rode `gh auth login` e depois `gh auth setup-git` uma vez ([ADR-0057](../adr/0057-login-do-git-do-sistema-para-repositorio-privado.md)).
 - O código de empresa publicado antes da Sprint 36 continua no histórico público do Git, sob a licença FSL; só as versões novas ficam privadas.
 
 ## 8. Pendente para este manual virar oficial
