@@ -27,6 +27,7 @@ import {
   executarComAuditoria,
   formatarErros,
   lerPastaLocal,
+  lerSeExiste,
   obterPacote,
   PASTA_DOS_PACOTES,
   PASTA_LOCAL,
@@ -345,14 +346,44 @@ async function guardarCopias(ctx: Contexto, nome: string, caminhos: readonly str
  * Lê o instalado e diz se foi editado à mão (hash diferente do lockfile). Falha de leitura sobe como erro: sem ler,
  * não há como afirmar que nada foi editado (falha fechada).
  */
+/** Registro local (fora do Git) do hash que o ez-ai instalou por último em cada pacote (ADR-0058). */
+const REGISTRO_DO_INSTALADO = '.harness/cache/installed.json';
+
+async function lerRegistroDoInstalado(ctx: Contexto): Promise<Record<string, string>> {
+  const texto = await lerSeExiste(ctx.arquivos, REGISTRO_DO_INSTALADO);
+  if (texto === undefined) return {};
+  try {
+    const v: unknown = JSON.parse(texto);
+    return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+async function gravarRegistroDoInstalado(ctx: Contexto, mudar: (r: Record<string, string>) => void): Promise<void> {
+  const r = await lerRegistroDoInstalado(ctx);
+  mudar(r);
+  await ctx.arquivos.gravar(REGISTRO_DO_INSTALADO, `${JSON.stringify(r, null, 2)}\n`);
+}
+
+/**
+ * Lê o instalado e diz se foi editado à mão. "Editado" é diferir do que o ez-ai instalou por último (registro local) e
+ * também do lockfile: depois de um `git pull` com lockfile novo a cópia só está velha, não editada. Sem registro, vale o
+ * lockfile; no `install` (soLockfile) cópia diferente sem registro é tratada como velha, porque o pacote instalado é
+ * somente leitura (ADR-0024) e a customização vai em `.harness/local/`. Falha de leitura sobe como erro (falha fechada).
+ */
 async function lerInstalado(
   ctx: Contexto,
   t: PacoteTravado,
+  soLockfile = false,
 ): Promise<{ arquivos: ReadonlyMap<string, string>; editado: boolean }> {
   const arquivos = await lerPastaLocal(ctx.arquivos, pastaDoPacote(t.name));
   if (arquivos.size === 0) return { arquivos, editado: false };
   const h = hashDoConteudo(arquivosParaHash(arquivos));
-  return { arquivos, editado: !h.ok || h.valor !== t.hash };
+  if (h.ok && h.valor === t.hash) return { arquivos, editado: false };
+  const registrado = (await lerRegistroDoInstalado(ctx))[t.name];
+  if (registrado !== undefined) return { arquivos, editado: !h.ok || h.valor !== registrado };
+  return { arquivos, editado: !soLockfile };
 }
 
 async function preparar(
@@ -436,7 +467,9 @@ async function preparar(
         erros.push(`${e(p.name)}: sem assinatura conferida; a atualização automática só instala pacote assinado.`);
         continue;
       }
-      const instaladoAntes = t ? await lerInstalado(ctx, t) : { arquivos: new Map<string, string>(), editado: false };
+      const instaladoAntes = t
+        ? await lerInstalado(ctx, t, opcoes.soLockfile === true)
+        : { arquivos: new Map<string, string>(), editado: false };
       const politicas = await carregarPoliticas(
         ctx,
         config,
@@ -553,6 +586,7 @@ async function preparar(
         force: opcoes.force,
         reservados,
         compartilhados,
+        ...(opcoes.soLockfile === true ? { restaurando: true } : {}),
       });
       if (projecao.erros.length > 0) {
         erros.push(...projecao.erros);
@@ -570,7 +604,7 @@ async function preparar(
     opcoes.nomes.length === 0 ? lock.packages.filter((t) => !config.packages.some((c) => c.name === t.name)) : [];
   for (const t of saiu) {
     try {
-      const instalado = await lerInstalado(ctx, t);
+      const instalado = await lerInstalado(ctx, t, opcoes.soLockfile === true);
       if (instalado.editado && !opcoes.force) {
         erros.push(
           `${e(t.name)}: arquivos instalados foram editados à mão e o pacote vai ser removido; use --force para guardar uma cópia em ${pastaLocalDoPacote(t.name)}/previous/.`,
@@ -675,6 +709,12 @@ function instalar(ctx: Contexto, comando: 'apply' | 'update', opcoes: OpcoesDeIn
       await apagarInstalado(ctx, r.travado.name);
     }
     if (opcoes.soLockfile !== true) await ctx.arquivos.gravar(CAMINHO_DO_LOCKFILE, texto);
+    if (acoes.length > 0 || remocoes.length > 0) {
+      await gravarRegistroDoInstalado(ctx, (r) => {
+        for (const a of acoes) r[a.travado.name] = a.travado.hash;
+        for (const x of remocoes) delete r[x.travado.name];
+      });
+    }
     saida.push(...(await manterArranque(ctx)));
     return { code: 0, output: saida, erros: [], packages: pacotes };
   });

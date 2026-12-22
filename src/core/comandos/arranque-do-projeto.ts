@@ -43,7 +43,7 @@ export async function caminhosForaDoGit(ctx: Contexto): Promise<string[]> {
   return [...saida];
 }
 
-/** Texto novo do `.gitignore`: troca o bloco gerenciado ou o acrescenta ao fim. */
+/** Texto novo do `.gitignore`: troca o bloco gerenciado ou o acrescenta ao fim. Marcas fora de par: lança, nada é apagado. */
 export function comBlocoDoGitignore(atual: string | undefined, caminhos: readonly string[]): string {
   const linhas = [...new Set(caminhos.map((c) => (c.endsWith('/') ? `/${c}` : (linhaDoGitignore(c) ?? ''))))]
     .filter((l) => l !== '')
@@ -52,7 +52,13 @@ export function comBlocoDoGitignore(atual: string | undefined, caminhos: readonl
   const texto = atual ?? '';
   const i = texto.indexOf(INICIO_DO_BLOCO);
   const f = texto.indexOf(FIM_DO_BLOCO);
-  if (i >= 0 && f > i) return `${texto.slice(0, i)}${bloco}${texto.slice(f + FIM_DO_BLOCO.length)}`;
+  const marcas = texto.split(INICIO_DO_BLOCO).length - 1 + (texto.split(FIM_DO_BLOCO).length - 1);
+  if ((i >= 0 || f >= 0) && !(i >= 0 && f > i && marcas === 2)) {
+    throw new Error(
+      '.gitignore: as marcas do bloco do ez-ai estão fora de par; arrume à mão (ou apague o bloco) e rode de novo',
+    );
+  }
+  if (i >= 0) return `${texto.slice(0, i)}${bloco}${texto.slice(f + FIM_DO_BLOCO.length)}`;
   const separador = texto === '' || texto.endsWith('\n\n') ? '' : texto.endsWith('\n') ? '\n' : '\n\n';
   return `${texto}${separador}${bloco}\n`;
 }
@@ -68,19 +74,48 @@ interface GrupoDeHooks {
   readonly hooks?: Manipulador[];
 }
 
-const HOOKS_DO_ARRANQUE: readonly { evento: string; args: readonly string[]; bloqueia: boolean }[] = [
+const MARCA_DO_LAUNCHER = 'ez-ai-arranque';
+
+/**
+ * Lançador do hook, em JavaScript puro (sem shell e sem depender do PATH do ambiente): acha o ez-ai no projeto
+ * (devDependency) ou numa entrada ABSOLUTA do PATH (global), como o hook de sessão do workflow-feature, e roda
+ * `ez-ai hook ensure --project <pasta do projeto>`. Sem ez-ai: no pedido sai com 2 (barra); na sessão sai com 0.
+ */
+function lancador(sessao: boolean): string {
+  return [
+    `/*${MARCA_DO_LAUNCHER}*/`,
+    "const{spawnSync}=require('node:child_process'),{existsSync}=require('node:fs'),{delimiter,isAbsolute,join}=require('node:path');",
+    `const s=${sessao},r=process.env.CLAUDE_PROJECT_DIR||process.cwd(),rel=join('node_modules','ez-ai','dist','cli','index.js'),c=[join(r,rel)];`,
+    "for(const p of(process.env.PATH||'').split(delimiter).filter(p=>p&&isAbsolute(p)))c.push(join(p,rel),join(p,'..','lib',rel));",
+    'const f=c.find(x=>existsSync(x));',
+    "if(!f){console.error('ez-ai: nao encontrado. Instale com npm install --save-dev ez-ai (ou npm install -g ez-ai) e rode ez-ai install.');process.exit(s?0:2)}",
+    "const x=spawnSync(process.execPath,[f,'hook','ensure',...(s?['--session']:[]),'--project',r],{stdio:'inherit',timeout:110000,windowsHide:true});",
+    'process.exit(x.status===0?0:(s?0:2))',
+  ].join('');
+}
+
+const HOOKS_DO_ARRANQUE: readonly { evento: string; sessao: boolean }[] = [
   // O pedido só segue se os pacotes estão baixados; sem rede ou sem acesso, bloqueia com o passo a passo.
-  { evento: 'UserPromptSubmit', args: ['hook', 'ensure'], bloqueia: true },
+  { evento: 'UserPromptSubmit', sessao: false },
   // Ao abrir a sessão tenta baixar; nunca impede a sessão de abrir.
-  { evento: 'SessionStart', args: ['hook', 'ensure', '--session'], bloqueia: false },
+  { evento: 'SessionStart', sessao: true },
 ];
 
-function ehNosso(h: Manipulador, args: readonly string[]): boolean {
+function manipuladorDoArranque(sessao: boolean): Manipulador {
+  return {
+    type: 'command',
+    command: 'node',
+    args: ['-e', lancador(sessao)],
+    timeout: 120,
+    ...(sessao ? {} : { onFailure: 'block' }),
+  };
+}
+
+function ehNosso(h: Manipulador): boolean {
   return (
-    h.command === 'ez-ai' &&
+    h.command === 'node' &&
     Array.isArray(h.args) &&
-    h.args.length === args.length &&
-    h.args.every((a, i) => a === args[i])
+    h.args.some((a) => typeof a === 'string' && a.includes(MARCA_DO_LAUNCHER))
   );
 }
 
@@ -101,28 +136,34 @@ export function comHookDeArranque(atual: string | undefined): { texto: string; m
     typeof obj.hooks === 'object' && obj.hooks !== null && !Array.isArray(obj.hooks) ? obj.hooks : {}
   ) as Record<string, GrupoDeHooks[]>;
   let mudou = false;
-  for (const { evento, args, bloqueia } of HOOKS_DO_ARRANQUE) {
-    const grupos = Array.isArray(hooks[evento]) ? hooks[evento] : [];
-    if (grupos.some((g) => Array.isArray(g.hooks) && g.hooks.some((h) => ehNosso(h, args)))) {
-      hooks[evento] = grupos;
-      continue;
+  for (const { evento, sessao } of HOOKS_DO_ARRANQUE) {
+    const bruto = hooks[evento];
+    if (bruto !== undefined && !Array.isArray(bruto))
+      return { erro: `${SETTINGS_DO_CLAUDE}: "hooks.${evento}" precisa ser uma lista` };
+    const grupos: GrupoDeHooks[] = bruto ?? [];
+    if (grupos.some((g) => typeof g !== 'object' || g === null)) {
+      return { erro: `${SETTINGS_DO_CLAUDE}: "hooks.${evento}" tem item que não é objeto` };
     }
-    mudou = true;
-    // O do arranque vem primeiro: os hooks dos pacotes (que falham fechado sem a pasta) ficam depois dele.
-    hooks[evento] = [
-      {
-        hooks: [
-          {
-            type: 'command',
-            command: 'ez-ai',
-            args: [...args],
-            timeout: 120,
-            ...(bloqueia ? { onFailure: 'block' } : {}),
-          },
-        ],
-      },
-      ...grupos,
-    ];
+    const desejado = manipuladorDoArranque(sessao);
+    let achou = false;
+    for (const g of grupos) {
+      if (!Array.isArray(g.hooks)) continue;
+      for (const [i, h] of g.hooks.entries()) {
+        if (!ehNosso(h)) continue;
+        achou = true;
+        // Hook nosso enfraquecido (sem o bloqueio, outro comando) é refeito.
+        if (JSON.stringify(h) !== JSON.stringify(desejado)) {
+          g.hooks[i] = desejado;
+          mudou = true;
+        }
+      }
+    }
+    hooks[evento] = grupos;
+    if (!achou) {
+      mudou = true;
+      // O do arranque vem primeiro: os hooks dos pacotes (que falham fechado sem a pasta) ficam depois dele.
+      hooks[evento] = [{ hooks: [desejado] }, ...grupos];
+    }
   }
   if (!mudou) return { texto: atual ?? '', mudou: false };
   return { texto: `${JSON.stringify({ ...obj, hooks }, null, 2)}\n`, mudou: true };
@@ -136,10 +177,14 @@ export async function manterArranque(ctx: Contexto, opcoes: { readonly dryRun?: 
   if (!(await ctx.arquivos.existe(ARQUIVO_PRINCIPAL))) return [];
   const saida: string[] = [];
   const gitignore = await lerSeExiste(ctx.arquivos, '.gitignore');
-  const novoGitignore = comBlocoDoGitignore(gitignore, await caminhosForaDoGit(ctx));
-  if (novoGitignore !== gitignore) {
-    if (opcoes.dryRun !== true) await ctx.arquivos.gravar('.gitignore', novoGitignore);
-    saida.push('.gitignore: bloco do ez-ai com o que é baixado e não vai para o Git (pacotes e arquivos projetados)');
+  try {
+    const novoGitignore = comBlocoDoGitignore(gitignore, await caminhosForaDoGit(ctx));
+    if (novoGitignore !== gitignore) {
+      if (opcoes.dryRun !== true) await ctx.arquivos.gravar('.gitignore', novoGitignore);
+      saida.push('.gitignore: bloco do ez-ai com o que é baixado e não vai para o Git (pacotes e arquivos projetados)');
+    }
+  } catch (erro: unknown) {
+    saida.push(`aviso: ${erro instanceof Error ? erro.message : String(erro)}`);
   }
   const config = await carregarConfiguracao(ctx.arquivos);
   if (
@@ -151,7 +196,9 @@ export async function manterArranque(ctx: Contexto, opcoes: { readonly dryRun?: 
     if ('erro' in r) saida.push(`aviso: ${r.erro}`);
     else if (r.mudou) {
       if (opcoes.dryRun !== true) await ctx.arquivos.gravar(SETTINGS_DO_CLAUDE, r.texto);
-      saida.push(`${SETTINGS_DO_CLAUDE}: hook que confere os pacotes antes de cada pedido (ez-ai hook ensure)`);
+      saida.push(
+        `${SETTINGS_DO_CLAUDE}: hook que confere os pacotes antes de cada pedido (lançador que roda ez-ai hook ensure)`,
+      );
     }
   }
   return saida;

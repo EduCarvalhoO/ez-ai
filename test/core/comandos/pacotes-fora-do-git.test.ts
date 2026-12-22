@@ -13,6 +13,7 @@ import {
   voltarVersao,
 } from '../../../src/core/index.js';
 import { comBlocoDoGitignore, comHookDeArranque } from '../../../src/core/comandos/arranque-do-projeto.js';
+import { mesclarFragmentos } from '../../../src/core/adaptadores/configuracao.js';
 import { comArquivosYaml } from '../../../src/core/configuracao/yaml-virtual.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../../helpers/memoria.js';
 import { arquivosDoStarter } from '../../helpers/starter.js';
@@ -84,11 +85,9 @@ describe('layout novo: pacotes fora do Git', () => {
     expect(ignore).toContain(`/${REGRA}`);
     expect(ignore).not.toContain('settings.json');
     const settings = JSON.parse(dev.mapa.get('.claude/settings.json') ?? '{}');
-    expect(settings.hooks.UserPromptSubmit[0].hooks[0]).toMatchObject({
-      command: 'ez-ai',
-      args: ['hook', 'ensure'],
-      onFailure: 'block',
-    });
+    const pedido = settings.hooks.UserPromptSubmit[0].hooks[0];
+    expect(pedido).toMatchObject({ type: 'command', command: 'node', onFailure: 'block' });
+    expect(pedido.args[1]).toContain('hook');
     expect(settings.hooks.SessionStart[0].hooks[0].onFailure).toBeUndefined();
   });
 
@@ -287,5 +286,138 @@ describe('migrate', () => {
     const r = await migrar(p.ctx, { dryRun: false });
     expect(r.code).toBe(1);
     expect(p.mapa.has('.harness/workflow.json')).toBe(true);
+  });
+});
+
+describe('revisão Opus da Sprint 39', () => {
+  const op = { baixar: true, dryRun: false, force: false, acceptPermissions: false };
+
+  it('git pull com lockfile novo: a cópia velha é atualizada pelo install, sem --force', async () => {
+    const { dev } = await projetoEClone();
+    // outro dev atualizou para 1.1.0 e o lockfile novo chegou por pull
+    const colega = contexto(Object.fromEntries([...dev.mapa].filter(([c]) => !c.startsWith('.harness/audit/'))));
+    await voltarVersao(colega.ctx, {
+      nome: 'eduardo/starter',
+      para: '1.1.0',
+      dryRun: false,
+      force: false,
+      acceptPermissions: true,
+    });
+    const lockNovo = colega.mapa.get('.harness/ez-ai.lock.json') ?? '';
+    const yamlNovo = colega.mapa.get('.harness/ez-ai.yaml') ?? '';
+    dev.mapa.set('.harness/ez-ai.lock.json', lockNovo);
+    dev.mapa.set('.harness/ez-ai.yaml', yamlNovo);
+    expect((await conferirPacotes(dev.ctx)).divergentes).toEqual(['eduardo/starter']);
+    const r = await garantirPacotes(dev.ctx, op);
+    expect(r.erros).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(dev.mapa.get(REGRA)).toContain('Nova regra');
+  });
+
+  it('pacote na configuração e fora do lockfile: ensure e install falham orientando o apply', async () => {
+    const { clone } = await projetoEClone();
+    clone.mapa.delete('.harness/ez-ai.lock.json');
+    const r = await garantirPacotes(clone.ctx, { ...op, baixar: false });
+    expect(r.code).toBe(1);
+    expect(r.erros.join('\n')).toContain('ez-ai apply');
+  });
+
+  it('arquivo projetado apagado com o pacote intacto conta como divergente e o install refaz', async () => {
+    const { dev } = await projetoEClone();
+    dev.mapa.delete(REGRA);
+    expect((await conferirPacotes(dev.ctx)).divergentes).toEqual(['eduardo/starter']);
+    expect((await garantirPacotes(dev.ctx, op)).code).toBe(0);
+    expect(dev.mapa.has(REGRA)).toBe(true);
+  });
+
+  it('rollback --dry-run não grava nada', async () => {
+    const { dev } = await projetoEClone();
+    const antes = JSON.stringify([...dev.mapa]);
+    const r = await voltarVersao(dev.ctx, {
+      nome: 'eduardo/starter',
+      para: '1.1.0',
+      dryRun: true,
+      force: false,
+      acceptPermissions: true,
+    });
+    expect(r.output.join()).toContain('dry-run');
+    expect(JSON.stringify([...dev.mapa])).toBe(antes);
+  });
+
+  it('bloco do .gitignore com marca solta recusa e não apaga o que é do cliente', () => {
+    expect(() => comBlocoDoGitignore('a\n# >>> ez-ai (gerenciado pelo ez-ai; não edite à mão) >>>\nmeu\n', [])).toThrow(
+      /fora de par/,
+    );
+  });
+
+  it('hook de arranque enfraquecido é refeito e formato estranho é recusado', () => {
+    const r1 = comHookDeArranque(undefined);
+    if ('erro' in r1) throw new Error(r1.erro);
+    const fraco = JSON.parse(r1.texto);
+    fraco.hooks.UserPromptSubmit[0].hooks[0].onFailure = undefined;
+    const r2 = comHookDeArranque(JSON.stringify(fraco));
+    expect('erro' in r2 ? false : r2.mudou).toBe(true);
+    expect('erro' in comHookDeArranque('{"hooks":{"UserPromptSubmit":"x"}}')).toBe(true);
+    expect('erro' in comHookDeArranque('{"hooks":{"UserPromptSubmit":[null]}}')).toBe(true);
+  });
+
+  it('o lançador do hook sem ez-ai instalado: barra o pedido (2) e na sessão deixa abrir (0)', async () => {
+    const { spawnSync } = await import('node:child_process');
+    const r1 = comHookDeArranque(undefined);
+    if ('erro' in r1) throw new Error(r1.erro);
+    const h = JSON.parse(r1.texto).hooks;
+    const roda = (evento: string) =>
+      spawnSync(process.execPath, h[evento][0].hooks[0].args, {
+        env: { PATH: '', CLAUDE_PROJECT_DIR: '/nao/existe' },
+        encoding: 'utf8',
+      });
+    expect(roda('UserPromptSubmit').status).toBe(2);
+    expect(roda('SessionStart').status).toBe(0);
+  });
+
+  it('migrate com conflito não migra nada, nem os arquivos que viriam antes', async () => {
+    const p = contexto({
+      '.harness/ez-ai.yaml':
+        'configVersion: 0\nenvironments: [claude-code]\nallowedSources: []\npackages: {}\nworkflow:\n  a: 1\n',
+      '.harness/policy.json': '{"policyVersion":0}',
+      '.harness/workflow.json': '{"a":2}',
+    });
+    const r = await migrar(p.ctx, { dryRun: false });
+    expect(r.code).toBe(1);
+    expect(p.mapa.has('.harness/policy.json')).toBe(true);
+    expect(p.mapa.has('.harness/ez-ai.policy.yaml')).toBe(false);
+  });
+});
+
+describe('restaurar com hook e MCP já no arquivo compartilhado (clone)', () => {
+  const hook = {
+    caminho: '.claude/settings.json',
+    componente: 'lint',
+    type: 'hook' as const,
+    key: 'PreToolUse',
+    valor: { hooks: [{ type: 'command', command: 'node' }] },
+  };
+  const mcp = { caminho: '.mcp.json', componente: 'gh', type: 'mcp' as const, key: 'srv', valor: { command: 'npx' } };
+  it('não duplica o hook nem recusa o servidor igual quando restaura', () => {
+    const noGit = JSON.stringify({ hooks: { PreToolUse: [hook.valor] }, mcpServers: { srv: mcp.valor } });
+    const h = mesclarFragmentos('.claude/settings.json', noGit, [], [hook, mcp], false, true);
+    expect(h.erros).toEqual([]);
+    expect(h.mudou).toBe(false);
+  });
+  it('fora do modo restaurar continua acrescentando e recusando (comportamento antigo)', () => {
+    const noGit = JSON.stringify({ hooks: { PreToolUse: [hook.valor] }, mcpServers: { srv: mcp.valor } });
+    const h = mesclarFragmentos('x.json', noGit, [], [hook, mcp], false, false);
+    expect(h.erros.join()).toContain('já existe');
+  });
+  it('servidor diferente do projetado continua sendo conflito mesmo restaurando', () => {
+    const h = mesclarFragmentos(
+      '.mcp.json',
+      JSON.stringify({ mcpServers: { srv: { command: 'outro' } } }),
+      [],
+      [mcp],
+      false,
+      true,
+    );
+    expect(h.erros.join()).toContain('já existe');
   });
 });

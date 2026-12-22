@@ -28,7 +28,36 @@ describe('lerYaml', () => {
   });
 });
 
+describe('lerYaml: revisão', () => {
+  it('recusa tag explícita, aviso do parser e arquivo grande', () => {
+    expect(() => lerYaml('a: !!set {x: 1}\n', 'f')).toThrow();
+    expect(() => lerYaml('a: !foo bar\n', 'f')).toThrow();
+    expect(() => lerYaml(`a: ${'x'.repeat(200 * 1024)}\n`, 'f')).toThrow(/grande/);
+  });
+});
+
 describe('arquivos com YAML virtual', () => {
+  it('chave desconhecida no YAML de policy falha em vez de desligar a governança', async () => {
+    const fs = await criarArquivos(pasta);
+    await mkdir(join(pasta, '.harness'), { recursive: true });
+    await writeFile(join(pasta, '.harness/ez-ai.policy.yaml'), 'polices:\n  rules: []\n');
+    await expect(fs.read('.harness/policy.json')).rejects.toThrow(/desconhecida/);
+  });
+  it('seção gravada num projeto com config.json antigo vai para o JSON e não esconde o config', async () => {
+    const fs = await criarArquivos(pasta);
+    await mkdir(join(pasta, '.harness'), { recursive: true });
+    await writeFile(join(pasta, '.harness/config.json'), '{"a":1}\n');
+    await fs.gravar('.harness/project-profile.json', '{"p":1}\n');
+    await expect(readFile(join(pasta, '.harness/ez-ai.yaml'))).rejects.toThrow();
+    expect(JSON.parse(await fs.read('.harness/config.json'))).toEqual({ a: 1 });
+  });
+  it('YAML só com seções não esconde o config.json antigo', async () => {
+    const fs = await criarArquivos(pasta);
+    await mkdir(join(pasta, '.harness'), { recursive: true });
+    await writeFile(join(pasta, '.harness/config.json'), '{"a":1}\n');
+    await writeFile(join(pasta, '.harness/ez-ai.yaml'), 'profile:\n  p: 1\n');
+    expect(JSON.parse(await fs.read('.harness/config.json'))).toEqual({ a: 1 });
+  });
   it('sem YAML, grava o config novo em ez-ai.yaml e relê o mesmo JSON', async () => {
     const fs = await criarArquivos(pasta);
     const json = `${JSON.stringify({ configVersion: 0, environments: ['claude-code'], packages: {} }, null, 2)}\n`;

@@ -1,9 +1,9 @@
 // Leitura segura de YAML da configuração (ADR-0058). O núcleo valida objetos com os mesmos JSON Schemas de sempre; o
 // YAML é só a forma em disco. Nada de âncoras expandidas, chave duplicada, tags fora do esquema "core" nem `__proto__`.
-import { parseDocument } from 'yaml';
+import { isNode, parseDocument, visit } from 'yaml';
 
 /** Tamanho máximo aceito de um YAML de configuração (o mesmo teto de leitura de texto das demais portas). */
-export const LIMITE_DO_YAML = 1024 * 1024;
+export const LIMITE_DO_YAML = 128 * 1024;
 
 const OPCOES = { schema: 'core', version: '1.2', maxAliasCount: 0, uniqueKeys: true, strict: true } as const;
 const CHAVES_PERIGOSAS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -32,6 +32,14 @@ export function lerYaml(texto: string, nome: string): Record<string, unknown> {
       const e = doc.errors[0];
       throw new ErroDeYaml(`${nome}: ${e?.message.split('\n')[0] ?? 'YAML inválido'}`);
     }
+    if (doc.warnings.length > 0)
+      throw new ErroDeYaml(`${nome}: ${doc.warnings[0]?.message.split('\n')[0] ?? 'aviso do YAML'}`);
+    // Tag explícita (`!!omap`, `!!set`, `!foo`) faz o YAML significar uma coisa para quem revisa e outra para o ez-ai.
+    visit(doc, {
+      Node(_chave, no) {
+        if (isNode(no) && no.tag !== undefined) throw new ErroDeYaml(`${nome}: tag explícita "${no.tag}" não é aceita`);
+      },
+    });
     valor = doc.toJS({ maxAliasCount: 0 });
   } catch (erro: unknown) {
     if (erro instanceof ErroDeYaml) throw erro;

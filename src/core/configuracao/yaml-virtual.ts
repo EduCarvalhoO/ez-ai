@@ -35,6 +35,12 @@ const SECOES_DO_PRINCIPAL = new Set(
     .map((m) => m.secao as string),
 );
 
+const SECOES_DA_POLICY = new Set(
+  Object.values(MAPA_DOS_ARQUIVOS)
+    .filter((m) => m.arquivo === ARQUIVO_DE_POLICY)
+    .map((m) => m.secao as string),
+);
+
 const CABECALHO: Readonly<Record<string, string>> = {
   [ARQUIVO_PRINCIPAL]:
     '# ez-ai: configuração do projeto (pacotes, origens permitidas, ambientes). Guia: docs/guias/configuracao-yaml.md\n',
@@ -60,9 +66,19 @@ export function valorDoYaml(canonico: string, textoYaml: string): unknown {
   const m = MAPA_DOS_ARQUIVOS[canonico];
   if (!m) return undefined;
   const obj = lerYaml(textoYaml, m.arquivo);
+  if (m.arquivo === ARQUIVO_DE_POLICY) {
+    // Chave de topo desconhecida (`polices:`) deixaria a governança desligada sem ninguém ver.
+    const desconhecida = Object.keys(obj).find((k) => !SECOES_DA_POLICY.has(k));
+    if (desconhecida !== undefined) {
+      throw new ErroDeYaml(
+        `${m.arquivo}: chave "${desconhecida}" desconhecida; use ${[...SECOES_DA_POLICY].join(', ')}`,
+      );
+    }
+  }
   if (m.secao !== undefined) return obj[m.secao];
-  if (m.arquivo !== ARQUIVO_PRINCIPAL) return obj;
-  return Object.fromEntries(Object.entries(obj).filter(([k]) => !SECOES_DO_PRINCIPAL.has(k)));
+  const principal = Object.fromEntries(Object.entries(obj).filter(([k]) => !SECOES_DO_PRINCIPAL.has(k)));
+  // YAML só com seções (ex.: criado por `profile` num projeto antigo) não esconde o config.json antigo.
+  return Object.keys(principal).length === 0 ? undefined : principal;
 }
 
 /**
@@ -148,6 +164,10 @@ export function comArquivosYaml(base: SistemaDeArquivos): SistemaDeArquivos {
       const y = await lerOuNada(base, m.arquivo);
       const antigo = await lerOuNada(base, caminho);
       if (y === undefined && antigo !== undefined) return base.gravar(caminho, conteudo);
+      // Projeto no layout antigo (tem config.json em JSON, sem YAML): seção nova também vai para o JSON antigo.
+      if (y === undefined && (await lerOuNada(base, '.harness/config.json')) !== undefined) {
+        return base.gravar(caminho, conteudo);
+      }
       let valor: unknown;
       try {
         valor = JSON.parse(conteudo);

@@ -340,6 +340,8 @@ export async function main(
     }
   } catch (erro: unknown) {
     saidas.stderr(`ez-ai: ${erro instanceof Error ? erro.message : String(erro)}\n`);
+    // Hook de pedido que quebra barra o pedido (falha fechada); o de sessão nunca impede abrir (ADR-0058).
+    if (lido.command === 'hook' && lido.posicionais[0] === 'ensure') return lido.session === true ? 0 : 2;
     return 1;
   }
   for (const l of resultado.output) saidas.stdout(`${l}\n`);

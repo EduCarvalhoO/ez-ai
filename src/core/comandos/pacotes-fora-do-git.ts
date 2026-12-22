@@ -9,7 +9,9 @@ import {
   MAPA_DOS_ARQUIVOS,
 } from '../configuracao/yaml-virtual.js';
 import { hashDoConteudo } from '../lockfile/hash.js';
+import { diferencaDeConfiguracao } from '../lockfile/integridade.js';
 import { arquivosParaHash } from '../lockfile/integridade.js';
+import { caminhosProjetados, pacoteInstalado } from './projecao.js';
 import { lerVersao } from '../resolucao/semver.js';
 import { escaparInvisiveis as e } from '../seguranca/caminhos.js';
 import { caminhosForaDoGit, manterArranque } from './arranque-do-projeto.js';
@@ -18,7 +20,9 @@ import {
   type Contexto,
   carregarConfigELock,
   carregarConfiguracao,
+  carregarLockfile,
   lerPastaLocal,
+  lerSeExiste,
   passoAPasso,
   pastaDoPacote,
   type ResultadoDoComando,
@@ -28,30 +32,60 @@ import { atualizar, restaurar, serializarConfiguracao } from './escrita.js';
 export interface EstadoDosPacotes {
   readonly semProjeto: boolean;
   readonly ausentes: readonly string[];
-  /** Instalado, mas com conteúdo diferente do que o lockfile trava (versão velha ou edição à mão). */
+  /** Instalado, mas com conteúdo diferente do que o lockfile trava, ou com arquivo projetado faltando. */
   readonly divergentes: readonly string[];
+  /** Pacotes da configuração que o lockfile não trava (ou com origem trocada): falta `ez-ai apply`. */
+  readonly foraDoLock: readonly string[];
   readonly total: number;
   readonly erros: readonly string[];
 }
 
-/** Compara o que está em `.harness/packages/` com o lockfile. Só lê; nunca rede. */
+/** Compara a configuração, o lockfile e o disco (pacotes e arquivos projetados). Só lê; nunca rede. */
 export async function conferirPacotes(ctx: Contexto): Promise<EstadoDosPacotes> {
-  if (!(await ctx.arquivos.existe(CAMINHO_DA_CONFIGURACAO))) {
-    return { semProjeto: true, ausentes: [], divergentes: [], total: 0, erros: [] };
-  }
-  const c = await carregarConfigELock(ctx.arquivos);
-  if (!c.ok) return { semProjeto: false, ausentes: [], divergentes: [], total: 0, erros: c.erros };
+  const vazio = { ausentes: [], divergentes: [], foraDoLock: [], total: 0 };
+  const config = await carregarConfiguracaoOuAusente(ctx);
+  if (config === undefined) return { semProjeto: true, ...vazio, erros: [] };
+  if (!config.ok) return { semProjeto: false, ...vazio, erros: config.erros };
+  const lock = await carregarLockfile(ctx.arquivos);
+  if (!lock.ok) return { semProjeto: false, ...vazio, erros: lock.erros };
   const ausentes: string[] = [];
   const divergentes: string[] = [];
-  for (const t of c.lock.packages) {
+  const adapters = (ctx.adapters ?? []).filter((a) => config.valor.environments.includes(a.environment));
+  for (const t of lock.valor.packages) {
     const arquivos = await lerPastaLocal(ctx.arquivos, pastaDoPacote(t.name));
-    if (arquivos.size === 0) ausentes.push(t.name);
-    else {
-      const h = hashDoConteudo(arquivosParaHash(arquivos));
-      if (!h.ok || h.valor !== t.hash) divergentes.push(t.name);
+    if (arquivos.size === 0) {
+      ausentes.push(t.name);
+      continue;
+    }
+    const h = hashDoConteudo(arquivosParaHash(arquivos));
+    if (!h.ok || h.valor !== t.hash) {
+      divergentes.push(t.name);
+      continue;
+    }
+    // Pacote baixado mas arquivo projetado apagado: a IA ficaria sem a regra que o pacote traz.
+    try {
+      const pacote = pacoteInstalado(t.name, arquivos);
+      const projetados = pacote ? caminhosProjetados(adapters, pacote) : [];
+      for (const c of projetados) {
+        if (!(await ctx.arquivos.existe(c))) {
+          divergentes.push(t.name);
+          break;
+        }
+      }
+    } catch {
+      divergentes.push(t.name);
     }
   }
-  return { semProjeto: false, ausentes, divergentes, total: c.lock.packages.length, erros: [] };
+  const foraDoLock = diferencaDeConfiguracao(config.valor, lock.valor)
+    .filter((d) => d.estado === 'novo' || d.estado === 'origem-trocada')
+    .map((d) => d.name);
+  return { semProjeto: false, ausentes, divergentes, foraDoLock, total: lock.valor.packages.length, erros: [] };
+}
+
+/** Configuração ou `undefined` quando o projeto não tem nenhuma (uma leitura só). */
+async function carregarConfiguracaoOuAusente(ctx: Contexto) {
+  const texto = await lerSeExiste(ctx.arquivos, CAMINHO_DA_CONFIGURACAO);
+  return texto === undefined ? undefined : carregarConfiguracao(ctx.arquivos);
 }
 
 export interface OpcoesDeInstall {
@@ -76,6 +110,15 @@ export async function garantirPacotes(
       output: [],
       erros: [
         `Este projeto ainda não usa o ez-ai.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai setup'], 'o arquivo .harness/ez-ai.yaml criado e os pacotes baixados')}`,
+      ],
+    };
+  }
+  if (estado.foraDoLock.length > 0) {
+    return {
+      code: 1,
+      output: [],
+      erros: [
+        `Pacote(s) na configuração que o lockfile ainda não trava: ${estado.foraDoLock.map(e).join(', ')}.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai plan (veja o que muda)', 'ez-ai apply'], 'a versão travada no lockfile e o pacote instalado; leve o lockfile novo num PR')}`,
       ],
     };
   }
@@ -159,22 +202,37 @@ export async function voltarVersao(ctx: Contexto, o: OpcoesDeRollback): Promise<
     };
   }
   // A versão passa a ser exata na configuração: o intervalo antigo puxaria o pacote de volta para a mais nova.
+  if (o.dryRun) {
+    return {
+      code: 0,
+      output: [`dry-run: nada foi gravado. ${e(o.nome)} voltaria de ${e(travado.version)} para ${e(alvo)}.`],
+      erros: [],
+    };
+  }
   const original = serializarConfiguracao(c.config);
   const nova = serializarConfiguracao({
     ...c.config,
     packages: c.config.packages.map((x) => (x.name === o.nome ? { ...x, version: alvo } : x)),
   });
   await ctx.arquivos.gravar(CAMINHO_DA_CONFIGURACAO, nova);
-  const r = await atualizar(ctx, {
-    nomes: [o.nome],
-    approve: [],
-    force: o.force,
-    acceptPermissions: o.acceptPermissions,
-    dryRun: o.dryRun,
-    details: false,
-  });
-  if (r.code !== 0 || o.dryRun) await ctx.arquivos.gravar(CAMINHO_DA_CONFIGURACAO, original);
-  if (r.code !== 0) return r;
+  let r: ResultadoDoComando;
+  try {
+    r = await atualizar(ctx, {
+      nomes: [o.nome],
+      approve: [],
+      force: o.force,
+      acceptPermissions: o.acceptPermissions,
+      dryRun: false,
+      details: false,
+    });
+  } catch (erro: unknown) {
+    await ctx.arquivos.gravar(CAMINHO_DA_CONFIGURACAO, original);
+    throw erro;
+  }
+  if (r.code !== 0) {
+    await ctx.arquivos.gravar(CAMINHO_DA_CONFIGURACAO, original);
+    return r;
+  }
   return {
     ...r,
     output: [
@@ -200,13 +258,20 @@ export async function migrar(ctx: Contexto, opcoes: { readonly dryRun: boolean }
   const erros: string[] = [];
   const conferido = await carregarConfiguracao(port);
   if (!conferido.ok) return { code: 1, output: [], erros: conferido.erros };
+  // Primeiro uma passada só de conferência: um conflito no meio não pode deixar a migração pela metade.
+  for (const caminho of ARQUIVOS_PARA_MIGRAR) {
+    if ((await port.migrarParaYaml(caminho, true)) === 'conflito') {
+      erros.push(
+        `${caminho}: o YAML novo já tem esta seção com outro conteúdo; resolva à mão (nada foi migrado nem apagado).`,
+      );
+    }
+  }
+  if (erros.length > 0) return { code: 1, output: saida, erros };
   for (const caminho of ARQUIVOS_PARA_MIGRAR) {
     const r = await port.migrarParaYaml(caminho, opcoes.dryRun);
     if (r === 'migrado') {
       const alvo = caminho === LOCK_ANTIGO ? ARQUIVO_DO_LOCK : (MAPA_DOS_ARQUIVOS[caminho]?.arquivo ?? '');
       saida.push(`${opcoes.dryRun ? 'migraria' : 'migrado'}: ${caminho} -> ${alvo}`);
-    } else if (r === 'conflito') {
-      erros.push(`${caminho}: o YAML novo já tem esta seção com outro conteúdo; resolva à mão (nada foi apagado).`);
     }
   }
   if (erros.length > 0) return { code: 1, output: saida, erros };
@@ -214,9 +279,14 @@ export async function migrar(ctx: Contexto, opcoes: { readonly dryRun: boolean }
   if (opcoes.dryRun) return { code: 0, output: ['dry-run: nada foi gravado.', ...saida], erros: [] };
   saida.push(...(await manterArranque(ctx)));
   const fora = (await caminhosForaDoGit(ctx)).map((c) => (c.endsWith('/') ? c.slice(0, -1) : c));
+  const alvosDoAdd = [
+    '.harness',
+    '.gitignore',
+    ...((await ctx.arquivos.existe('.claude/settings.json')) ? ['.claude'] : []),
+  ];
   const comandos = [
     `git rm -r --cached --ignore-unmatch -- ${fora.map((c) => `"${c}"`).join(' ')}`,
-    `git add -A .harness .gitignore .claude`,
+    `git add -A ${alvosDoAdd.join(' ')}`,
     'git commit -m "chore: tira os pacotes do ez-ai do Git e passa a configuração para YAML"',
   ];
   saida.push(
@@ -225,6 +295,7 @@ export async function migrar(ctx: Contexto, opcoes: { readonly dryRun: boolean }
       comandos,
       'o Git deixa de acompanhar os pacotes e os arquivos projetados (os arquivos continuam no disco); a configuração nova entra no commit',
     ),
+    'CODEOWNERS: se ele protege .harness/config.json, policy.json, lock.json ou outro arquivo por nome, troque por "/.harness/" (inclui ez-ai.yaml, ez-ai.policy.yaml e ez-ai.lock.json); senão a proteção deixa de valer para os nomes novos.',
     `Arquivos que ficam no Git: ${ARQUIVO_PRINCIPAL}, ${ARQUIVO_DE_POLICY} (se existir), ${ARQUIVO_DO_LOCK} e os arquivos compartilhados (.claude/settings.json, .mcp.json, AGENTS.md).`,
   );
   return { code: 0, output: saida, erros: [] };
