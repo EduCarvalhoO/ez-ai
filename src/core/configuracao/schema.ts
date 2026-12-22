@@ -17,7 +17,7 @@ import { PADRAO_HOST, TIPOS_DE_HOST } from './hosts.js';
 import { TIPOS_DE_RAIZ } from './raizes.js';
 
 export const ID_DO_SCHEMA_DA_CONFIGURACAO =
-  'https://raw.githubusercontent.com/EduCarvalhoO/ez-ai/main/schemas/config.v0.schema.json';
+  'https://raw.githubusercontent.com/EduCarvalhoO/ezproof/main/schemas/config.v0.schema.json';
 
 /** Nome de pacote `<login>/<pacote>`, igual ao do manifesto. */
 export const NOME_DE_PACOTE = {

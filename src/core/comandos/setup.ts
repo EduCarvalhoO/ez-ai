@@ -35,7 +35,7 @@ export function usaOEspelhoOficial(origem: string): boolean {
 
 /** Catálogo oficial assinado (docs/guias/catalogo-de-pacotes.md). */
 export const CATALOGO_OFICIAL = {
-  repository: 'https://github.com/educarvalhoo/ez-ai-catalogo',
+  repository: 'https://github.com/educarvalhoo/ezproof-catalogo',
   repositoryId: '1453406314',
   workflow: 'assinar-catalogo.yml',
 } as const;

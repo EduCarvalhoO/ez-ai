@@ -7,7 +7,7 @@ O projeto está antes da versão 1.0. Só a branch `main` recebe correções de 
 ## Como reportar uma vulnerabilidade
 
 Não abra issue pública. Use o reporte privado do GitHub:
-https://github.com/EduCarvalhoO/ez-ai/security/advisories/new
+https://github.com/EduCarvalhoO/ezproof/security/advisories/new
 
 Inclua o que for possível: versão ou commit afetado, passos para reproduzir, impacto esperado e, se houver, uma sugestão de correção.
 

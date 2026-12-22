@@ -76,7 +76,7 @@ afterEach(() => {
 describe('setup e pacotes oficiais (ADR-0052)', () => {
   it('as origens oficiais estão liberadas sem allowedSources', () => {
     expect(ORIGENS_OFICIAIS).toContain(WF);
-    expect(ORIGENS_OFICIAIS).not.toContain('https://github.com/educarvalhoo/ez-ai-catalogo');
+    expect(ORIGENS_OFICIAIS).not.toContain('https://github.com/educarvalhoo/ezproof-catalogo');
   });
 
   it('setup faz init, catálogo, autoUpdate, add na versão mais nova e apply', async () => {
@@ -89,7 +89,7 @@ describe('setup e pacotes oficiais (ADR-0052)', () => {
     const cfg = validarConfiguracao(await c.arquivos.read('.harness/config.json'));
     expect(cfg.ok && cfg.valor).toMatchObject({
       autoUpdate: 'notify',
-      catalog: { repository: 'https://github.com/educarvalhoo/ez-ai-catalogo' },
+      catalog: { repository: 'https://github.com/educarvalhoo/ezproof-catalogo' },
       packages: [{ name: 'educarvalhoo/workflow-feature', version: '>=0.1.0 <1.0.0' }],
     });
     expect(await c.arquivos.read('.harness/lock.json')).toContain('"version": "0.13.0"');

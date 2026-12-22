@@ -7,7 +7,7 @@ import { PRERELEASE, SEMVER } from '../manifesto/schema.js';
 import { EFEITOS } from '../policy/schema.js';
 
 export const ID_DO_SCHEMA_DO_EVENTO =
-  'https://raw.githubusercontent.com/EduCarvalhoO/ez-ai/main/schemas/audit-event.v0.schema.json';
+  'https://raw.githubusercontent.com/EduCarvalhoO/ezproof/main/schemas/audit-event.v0.schema.json';
 
 export { ENTRADA_DE_APROVACAO, ID_DE_ITEM };
 

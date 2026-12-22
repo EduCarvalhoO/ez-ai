@@ -39,7 +39,7 @@ export const LIMITES_AJUSTAVEIS = [
 ] as const;
 
 export const ID_DO_SCHEMA =
-  'https://raw.githubusercontent.com/EduCarvalhoO/ez-ai/main/schemas/package-manifest.v0.schema.json';
+  'https://raw.githubusercontent.com/EduCarvalhoO/ezproof/main/schemas/package-manifest.v0.schema.json';
 
 /** Login do GitHub: ASCII minúsculo, hífen só entre caracteres, até 39 (D7). */
 export const PADRAO_LOGIN = '[a-z0-9](?:-?[a-z0-9]){0,38}';
