@@ -6,9 +6,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { PADRAO_HOST } from '../core/configuracao/hosts.js';
+import { HOST_DO_ESPELHO_OFICIAL, PADRAO_HOST } from '../core/configuracao/hosts.js';
 import type { Git } from '../core/portas/index.js';
 import { escaparInvisiveis } from '../core/seguranca/caminhos.js';
+import { lerArquivoDaLicenca, pastaDoEzProof } from './licenca.js';
 
 // O host vem do núcleo, que só chega aqui com github.com ou um host de `trustedHosts` (ADR-0050). Aqui só a forma:
 // https, nome DNS sem porta, usuário nem IP literal.
@@ -155,17 +156,83 @@ export function mensagemDeFalhaDoGit(stderr: string): string {
   return 'o git falhou ao acessar o repositório (rede, login, repositório ou versão inexistente); confira a origem e a tag.';
 }
 
+/**
+ * Texto do erro quando o pacote vem do espelho do servidor de licenças (ADR-0061). O git escreve coisas diferentes para
+ * cada resposta do servidor (401 vira "could not read Username"; 402, 403, 429 e 5xx viram "returned error: NNN"), então
+ * cada caso ganha o seu texto. `undefined` quando o erro não é do espelho.
+ */
+export function mensagemDoEspelho(
+  stderr: string,
+  { comLicenca, doEspelho }: { readonly comLicenca: boolean; readonly doEspelho: boolean },
+): string | undefined {
+  if (!doEspelho) return undefined;
+  const codigo = /returned error: (\d{3})/.exec(stderr)?.[1];
+  const semLogin = /could not read (?:Username|Password)|terminal prompts disabled|Authentication failed/i.test(stderr);
+  if (codigo === '402') {
+    return 'o servidor de licenças diz que a conta está suspensa ou sem pagamento em dia. Fale com o suporte.';
+  }
+  if (codigo === '429') return 'o servidor de licenças recebeu pedidos demais; espere um minuto e tente de novo.';
+  if (codigo?.startsWith('5')) {
+    return 'o servidor de licenças está com problema agora (erro do servidor); tente de novo em alguns minutos.';
+  }
+  if (!comLicenca && (semLogin || codigo === '401' || codigo === '403')) {
+    return 'este pacote vem do servidor de licenças e esta máquina não tem licença ativada para ele. Rode "ezproof license activate" (veja "ezproof license status").';
+  }
+  if (comLicenca && (semLogin || codigo === '401' || codigo === '403')) {
+    return 'o servidor de licenças recusou a licença desta máquina (vencida, desativada ou plano sem as regras de norma). Rode "ezproof license status" e, se preciso, "ezproof license renew".';
+  }
+  return undefined;
+}
+
+const TOKEN_DE_LICENCA = /^[A-Za-z0-9._~+/=-]{10,4096}$/;
+
+/**
+ * Licença como senha do espelho oficial (ADR-0061): só quando o repositório pedido está no MESMO host do servidor de
+ * licenças em que a pessoa ativou a licença (https, nome exato). A licença vai por variável de ambiente `GIT_CONFIG_*`
+ * (não aparece na lista de processos), restrita à URL desse host, e sem seguir redirecionamento para outro host.
+ */
+export function ambienteDaLicenca(
+  argumentos: readonly string[],
+  licenca: { readonly token: string; readonly servidor: string } | undefined,
+): NodeJS.ProcessEnv {
+  if (licenca === undefined || !TOKEN_DE_LICENCA.test(licenca.token)) return {};
+  const repositorio = argumentos.find((a) => a.startsWith('https://'));
+  if (repositorio === undefined) return {};
+  let alvo: URL;
+  let servidor: URL;
+  try {
+    alvo = new URL(repositorio);
+    servidor = new URL(licenca.servidor);
+  } catch {
+    return {};
+  }
+  if (servidor.protocol !== 'https:' || alvo.protocol !== 'https:' || alvo.host !== servidor.host) return {};
+  return {
+    GIT_CONFIG_COUNT: '2',
+    GIT_CONFIG_KEY_0: `http.https://${alvo.host}/.extraHeader`,
+    GIT_CONFIG_VALUE_0: `Authorization: Bearer ${licenca.token}`,
+    GIT_CONFIG_KEY_1: 'http.followRedirects',
+    GIT_CONFIG_VALUE_1: 'false',
+  };
+}
+
 /** Executor real: sem shell, sem prompt de credencial, só https. */
 export const executorDoSistema: ExecutorDeGit = async (argumentos, cwd, binario, entrada) => {
+  let comLicenca = false;
   try {
     const credencial = argumentosDeCredencial(await lerCredenciaisDoSistema());
+    const arquivoDaLicenca = argumentos.some((a) => a.startsWith('https://'))
+      ? await lerArquivoDaLicenca(pastaDoEzProof()).catch(() => undefined)
+      : undefined;
+    const daLicenca = ambienteDaLicenca(argumentos, arquivoDaLicenca);
+    comLicenca = Object.keys(daLicenca).length > 0;
     const processo = executar('git', [...TRAVAS, ...credencial, ...argumentos], {
       ...(cwd ? { cwd } : {}),
       maxBuffer: MAXIMO_DE_BYTES_DO_PACOTE + 1024 * 1024,
       timeout: 120_000,
       // Modo binário: `latin1` preserva cada byte como um caractere, e `Buffer.from(texto, 'latin1')` os devolve exatos.
       ...(binario ? { encoding: 'latin1' as const } : {}),
-      env: ambienteDoGit(process.env),
+      env: { ...ambienteDoGit(process.env), ...daLicenca },
     });
     if (entrada !== undefined) {
       // git que sai cedo fecha o stdin (EPIPE); o erro real vem do próprio processo, abaixo.
@@ -178,10 +245,11 @@ export const executorDoSistema: ExecutorDeGit = async (argumentos, cwd, binario,
     const ausente = typeof erro === 'object' && erro !== null && 'code' in erro && erro.code === 'ENOENT';
     const stderr =
       typeof erro === 'object' && erro !== null && 'stderr' in erro ? String((erro as { stderr: unknown }).stderr) : '';
+    const doEspelho = argumentos.some((a) => a.startsWith(`https://${HOST_DO_ESPELHO_OFICIAL}/`));
     throw new Error(
       ausente
         ? 'git não encontrado no PATH; instale o Git para resolver pacotes do GitHub.'
-        : mensagemDeFalhaDoGit(stderr),
+        : (mensagemDoEspelho(stderr, { comLicenca, doEspelho }) ?? mensagemDeFalhaDoGit(stderr)),
     );
   }
 };

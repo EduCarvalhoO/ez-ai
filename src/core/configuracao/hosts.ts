@@ -14,6 +14,13 @@ export const EMISSOR_DO_GITHUB = 'https://token.actions.githubusercontent.com';
  */
 export const PADRAO_HOST = PADRAO_HOST_DO_MANIFESTO;
 
+/**
+ * Espelho oficial das regras de norma pagas (ADR-0061): o servidor de licenças serve, por Git, a cópia dos repositórios
+ * privados `policy-iso27001` e `policy-soc2`. A licença vale como senha; manifesto e assinatura continuam os do
+ * repositório original no github.com (o espelho só entrega os bytes, ADR-0050 D2).
+ */
+export const HOST_DO_ESPELHO_OFICIAL = 'licencas.ezproof.com.br';
+
 export const TIPOS_DE_HOST = ['ghes', 'mirror'] as const;
 export type TipoDeHost = (typeof TIPOS_DE_HOST)[number];
 
@@ -24,6 +31,13 @@ export interface HostConfiavel {
   /** Só em `mirror`: host do repositório original. O pacote espelhado é conferido contra o original. */
   readonly mirrorOf?: string;
 }
+
+/** Declaração do espelho oficial em `trustedHosts` (o `setup` a escreve quando instala regras pagas). */
+export const ESPELHO_OFICIAL: HostConfiavel = {
+  host: HOST_DO_ESPELHO_OFICIAL,
+  kind: 'mirror',
+  mirrorOf: HOST_PUBLICO,
+};
 
 const URL_DE_REPOSITORIO = new RegExp(`^https://(${PADRAO_HOST})/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$`);
 
