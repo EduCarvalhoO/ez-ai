@@ -9,12 +9,12 @@ import {
   gravarArquivoDaLicenca,
   identificadorDaMaquina,
   lerArquivoDaLicenca,
-  pastaDoEzAi,
+  pastaDoEzProof,
 } from '../../src/plataforma/licenca.js';
 
 const pastas: string[] = [];
 function nova(): string {
-  const p = mkdtempSync(join(tmpdir(), 'ez-ai-lic-'));
+  const p = mkdtempSync(join(tmpdir(), 'ezproof-lic-'));
   pastas.push(p);
   return p;
 }
@@ -48,9 +48,9 @@ describe('licença na máquina', () => {
     expect(await lerArquivoDaLicenca(pasta)).toBeUndefined();
   });
 
-  it('a pasta de estado vem de EZ_AI_HOME', () => {
-    expect(pastaDoEzAi({ EZ_AI_HOME: '/x/y' })).toBe('/x/y');
-    expect(pastaDoEzAi({})).toContain('.ez-ai');
+  it('a pasta de estado vem de EZPROOF_HOME', () => {
+    expect(pastaDoEzProof({ EZPROOF_HOME: '/x/y' })).toBe('/x/y');
+    expect(pastaDoEzProof({})).toContain('.ezproof');
   });
 
   it('o identificador da máquina é estável entre chamadas', async () => {

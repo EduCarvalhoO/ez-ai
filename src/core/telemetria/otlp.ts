@@ -121,11 +121,11 @@ export function montarPayloadOtlp(eventos: readonly EventoDeAuditoria[], versaoD
       {
         resource: {
           attributes: [
-            { key: 'service.name', value: { stringValue: 'ez-ai' } },
+            { key: 'service.name', value: { stringValue: 'ezproof' } },
             { key: 'service.version', value: { stringValue: redigirSegredos(versaoDoHarness) } },
           ],
         },
-        scopeSpans: [{ scope: { name: 'ez-ai/auditoria' }, spans: eventos.map(eventoParaSpan) }],
+        scopeSpans: [{ scope: { name: 'ezproof/auditoria' }, spans: eventos.map(eventoParaSpan) }],
       },
     ],
   };

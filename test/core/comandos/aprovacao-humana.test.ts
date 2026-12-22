@@ -22,7 +22,7 @@ const chamar = (c: Contexto, name: string, args: object, sessao?: Sessao) =>
   responderMcp(
     c,
     JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    'ez-ai',
+    'ezproof',
     sessao,
   ) as Promise<Resp>;
 
@@ -94,7 +94,7 @@ describe('aprovação de G1 e G3 por clique (ADR-0045)', () => {
     const r = await chamar(c, 'ez_aprovar', { item: 'x', step: 'G1' }, { elicitation: false });
     expect(r.result?.isError).toBe(true);
     expect(r.result?.content[0]?.text).toContain('Peça à pessoa responsável');
-    expect(r.result?.content[0]?.text).not.toContain('ez-ai workflow step');
+    expect(r.result?.content[0]?.text).not.toContain('ezproof workflow step');
     expect(await eventosG1(c)).toHaveLength(0);
   });
 
@@ -166,7 +166,7 @@ describe('aprovação de G1 e G3 por clique (ADR-0045)', () => {
       yield JSON.stringify({ jsonrpc: '2.0', id: 'forjado', result: { action: 'accept', content: { approve: true } } });
       yield JSON.stringify({ jsonrpc: '2.0', id: pedido.id, result: { action: 'accept', content: { approve: true } } });
     }
-    await servirMcp(c, entrada(), (l) => saidas.push(l), 'ez-ai');
+    await servirMcp(c, entrada(), (l) => saidas.push(l), 'ezproof');
     expect(await eventosG1(c)).toHaveLength(1);
     expect(saidas.some((s) => s.includes('"id":2') && !s.includes('isError'))).toBe(true);
   });
@@ -191,7 +191,7 @@ describe('aprovação de G1 e G3 por clique (ADR-0045)', () => {
       for (let i = 0; i < 200 && !saidas.some((s) => s.includes('elicitation/create')); i++)
         await new Promise((r) => setTimeout(r, 5));
     }
-    await servirMcp(c, entrada(), (l) => saidas.push(l), 'ez-ai');
+    await servirMcp(c, entrada(), (l) => saidas.push(l), 'ezproof');
     expect(await eventosG1(c)).toHaveLength(0);
   });
 });
@@ -220,7 +220,7 @@ describe('laço do servidor: erros do cliente', () => {
       yield JSON.stringify({ jsonrpc: '2.0', id: p.id, error: { code: -1, message: 'x' } });
       yield JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'ping' });
     }
-    await servirMcp(c, entrada(), (l) => saidas.push(l), 'ez-ai');
+    await servirMcp(c, entrada(), (l) => saidas.push(l), 'ezproof');
     expect(await eventosG1(c)).toHaveLength(0);
     expect(saidas.some((s) => s.includes('"id":3'))).toBe(true);
   });
@@ -262,7 +262,7 @@ describe('G1 e G3 pela CLI exigem terminal e confirmação digitada (A2, ADR-004
       await ateG1(c);
       const r = await registrarEtapaPelaCli(c, g1, async () => 'x');
       expect(r.code).toBe(1);
-      expect(r.erros.join('\n')).not.toContain('ez-ai workflow step');
+      expect(r.erros.join('\n')).not.toContain('ezproof workflow step');
     }
     const p = { ...novo(), tipoDeAtor: 'human' as const };
     await ateG1(p);

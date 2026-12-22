@@ -1,8 +1,8 @@
-# Princípios do projeto ez-ai
+# Princípios do projeto EZProof
 
 > Status: Vivo · Atualizado: 2026-12-21 · Relacionados: [ADR-0055](../docs/adr/0055-sdd-com-principios-analise-e-mais-ambientes.md), [AGENTS.md](../AGENTS.md)
 
-Regras do projeto que valem para todo item, conferíveis no diff. O revisor confere cada uma e o CI recusa este arquivo se estiver inválido (`ez-ai workflow principles`). Uma spec ou um plano pode citar `P-n` para dizer qual regra o item toca.
+Regras do projeto que valem para todo item, conferíveis no diff. O revisor confere cada uma e o CI recusa este arquivo se estiver inválido (`ezproof workflow principles`). Uma spec ou um plano pode citar `P-n` para dizer qual regra o item toca.
 
 - P-1: Código que mexe com arquivos abre o handle uma vez e usa `fstat` ou leitura nele; nunca checa o caminho e depois usa o mesmo caminho.
 - P-2: Nenhuma chave, token ou segredo é gravado no repositório, no log de auditoria ou em mensagem de erro.

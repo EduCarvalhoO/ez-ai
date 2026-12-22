@@ -17,7 +17,7 @@
     { "id": "gotchas-do-projeto", "type": "skill", "file": "skills/gotchas-do-projeto/SKILL.md" },
     { "id": "linguagem-natural", "type": "skill", "file": "skills/linguagem-natural/SKILL.md" },
     { "id": "pacotes-da-empresa", "type": "skill", "file": "skills/pacotes-da-empresa/SKILL.md" },
-    { "id": "ajuda-ez-ai", "type": "skill", "file": "skills/ajuda-ez-ai/SKILL.md" },
+    { "id": "ajuda-ezproof", "type": "skill", "file": "skills/ajuda-ezproof/SKILL.md" },
     { "id": "analista-de-contexto", "type": "agent", "file": "agentes/analista-de-contexto.md" },
     { "id": "arquiteto", "type": "agent", "file": "agentes/arquiteto.md" },
     { "id": "implementador", "type": "agent", "file": "agentes/implementador.md" },

@@ -3,7 +3,7 @@ import {
   corpoDoBloco,
   mesclarBlocos,
   renderizarBloco,
-  semBlocosDoEzAi,
+  semBlocosDoEzProof,
   textoSeguroParaBloco,
 } from '../../../src/core/adaptadores/blocos.js';
 import type { FragmentoDeConfig } from '../../../src/core/index.js';
@@ -24,8 +24,8 @@ describe('corpoDoBloco e segurança do texto', () => {
 
   it('recusa o marcador reservado, em qualquer caixa', () => {
     expect(textoSeguroParaBloco('texto normal')).toBe(true);
-    expect(textoSeguroParaBloco('<!-- ez-ai:fim x -->')).toBe(false);
-    expect(textoSeguroParaBloco('<!-- EZ-AI:inicio x -->')).toBe(false);
+    expect(textoSeguroParaBloco('<!-- ezproof:fim x -->')).toBe(false);
+    expect(textoSeguroParaBloco('<!-- EZProof:inicio x -->')).toBe(false);
   });
 });
 
@@ -34,11 +34,11 @@ describe('mesclarBlocos', () => {
     const novo = mesclarBlocos('AGENTS.md', undefined, [], [frag('a', 'regra A')], false);
     expect(novo.erros).toEqual([]);
     expect(novo.mudou).toBe(true);
-    expect(novo.content).toContain('<!-- ez-ai:inicio a -->');
+    expect(novo.content).toContain('<!-- ezproof:inicio a -->');
     expect(novo.content.endsWith('\n')).toBe(true);
 
     const comUsuario = mesclarBlocos('AGENTS.md', '# Meu projeto\n\nRegra minha.\n', [], [frag('a', 'regra A')], false);
-    expect(comUsuario.content.startsWith('# Meu projeto\n\nRegra minha.\n\n<!-- ez-ai:inicio a -->')).toBe(true);
+    expect(comUsuario.content.startsWith('# Meu projeto\n\nRegra minha.\n\n<!-- ezproof:inicio a -->')).toBe(true);
   });
 
   it('é idempotente', () => {
@@ -72,7 +72,7 @@ describe('mesclarBlocos', () => {
 
   it('preserva CRLF do arquivo', () => {
     const r = mesclarBlocos('AGENTS.md', '# X\r\n', [], [frag('a', 'A')], false);
-    expect(r.content).toContain('\r\n<!-- ez-ai:inicio a -->\r\n');
+    expect(r.content).toContain('\r\n<!-- ezproof:inicio a -->\r\n');
     expect(r.content.replace(/\r\n/gu, '')).not.toContain('\n');
   });
 
@@ -98,11 +98,11 @@ describe('mesclarBlocos', () => {
 
   it('falha fechada com marcador torto', () => {
     for (const texto of [
-      '<!-- ez-ai:inicio a -->\nsem fim',
-      '<!-- ez-ai:fim a -->',
-      '<!-- ez-ai:inicio a -->\n<!-- ez-ai:inicio b -->\n<!-- ez-ai:fim b -->\n<!-- ez-ai:fim a -->',
-      '<!-- ez-ai:lixo -->',
-      '<!-- ez-ai:inicio a -->\n<!-- ez-ai:fim a -->\n<!-- ez-ai:inicio a -->\n<!-- ez-ai:fim a -->',
+      '<!-- ezproof:inicio a -->\nsem fim',
+      '<!-- ezproof:fim a -->',
+      '<!-- ezproof:inicio a -->\n<!-- ezproof:inicio b -->\n<!-- ezproof:fim b -->\n<!-- ezproof:fim a -->',
+      '<!-- ezproof:lixo -->',
+      '<!-- ezproof:inicio a -->\n<!-- ezproof:fim a -->\n<!-- ezproof:inicio a -->\n<!-- ezproof:fim a -->',
     ]) {
       const r = mesclarBlocos('AGENTS.md', texto, [], [frag('x', 'X')], false);
       expect(r.erros.length, texto).toBeGreaterThan(0);
@@ -111,10 +111,10 @@ describe('mesclarBlocos', () => {
   });
 });
 
-describe('semBlocosDoEzAi', () => {
+describe('semBlocosDoEzProof', () => {
   it('tira os blocos gerados e mantém o resto; marcador torto devolve o texto inteiro', () => {
     const base = mesclarBlocos('AGENTS.md', '# X\n\nminha regra\n', [], [frag('a', 'A')], false).content;
-    expect(semBlocosDoEzAi(base).trim()).toBe('# X\n\nminha regra');
-    expect(semBlocosDoEzAi('<!-- ez-ai:inicio a -->\nsem fim')).toBe('<!-- ez-ai:inicio a -->\nsem fim');
+    expect(semBlocosDoEzProof(base).trim()).toBe('# X\n\nminha regra');
+    expect(semBlocosDoEzProof('<!-- ezproof:inicio a -->\nsem fim')).toBe('<!-- ezproof:inicio a -->\nsem fim');
   });
 });

@@ -1,4 +1,4 @@
-// `ez-ai hook session-start|session-end` (ADR-0052): o que o ambiente chama no início e no fim de cada sessão (hooks do
+// `ezproof hook session-start|session-end` (ADR-0052): o que o ambiente chama no início e no fim de cada sessão (hooks do
 // pacote workflow-feature). Faz sozinho o que o dev fazia à mão: envia o log ao hub, grava o consumo da sessão,
 // atualiza os pacotes oficiais e lembra do que só a pessoa pode fazer (login vencido, envio que falhou). Nunca trava a
 // sessão: sai sempre com 0 e só avisa.
@@ -12,7 +12,7 @@ import {
   PASTA_DO_CONSUMO_DAS_SESSOES,
   type ResultadoDoComando,
 } from '../core/index.js';
-import { pastaDoEzAi } from '../plataforma/index.js';
+import { pastaDoEzProof } from '../plataforma/index.js';
 import { gravarConsumoDoTranscript } from './consumo.js';
 import { arquivoDoEstadoDeAtualizacao, type DependenciasDeExtensao, extensaoSeConfigurada } from './empresa.js';
 
@@ -76,12 +76,12 @@ export async function lembretes(
 
 const UM_DIA = 24 * 3600 * 1000;
 
-/** Quando foi a última atualização automática deste projeto: arquivo em ~/.ez-ai/update/, fora do projeto. */
+/** Quando foi a última atualização automática deste projeto: arquivo em ~/.ezproof/update/, fora do projeto. */
 function controleEmArquivo(raiz: string): {
   ler: () => Promise<string | undefined>;
   gravar: (iso: string) => Promise<void>;
 } {
-  const caminho = arquivoDoEstadoDeAtualizacao(raiz, pastaDoEzAi());
+  const caminho = arquivoDoEstadoDeAtualizacao(raiz, pastaDoEzProof());
   return {
     ler: async () => (await readFile(caminho, 'utf8')).trim(),
     gravar: async (iso) => {
@@ -92,10 +92,10 @@ function controleEmArquivo(raiz: string): {
 }
 
 /**
- * `ez-ai hook ensure [--session]` (ADR-0058): antes de cada pedido (Claude Code, `UserPromptSubmit`) confere se os
+ * `ezproof hook ensure [--session]` (ADR-0058): antes de cada pedido (Claude Code, `UserPromptSubmit`) confere se os
  * pacotes do lockfile estão baixados. Se faltam, tenta baixar; se não consegue, falha (a CLI sai com 2 e o pedido não
  * roda). Na abertura da sessão (`--session`) só tenta baixar e avisa: nunca impede a sessão de abrir. Fora de um
- * projeto do ez-ai não faz nada.
+ * projeto do ezproof não faz nada.
  */
 export async function executarHookDePacotes(ctx: Contexto, naSessao: boolean): Promise<ResultadoDoComando> {
   const estado = await conferirPacotes(ctx);
@@ -106,12 +106,12 @@ export async function executarHookDePacotes(ctx: Contexto, naSessao: boolean): P
   if (r.code === 0) {
     return {
       code: 0,
-      output: ['ez-ai: pacotes baixados pelo lockfile; as regras e os agentes já estão disponíveis.'],
+      output: ['ezproof: pacotes baixados pelo lockfile; as regras e os agentes já estão disponíveis.'],
       erros: [],
     };
   }
   const aviso = [
-    'ez-ai: os pacotes deste projeto não estão baixados e a IA não deve trabalhar sem as regras.',
+    'ezproof: os pacotes deste projeto não estão baixados e a IA não deve trabalhar sem as regras.',
     ...r.erros,
   ];
   return naSessao ? { code: 0, output: [], erros: aviso } : { code: 1, output: [], erros: aviso };
@@ -126,7 +126,7 @@ export async function executarHookDeSessao(
     return {
       code: 1,
       output: [],
-      erros: ['uso: ez-ai hook session-start | session-end (chamado pelo hook do ambiente)'],
+      erros: ['uso: ezproof hook session-start | session-end (chamado pelo hook do ambiente)'],
     };
   }
   const output: string[] = [];

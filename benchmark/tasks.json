@@ -2,7 +2,7 @@
   {
     "id": "adicionar-flag-versao-curta",
     "title": "Adicionar alias curto em uma flag da CLI",
-    "request": "Na CLI do ez-ai, aceite --json como alias de uma saída estruturada do comando custo, com teste e documentação no uso.",
+    "request": "Na CLI do ezproof, aceite --json como alias de uma saída estruturada do comando custo, com teste e documentação no uso.",
     "criteria": [
       "o comando custo --json imprime um objeto JSON por agente",
       "há teste cobrindo a flag nova e o caso sem a flag",
@@ -14,9 +14,9 @@
   {
     "id": "list-sem-pacote-orienta",
     "title": "Orientar o próximo passo quando o list não tem pacote",
-    "request": "Hoje o comando list sem nenhum pacote configurado só diz \"Nenhum pacote configurado.\". Faça a mensagem dizer também como adicionar um (ez-ai add <origem>), com teste.",
+    "request": "Hoje o comando list sem nenhum pacote configurado só diz \"Nenhum pacote configurado.\". Faça a mensagem dizer também como adicionar um (ezproof add <origem>), com teste.",
     "criteria": [
-      "a saída do list sem pacotes cita o comando ez-ai add e o formato da origem",
+      "a saída do list sem pacotes cita o comando ezproof add e o formato da origem",
       "o código de saída continua 0",
       "há teste da mensagem nova",
       "a saída do list com pacotes não muda"
@@ -38,7 +38,7 @@
   {
     "id": "workflow-history",
     "title": "Comando workflow history",
-    "request": "Crie o subcomando `ez-ai workflow history <item>` que lista, em ordem, os eventos de etapa do item (etapa, resultado, agente, modo, instante), com ferramenta equivalente no MCP do ez-ai, testes, texto de uso e documentação.",
+    "request": "Crie o subcomando `ezproof workflow history <item>` que lista, em ordem, os eventos de etapa do item (etapa, resultado, agente, modo, instante), com ferramenta equivalente no MCP do ezproof, testes, texto de uso e documentação.",
     "criteria": [
       "o comando lista os eventos do item em ordem e recusa item sem eventos com mensagem guiada",
       "a ferramenta MCP ez_historico devolve o mesmo texto da CLI",
@@ -51,7 +51,7 @@
   {
     "id": "cost-por-item",
     "title": "Filtro por item no comando cost",
-    "request": "Faça `ez-ai cost --item <item>` somar só os eventos do item informado, mantendo o comportamento atual sem a flag, com testes, texto de uso e documentação.",
+    "request": "Faça `ezproof cost --item <item>` somar só os eventos do item informado, mantendo o comportamento atual sem a flag, com testes, texto de uso e documentação.",
     "criteria": [
       "com --item o total considera só o item informado",
       "sem --item nada muda",
@@ -64,7 +64,7 @@
   {
     "id": "itens-parados-alerta",
     "title": "Alertar sobre itens de workflow parados (pedido grande e ambíguo)",
-    "request": "Quero saber quando um trabalho do workflow fica parado e ninguém percebe. Faça o ez-ai me avisar disso de um jeito útil, sem atrapalhar quem está trabalhando.",
+    "request": "Quero saber quando um trabalho do workflow fica parado e ninguém percebe. Faça o ezproof me avisar disso de um jeito útil, sem atrapalhar quem está trabalhando.",
     "criteria": [
       "um comando novo (ou subcomando de workflow) lista os itens parados, com o motivo e há quanto tempo estão assim",
       "o limite de tempo parado é configurável em .harness/workflow.json, com padrão documentado e valor inválido recusado",

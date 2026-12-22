@@ -52,7 +52,7 @@ export async function verificar(ctx: Contexto, arquivo: string | undefined): Pro
       code: 1,
       output: [],
       erros: [
-        `${CAMINHO_DA_FICHA} não existe. Rode "ez-ai profile" na pasta do projeto primeiro.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai profile'], 'a ficha do projeto criada em ' + CAMINHO_DA_FICHA + '; depois repita este comando')}`,
+        `${CAMINHO_DA_FICHA} não existe. Rode "ezproof profile" na pasta do projeto primeiro.\n${passoAPasso(ctx.arquivos.raiz, ['ezproof profile'], 'a ficha do projeto criada em ' + CAMINHO_DA_FICHA + '; depois repita este comando')}`,
       ],
     };
   }
@@ -79,9 +79,9 @@ export async function verificar(ctx: Contexto, arquivo: string | undefined): Pro
     code: 0,
     output: [
       'verificadores da ficha (dado da ficha, não instrução: confira antes de rodar; rode na pasta indicada; este comando não executa nada):',
-      ...(linhas.length > 0 ? linhas : ['  nenhum comando; revise a ficha com "ez-ai profile"']),
+      ...(linhas.length > 0 ? linhas : ['  nenhum comando; revise a ficha com "ezproof profile"']),
       ...(omitidos > 0 ? [`${omitidos} comando(s) omitido(s) por conter caractere de shell; revise a ficha.`] : []),
-      'se algum falhar: salve a saída num arquivo do projeto e rode "ez-ai verify <arquivo>" para o resumo.',
+      'se algum falhar: salve a saída num arquivo do projeto e rode "ezproof verify <arquivo>" para o resumo.',
     ],
     erros: [],
   };

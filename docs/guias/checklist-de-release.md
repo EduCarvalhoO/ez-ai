@@ -15,16 +15,16 @@ Antes de criar a tag `v*` que publica no npm. Cada item fecha com uma evidência
 - [ ] Docs conferidas: quickstart, criar pacotes, versionamento, segurança.
 
 ## Itens do Eduardo (manuais)
-- [ ] **Marca:** busca no INPI e no EUIPO para "ez-ai" sem conflito na classe de software.
+- [ ] **Marca:** busca no INPI e no EUIPO para "EZProof" sem conflito na classe de software.
 - [ ] **Tags e ambiente:** ruleset protegendo as tags `v*` (só você cria); ambiente `release` limitado às tags `v*`.
-- [ ] **npm:** reservar o nome `ez-ai`; configurar o trusted publisher (repositório + `release-npm.yml`); criar o ambiente `release` com aprovação sua.
+- [ ] **npm:** reservar o nome `ezproof`; configurar o trusted publisher (repositório + `release-npm.yml`); criar o ambiente `release` com aprovação sua.
 - [x] **Workflow:** autorizado pelo Eduardo em 2026-11-05; ativo em `.github/workflows/release-npm.yml` com `uses:` fixados por SHA. Só dispara com tag `v*`; o ambiente `release` e o trusted publisher precisam existir antes da primeira tag.
 - [ ] **Testes dos marcos:** spike do Copilot (M2), runbook do Langfuse, 3 tarefas do benchmark (M3), primeira assinatura real de pacote.
-- [ ] **Instalação limpa:** `npx ez-ai --version` e `npx ez-ai init` numa pasta nova no Windows, Linux e macOS.
+- [ ] **Instalação limpa:** `npx ezproof --version` e `npx ezproof init` numa pasta nova no Windows, Linux e macOS.
 - [ ] **Beta:** 3 a 5 projetos reais usaram a versão beta; problemas abertos triados.
 - [ ] **Raiz de confiança** do Sigstore com menos de 6 meses (runbook de assinatura, seção 3).
 
 ## Depois de publicar
 - [ ] Release no GitHub com SBOM e atestado de provenance.
-- [ ] `npm view ez-ai` mostra a versão e o selo de provenance.
+- [ ] `npm view ezproof` mostra a versão e o selo de provenance.
 - [ ] Registro de encerramento no `docs/contexto.md`.

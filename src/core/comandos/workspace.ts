@@ -1,5 +1,5 @@
 // Comando `workspace` (ADR-0047): trabalho que cruza vários repositórios (ex.: api e mobile). O arquivo
-// `ez-ai-workspace.json` lista os repositórios; cada um segue com o próprio `.harness/`, config, lockfile e log.
+// `ezproof-workspace.json` lista os repositórios; cada um segue com o próprio `.harness/`, config, lockfile e log.
 // Nada aqui altera outro repositório, exceto `workspace evidence`, que grava a pasta de evidência de cada um (nunca por cima).
 import { lerAuditoria } from '../auditoria/registro.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
@@ -36,7 +36,7 @@ async function carregar(ctx: Contexto): Promise<Carregado<Workspace>> {
     return {
       ok: false,
       erros: [
-        `${CAMINHO_DO_WORKSPACE} não existe.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai workspace init <nome>', 'ez-ai workspace add <repo> <caminho-relativo>'], 'o arquivo é criado e lista os repositórios do escopo')}`,
+        `${CAMINHO_DO_WORKSPACE} não existe.\n${passoAPasso(ctx.arquivos.raiz, ['ezproof workspace init <nome>', 'ezproof workspace add <repo> <caminho-relativo>'], 'o arquivo é criado e lista os repositórios do escopo')}`,
       ],
     };
   }
@@ -51,12 +51,12 @@ export async function iniciarWorkspace(ctx: Contexto, nome: string, dryRun: bool
   if (dryRun)
     return { code: 0, output: [`dry-run: criaria ${CAMINHO_DO_WORKSPACE} com o workspace "${t(nome)}".`], erros: [] };
   if (!(await ctx.arquivos.criarExclusivo(CAMINHO_DO_WORKSPACE, serializarWorkspace(novo)))) {
-    return erro(`${CAMINHO_DO_WORKSPACE} já existe; use "ez-ai workspace add" para incluir repositórios.`);
+    return erro(`${CAMINHO_DO_WORKSPACE} já existe; use "ezproof workspace add" para incluir repositórios.`);
   }
   return {
     code: 0,
     output: [
-      `Workspace "${t(nome)}" criado em ${CAMINHO_DO_WORKSPACE}. Inclua os repositórios com "ez-ai workspace add".`,
+      `Workspace "${t(nome)}" criado em ${CAMINHO_DO_WORKSPACE}. Inclua os repositórios com "ezproof workspace add".`,
     ],
     erros: [],
   };
@@ -96,7 +96,7 @@ export async function incluirNoWorkspace(ctx: Contexto, o: OpcoesDeInclusao): Pr
 
 interface Estado {
   readonly repo: RepositorioDoWorkspace;
-  readonly situacao: 'ok' | 'sem-ez-ai' | 'inacessivel';
+  readonly situacao: 'ok' | 'sem-ezproof' | 'inacessivel';
   readonly ctx?: Contexto;
 }
 
@@ -106,7 +106,7 @@ async function abrir(ws: Workspace, contextoDe: ContextoDe): Promise<Estado[]> {
     try {
       const c = await contextoDe(repo.path);
       const iniciado = (await lerSeExiste(c.arquivos, CAMINHO_DA_CONFIGURACAO)) !== undefined;
-      estados.push({ repo, situacao: iniciado ? 'ok' : 'sem-ez-ai', ctx: c });
+      estados.push({ repo, situacao: iniciado ? 'ok' : 'sem-ezproof', ctx: c });
     } catch {
       estados.push({ repo, situacao: 'inacessivel' });
     }
@@ -115,7 +115,11 @@ async function abrir(ws: Workspace, contextoDe: ContextoDe): Promise<Estado[]> {
 }
 
 const rotulo = (e: Estado): string =>
-  e.situacao === 'ok' ? '' : e.situacao === 'sem-ez-ai' ? ' [sem ez-ai: rode "ez-ai init" lá]' : ' [pasta inacessível]';
+  e.situacao === 'ok'
+    ? ''
+    : e.situacao === 'sem-ezproof'
+      ? ' [sem ezproof: rode "ezproof init" lá]'
+      : ' [pasta inacessível]';
 
 export async function listarWorkspace(ctx: Contexto, contextoDe: ContextoDe): Promise<ResultadoDoComando> {
   const ws = await carregar(ctx);
@@ -149,7 +153,7 @@ export async function statusDoWorkspace(ctx: Contexto, contextoDe: ContextoDe): 
     const pacotes = lock.ok ? `${lock.valor.packages.length} pacote(s)` : 'lockfile inválido';
     const auditoria = log.ok
       ? `log ${log.eventos.length} evento(s), corrente íntegra`
-      : 'log QUEBRADO (rode "ez-ai audit repair" lá)';
+      : 'log QUEBRADO (rode "ezproof audit repair" lá)';
     if (!lock.ok || !log.ok) problemas++;
     saida.push(`  ${t(e.repo.name)}: ${pacotes}; ${auditoria}`);
   }
@@ -205,11 +209,11 @@ export async function contextoDoWorkspace(ctx: Contexto, contextoDe: ContextoDe)
       const lock = await carregarLockfile(e.ctx.arquivos);
       if (lock.ok)
         linhas.push(
-          `- Pacotes do ez-ai: ${lock.valor.packages.map((p) => `${t(p.name)}@${t(p.version)}`).join(', ') || 'nenhum'}`,
+          `- Pacotes do ezproof: ${lock.valor.packages.map((p) => `${t(p.name)}@${t(p.version)}`).join(', ') || 'nenhum'}`,
         );
       const ficha = await lerSeExiste(e.ctx.arquivos, '.harness/project-profile.json');
       linhas.push(
-        `- Ficha do projeto (.harness/project-profile.json): ${ficha === undefined ? 'ausente (rode "ez-ai profile" lá)' : 'presente'}`,
+        `- Ficha do projeto (.harness/project-profile.json): ${ficha === undefined ? 'ausente (rode "ezproof profile" lá)' : 'presente'}`,
       );
     } else linhas.push(`- Situação: ${rotulo(e).trim()}`);
     linhas.push('');

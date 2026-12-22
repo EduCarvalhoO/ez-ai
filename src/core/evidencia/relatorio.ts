@@ -308,13 +308,13 @@ export function renderizarMarkdown(r: Relatorio): string {
     for (const l of linhas) L.push(`| ${l.map(limpar).join(' | ')} |`);
     L.push('');
   };
-  L.push(`# Relatório de evidência do ez-ai`, '');
+  L.push(`# Relatório de evidência do ezproof`, '');
   L.push(`> ${r.disclaimer}`, '');
   L.push(
-    `- Gerado em: ${r.generatedAt} (ez-ai ${limpar(r.harness)})`,
+    `- Gerado em: ${r.generatedAt} (ezproof ${limpar(r.harness)})`,
     `- Período: ${r.period.from ?? 'início'} a ${r.period.to ?? 'hoje'}`,
     `- Eventos no log: ${r.auditLog.events} (seq ${r.auditLog.firstSeq ?? '-'} a ${r.auditLog.lastSeq ?? '-'}), cabeça da corrente ${r.auditLog.headHash ?? '-'}`,
-    '- Como conferir: `ez-ai evidence verify <pasta>` (offline).',
+    '- Como conferir: `ezproof evidence verify <pasta>` (offline).',
     '',
   );
   L.push('## Instalado', '');
@@ -368,7 +368,7 @@ export function renderizarMarkdown(r: Relatorio): string {
   else if ('error' in r.apm) L.push(`_apm.lock.yaml recusado: ${limpar(r.apm.error)}_`, '');
   else {
     L.push(
-      `Lockfile APM v${limpar(r.apm.lockfileVersion)}: ${r.apm.dependencies} dependência(s), ${r.apm.transitive} transitiva(s), ${r.apm.withoutContentHash} sem hash de conteúdo, ${r.apm.insecure} insegura(s). Só lido; o ez-ai não verifica nem instala o que o APM trava.`,
+      `Lockfile APM v${limpar(r.apm.lockfileVersion)}: ${r.apm.dependencies} dependência(s), ${r.apm.transitive} transitiva(s), ${r.apm.withoutContentHash} sem hash de conteúdo, ${r.apm.insecure} insegura(s). Só lido; o ezproof não verifica nem instala o que o APM trava.`,
       '',
     );
     tabela(

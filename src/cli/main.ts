@@ -115,7 +115,7 @@ export interface Saidas {
 export function lerVersao(caminho: string = caminhoDoPacote): string {
   const pacote: unknown = JSON.parse(readFileSync(caminho, 'utf8'));
   if (typeof pacote !== 'object' || pacote === null || !('version' in pacote) || typeof pacote.version !== 'string') {
-    throw new Error(`Campo "version" ausente ou inválido em ${caminho}. Reinstale o pacote ez-ai.`);
+    throw new Error(`Campo "version" ausente ou inválido em ${caminho}. Reinstale o pacote ezproof.`);
   }
   return pacote.version;
 }
@@ -151,9 +151,9 @@ export async function apiDoGhes(base: LeitorDaBase, url: string | undefined): Pr
 }
 
 const USO_DO_PACOTE = [
-  'uso: ez-ai package new <pasta> --name <login/pacote> --repository <url> [--trust-root <raiz>]',
-  '     ez-ai package add <pasta> <arquivo-ou-pasta-da-skill> [--type <tipo>] [--id <id>]',
-  '     ez-ai package check <pasta> | sign <pasta> | guide [tópico]',
+  'uso: ezproof package new <pasta> --name <login/pacote> --repository <url> [--trust-root <raiz>]',
+  '     ezproof package add <pasta> <arquivo-ou-pasta-da-skill> [--type <tipo>] [--id <id>]',
+  '     ezproof package check <pasta> | sign <pasta> | guide [tópico]',
 ];
 
 function comandoDePacote(ctx: Contexto, a: Argumentos): Promise<ResultadoDoComando> {
@@ -245,7 +245,7 @@ export async function main(
   }
   const lido = lerArgumentos(args);
   if (typeof lido === 'string') {
-    saidas.stderr(`ez-ai: ${lido}.\n${USO}`);
+    saidas.stderr(`ezproof: ${lido}.\n${USO}`);
     return 2;
   }
   let resultado: ResultadoDoComando;
@@ -268,10 +268,10 @@ export async function main(
       if (decisao.aviso) saidas.stderr(`${decisao.aviso}\n`);
     }
     if (ehComandoDeEmpresa(lido)) {
-      // Recursos de empresa (ADR-0054): o código vive no pacote privado @ez-ai/empresa, carregado só depois do portão.
+      // Recursos de empresa (ADR-0054): o código vive no pacote privado @ezproof/empresa, carregado só depois do portão.
       const carga = await obterExtensao(deps);
       if (!carga.ok) {
-        saidas.stderr(`ez-ai: ${carga.mensagem}\n`);
+        saidas.stderr(`ezproof: ${carga.mensagem}\n`);
         return naoFalhaSemOPacote(lido) ? 0 : 1;
       }
       resultado = await carga.extensao.executar(lido, {
@@ -289,7 +289,7 @@ export async function main(
     if (lido.command === 'evidence' && lido.posicionais[0] === 'verify') {
       const pasta = lido.posicionais[1];
       if (pasta === undefined || lido.posicionais.length !== 2) {
-        saidas.stderr('ez-ai: uso: ez-ai evidence verify <pasta>\n');
+        saidas.stderr('ezproof: uso: ezproof evidence verify <pasta>\n');
         return 2;
       }
       const criar = deps.criarArquivosDe ?? ((p: string) => criarArquivos(resolve(p)));
@@ -333,13 +333,13 @@ export async function main(
       resultado = { code: 0, output: [], erros: [] };
     } else if (lido.command === 'mcp' && lido.posicionais[0] === 'serve' && lido.posicionais.length === 1) {
       const linhas = deps.linhasDeEntrada ?? (() => createInterface({ input: process.stdin, crlfDelay: Infinity }));
-      await servirMcp(ctx, linhas(), saidas.stdout, 'ez-ai');
+      await servirMcp(ctx, linhas(), saidas.stdout, 'ezproof');
       resultado = { code: 0, output: [], erros: [] };
     } else {
       resultado = await executar(lido, ctx, deps);
     }
   } catch (erro: unknown) {
-    saidas.stderr(`ez-ai: ${erro instanceof Error ? erro.message : String(erro)}\n`);
+    saidas.stderr(`ezproof: ${erro instanceof Error ? erro.message : String(erro)}\n`);
     // Hook de pedido que quebra barra o pedido (falha fechada); o de sessão nunca impede abrir (ADR-0058).
     if (lido.command === 'hook' && lido.posicionais[0] === 'ensure') return lido.session === true ? 0 : 2;
     return 1;
@@ -354,16 +354,16 @@ export async function main(
 }
 
 const USO_DO_WORKFLOW = [
-  'uso: ez-ai workflow status <item>',
-  '     ez-ai workflow docs <arquivo>',
-  '     ez-ai workflow resume',
-  '     ez-ai workflow clarify <item> [--round <n>]   (nota da spec em specs/<item>/spec.md e perguntas)',
-  '     ez-ai workflow clarify <item> --domain        (acrescenta perguntas de negócio, opcionais, fora da nota)',
-  '     ez-ai workflow trace <item>                   (critério AC-n → plano → tarefas → testes)',
-  '     ez-ai workflow analyze <item> [--base <ref>] [--changed <a,b>]   (spec, plano e tarefas contra o código alterado)',
-  '     ez-ai workflow principles                     (valida specs/principios.md)',
-  '     ez-ai workflow suggest "<pedido>"',
-  '     ez-ai workflow step <item> <E0..E5|G0..G3> <solicitado|executado|verificado|falhou|ignorado> --agent <id> [--usage <arquivo.json>] [--document <arquivo>] [--evidence <arquivo>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
+  'uso: ezproof workflow status <item>',
+  '     ezproof workflow docs <arquivo>',
+  '     ezproof workflow resume',
+  '     ezproof workflow clarify <item> [--round <n>]   (nota da spec em specs/<item>/spec.md e perguntas)',
+  '     ezproof workflow clarify <item> --domain        (acrescenta perguntas de negócio, opcionais, fora da nota)',
+  '     ezproof workflow trace <item>                   (critério AC-n → plano → tarefas → testes)',
+  '     ezproof workflow analyze <item> [--base <ref>] [--changed <a,b>]   (spec, plano e tarefas contra o código alterado)',
+  '     ezproof workflow principles                     (valida specs/principios.md)',
+  '     ezproof workflow suggest "<pedido>"',
+  '     ezproof workflow step <item> <E0..E5|G0..G3> <solicitado|executado|verificado|falhou|ignorado> --agent <id> [--usage <arquivo.json>] [--document <arquivo>] [--evidence <arquivo>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
 ];
 
 /** Pergunta no terminal real, só quando há um: stdin e stderr TTY. Senão `undefined` (agente, pipe, CI). */
@@ -437,13 +437,13 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
 }
 
 const USO_DO_CONHECIMENTO = [
-  'uso: ez-ai knowledge index',
-  '     ez-ai knowledge search <query> [--limit <n>]',
-  '     ez-ai knowledge map [folder]',
-  '     ez-ai knowledge catalog [--kind <tipo>]',
-  '     ez-ai knowledge evaluate [--export]',
-  '     ez-ai knowledge questions [--dry-run]',
-  '     ez-ai knowledge serve',
+  'uso: ezproof knowledge index',
+  '     ezproof knowledge search <query> [--limit <n>]',
+  '     ezproof knowledge map [folder]',
+  '     ezproof knowledge catalog [--kind <tipo>]',
+  '     ezproof knowledge evaluate [--export]',
+  '     ezproof knowledge questions [--dry-run]',
+  '     ezproof knowledge serve',
 ];
 
 function executarConhecimento(a: Argumentos, ctx: Contexto): Promise<ResultadoDoComando> {
@@ -458,11 +458,11 @@ function executarConhecimento(a: Argumentos, ctx: Contexto): Promise<ResultadoDo
 }
 
 const USO_DA_AUDITORIA = [
-  'uso: ez-ai audit repair [--dry-run]',
-  '     ez-ai audit ship [--hub <clone-do-hub> --repo <nome> [--push]] [--dry-run]   (sem --hub: .harness/audit-hub.json)',
-  '     ez-ai audit sync [--dry-run]   (envia o que falta quando "auto" é "always"; usado pelos hooks de sessão)',
-  '     ez-ai audit archive [--hub <clone-do-hub> --repo <nome>] [--dry-run]',
-  '     ez-ai audit approvals [--keys <approver-keys.json do hub>]',
+  'uso: ezproof audit repair [--dry-run]',
+  '     ezproof audit ship [--hub <clone-do-hub> --repo <nome> [--push]] [--dry-run]   (sem --hub: .harness/audit-hub.json)',
+  '     ezproof audit sync [--dry-run]   (envia o que falta quando "auto" é "always"; usado pelos hooks de sessão)',
+  '     ezproof audit archive [--hub <clone-do-hub> --repo <nome>] [--dry-run]',
+  '     ezproof audit approvals [--keys <approver-keys.json do hub>]',
 ];
 
 async function executarAuditoria(a: Argumentos, ctx: Contexto, _deps: Dependencias): Promise<ResultadoDoComando> {
@@ -472,10 +472,10 @@ async function executarAuditoria(a: Argumentos, ctx: Contexto, _deps: Dependenci
 }
 
 const USO_DO_WORKSPACE = [
-  'uso: ez-ai workspace init <nome>',
-  '     ez-ai workspace add <repo> <caminho-relativo> [--role <papel>] [--description <texto>]',
-  '     ez-ai workspace list | status | validate | context',
-  '     ez-ai workspace evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD]',
+  'uso: ezproof workspace init <nome>',
+  '     ezproof workspace add <repo> <caminho-relativo> [--role <papel>] [--description <texto>]',
+  '     ezproof workspace list | status | validate | context',
+  '     ezproof workspace evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD]',
 ];
 
 function executarWorkspace(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<ResultadoDoComando> {
@@ -508,7 +508,7 @@ function executarWorkspace(a: Argumentos, ctx: Contexto, deps: Dependencias): Pr
   return Promise.resolve({ code: 1, output: [], erros: USO_DO_WORKSPACE });
 }
 
-/** Assina com a chave da empresa (EZ_AI_SIGNING_KEY) pelo pacote de empresa; sem ele, recusa com a explicação. */
+/** Assina com a chave da empresa (EZPROOF_SIGNING_KEY) pelo pacote de empresa; sem ele, recusa com a explicação. */
 async function assinadorDeEvidencia(deps: Dependencias): Promise<NonNullable<OpcoesDeEvidencia['assinador']>> {
   const carga = await obterExtensao(deps);
   if (!carga.ok) throw new Error(carga.mensagem);
@@ -521,7 +521,7 @@ async function evidenciaPelaCli(a: Argumentos, ctx: Contexto, deps: Dependencias
     return {
       code: 1,
       output: [],
-      erros: ['uso: ez-ai evidence [--from ..] [--to ..] [--output <pasta>] | evidence verify <pasta>'],
+      erros: ['uso: ezproof evidence [--from ..] [--to ..] [--output <pasta>] | evidence verify <pasta>'],
     };
   }
   return gerarEvidencia(ctx, {
@@ -624,7 +624,7 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
         ? decidirProposta(ctx, a.posicionais[0], a.posicionais[1])
         : a.posicionais.length === 0
           ? proporAprendizado(ctx, { dryRun: a.dryRun })
-          : Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai learn [accept|reject <id>]'] });
+          : Promise.resolve({ code: 1, output: [], erros: ['uso: ezproof learn [accept|reject <id>]'] });
     case 'curate':
       return curarTraces(ctx, { dryRun: a.dryRun });
     case 'state':
@@ -636,7 +636,7 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
     case 'profile':
       return a.posicionais[0] === 'check' ? conferirFichaDoProjeto(ctx) : gerarFicha(ctx, { dryRun: a.dryRun });
     case 'mcp':
-      return Promise.resolve({ code: 1, output: [], erros: ['uso: ez-ai mcp serve'] });
+      return Promise.resolve({ code: 1, output: [], erros: ['uso: ezproof mcp serve'] });
     case 'setup':
       return configurarProjeto(ctx, {
         with: a.with ?? [],

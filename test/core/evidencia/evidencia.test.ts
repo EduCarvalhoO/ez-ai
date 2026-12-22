@@ -51,7 +51,7 @@ async function comEventos() {
   return p;
 }
 
-/** Policy de norma sintética (o conteúdo real dos pacotes de norma vive em @ez-ai/empresa, ADR-0054). */
+/** Policy de norma sintética (o conteúdo real dos pacotes de norma vive em @ezproof/empresa, ADR-0054). */
 function policyDeNorma(prefixo: string, quantidade: number): string {
   return JSON.stringify({
     policyVersion: 0,

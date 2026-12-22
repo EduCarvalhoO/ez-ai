@@ -74,7 +74,7 @@ export async function clarificarSpec(
     return falha(
       `não encontrei a spec em ${caminho}. Passo a passo, na pasta do projeto (${ctx.arquivos.raiz}):`,
       `  1. Crie o arquivo ${caminho} com as seções Objetivo, Critérios de aceite (AC-1, AC-2...), Fora de escopo, Testes previstos e Riscos.`,
-      `  2. Rode de novo: ez-ai workflow clarify ${escaparInvisiveis(item)}`,
+      `  2. Rode de novo: ezproof workflow clarify ${escaparInvisiveis(item)}`,
     );
   }
   const modo: ModoDeWorkflow = modoDoItem(lido.eventos, item);
@@ -113,7 +113,7 @@ export async function clarificarSpec(
     code: 1,
     output: saida,
     erros: [
-      'nota abaixo do mínimo: faça estas perguntas à pessoa, atualize a spec com as respostas e rode de novo (ez-ai workflow clarify):',
+      'nota abaixo do mínimo: faça estas perguntas à pessoa, atualize a spec com as respostas e rode de novo (ezproof workflow clarify):',
       ...c.nota.perguntas.map((p, i) => `  ${i + 1}. ${escaparInvisiveis(p)}`),
     ],
   };
@@ -160,7 +160,7 @@ export async function rastrearSpec(ctx: Contexto, item: string): Promise<Resulta
     .map(([a]) => caminhoDaSpec(item, a));
   if (spec === undefined || plano === undefined || tarefas === undefined) {
     return falha(
-      `faltam arquivos da spec: ${faltam.join(', ')}. Crie-os na pasta do projeto (${ctx.arquivos.raiz}), cada um citando os critérios (AC-n) que atende, e rode: ez-ai workflow trace ${escaparInvisiveis(item)}`,
+      `faltam arquivos da spec: ${faltam.join(', ')}. Crie-os na pasta do projeto (${ctx.arquivos.raiz}), cada um citando os critérios (AC-n) que atende, e rode: ezproof workflow trace ${escaparInvisiveis(item)}`,
     );
   }
   const r = rastrear(
@@ -201,7 +201,7 @@ export async function verificarPrincipios(ctx: Contexto): Promise<ResultadoDoCom
     return falha(
       `não encontrei ${CAMINHO_DOS_PRINCIPIOS}. Passo a passo, na pasta do projeto (${ctx.arquivos.raiz}):`,
       `  1. Crie o arquivo ${CAMINHO_DOS_PRINCIPIOS} com uma lista: "- P-1: <regra da empresa, conferível>".`,
-      '  2. Rode de novo: ez-ai workflow principles',
+      '  2. Rode de novo: ezproof workflow principles',
     );
   }
   const l = lerPrincipios(texto);
@@ -230,7 +230,7 @@ export async function analisarItem(
       `faltam arquivos da spec: ${(['spec', 'plano', 'tarefas'] as const)
         .filter((_, i) => [spec, plano, tarefas][i] === undefined)
         .map((a) => caminhoDaSpec(item, a))
-        .join(', ')}. Crie-os e rode: ez-ai workflow analyze ${escaparInvisiveis(item)}`,
+        .join(', ')}. Crie-os e rode: ezproof workflow analyze ${escaparInvisiveis(item)}`,
     );
   }
   const lidoP = await lerComEstado(ctx, CAMINHO_DOS_PRINCIPIOS);
@@ -280,7 +280,7 @@ export async function conferirSpecDoG1(
     const p = lerPrincipios(principios.texto).problemas;
     if (p.length > 0) {
       return [
-        `G1 recusado: ${CAMINHO_DOS_PRINCIPIOS} está inválido. Rode: ez-ai workflow principles`,
+        `G1 recusado: ${CAMINHO_DOS_PRINCIPIOS} está inválido. Rode: ezproof workflow principles`,
         ...p.map((x) => `  ${escaparInvisiveis(x)}`),
       ];
     }
@@ -292,13 +292,13 @@ export async function conferirSpecDoG1(
   if (texto === undefined) {
     return spec.required
       ? [
-          `G1 exige a spec versionada em ${caminho} (spec.required). Crie-a e rode: ez-ai workflow clarify ${escaparInvisiveis(item)}`,
+          `G1 exige a spec versionada em ${caminho} (spec.required). Crie-a e rode: ezproof workflow clarify ${escaparInvisiveis(item)}`,
         ]
       : [];
   }
   const c = clarificar(texto, modo, spec, 0);
   if (c.nota.score >= c.minimo) return [];
   return [
-    `G1 recusado: a spec ${caminho} tem nota ${c.nota.score}/100 e o modo ${modo} exige ${c.minimo}. Rode: ez-ai workflow clarify ${escaparInvisiveis(item)} e responda as perguntas antes de aprovar.`,
+    `G1 recusado: a spec ${caminho} tem nota ${c.nota.score}/100 e o modo ${modo} exige ${c.minimo}. Rode: ezproof workflow clarify ${escaparInvisiveis(item)} e responda as perguntas antes de aprovar.`,
   ];
 }

@@ -7,7 +7,7 @@ import { criarArquivos, criarGit } from '../../src/plataforma/index.js';
 
 let pasta: string;
 beforeEach(() => {
-  pasta = mkdtempSync(join(tmpdir(), 'ez-ai-atomico-'));
+  pasta = mkdtempSync(join(tmpdir(), 'ezproof-atomico-'));
 });
 afterEach(() => rmSync(pasta, { recursive: true, force: true }));
 

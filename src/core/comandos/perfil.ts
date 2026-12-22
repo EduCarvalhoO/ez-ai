@@ -36,7 +36,7 @@ function passosDaFicha(pendentes: readonly string[], raiz: string): string[] {
     ...pendentes.map(
       (p, i) => `  ${i + 2}. Troque o null de "${p}" por um texto curto (ex.: "${EXEMPLOS[p] ?? 'uma frase'}").`,
     ),
-    `  ${pendentes.length + 2}. Salve. No terminal, dentro da pasta do projeto, rode: ez-ai profile check`,
+    `  ${pendentes.length + 2}. Salve. No terminal, dentro da pasta do projeto, rode: ezproof profile check`,
     '  Esperado: "ficha completa". Se aparecer "ficha incompleta", a mensagem lista o que ainda falta.',
   ];
 }
@@ -88,7 +88,7 @@ export async function conferirFichaDoProjeto(ctx: Contexto): Promise<ResultadoDo
       code: 1,
       output: [],
       erros: [
-        `${CAMINHO_DA_FICHA} não existe. Na pasta do projeto, rode "ez-ai profile" para gerar a ficha.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai profile'], 'a ficha do projeto criada em ' + CAMINHO_DA_FICHA + '; revise e rode o comando anterior de novo')}`,
+        `${CAMINHO_DA_FICHA} não existe. Na pasta do projeto, rode "ezproof profile" para gerar a ficha.\n${passoAPasso(ctx.arquivos.raiz, ['ezproof profile'], 'a ficha do projeto criada em ' + CAMINHO_DA_FICHA + '; revise e rode o comando anterior de novo')}`,
       ],
     };
   }

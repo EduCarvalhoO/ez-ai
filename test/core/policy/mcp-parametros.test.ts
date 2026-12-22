@@ -91,7 +91,7 @@ const chamar = (c: Contexto, name: string, args: object) =>
   responderMcp(
     c,
     JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    'ez-ai',
+    'ezproof',
   ) as Promise<Resp>;
 
 describe('servidor MCP com policy de parâmetros', () => {

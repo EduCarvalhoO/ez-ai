@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { lerArgumentos } from '../../../src/cli/args.js';
 import { type Dependencias, main } from '../../../src/cli/main.js';
-import { chamarFerramentaDoEzAi } from '../../../src/core/comandos/mcp-ez-ai.js';
+import { chamarFerramentaDoEzProof } from '../../../src/core/comandos/mcp-ezproof.js';
 import { conferirSpecDoG1 } from '../../../src/core/comandos/spec.js';
 import { type Contexto, verificarPrincipios } from '../../../src/core/index.js';
 import { DESTINOS_PROTEGIDOS, globContido } from '../../../src/core/manifesto/caminhos.js';
@@ -173,14 +173,14 @@ describe('princípios ilegíveis, MCP e CLI (AC-1, AC-2, AC-3)', () => {
         arquivosAlterados: async () => ['src/x.ts'],
       },
     );
-    const ok = await chamarFerramentaDoEzAi(c, 'ez_principios', {});
+    const ok = await chamarFerramentaDoEzProof(c, 'ez_principios', {});
     expect(ok?.isError).toBeUndefined();
     expect(JSON.stringify(ok)).toContain('P-1');
-    const semItem = await chamarFerramentaDoEzAi(c, 'ez_analisar', {});
+    const semItem = await chamarFerramentaDoEzProof(c, 'ez_analisar', {});
     expect(semItem?.isError).toBe(true);
-    const semGit = await chamarFerramentaDoEzAi(ctxCom({}), 'ez_analisar', { item: 'x' });
+    const semGit = await chamarFerramentaDoEzProof(ctxCom({}), 'ez_analisar', { item: 'x' });
     expect(semGit?.isError).toBe(true);
-    const faltando = await chamarFerramentaDoEzAi(c, 'ez_analisar', { item: 'inexistente' });
+    const faltando = await chamarFerramentaDoEzProof(c, 'ez_analisar', { item: 'inexistente' });
     expect(faltando?.isError).toBe(true);
   });
 

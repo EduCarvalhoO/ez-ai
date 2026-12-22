@@ -68,7 +68,7 @@ export function estadoEmMarkdown(e: EstadoDoProjeto): string {
       `- Último evento: ${i.lastEventAt ?? 'nenhum'}; ${i.tokens} tokens e ${i.activeMinutes} min ativos desde a última decisão humana`,
       ...(i.breaker ? [`- Disjuntor aberto: ${escaparInvisiveis(i.breaker)}; só uma pessoa destrava`] : []),
       ...(i.ignored.length > 0 ? [`- Ignoradas (não contam como aprovadas): ${i.ignored.join(', ')}`] : []),
-      `- Para continuar: ez-ai workflow status ${escaparInvisiveis(i.item)}`,
+      `- Para continuar: ezproof workflow status ${escaparInvisiveis(i.item)}`,
       '',
     );
   }

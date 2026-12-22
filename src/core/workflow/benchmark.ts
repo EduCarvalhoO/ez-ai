@@ -184,7 +184,7 @@ export function relatorioComparativo(pontuacoes: readonly Pontuacao[]): string[]
 
 export function datasetDoBenchmark(tarefas: readonly TarefaDeReferencia[]): Dataset {
   return {
-    name: 'ez-ai/benchmark-workflow',
+    name: 'ezproof/benchmark-workflow',
     description: 'Tarefas de referência do workflow de feature (golden tasks).',
     items: tarefas.map((t) => ({
       id: `benchmark-${t.id}`,

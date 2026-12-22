@@ -216,7 +216,7 @@ async function comTrava<T>(ctx: ContextoDeAuditoria, corpo: () => Promise<T>): P
 
 const QUEBRADO = (mensagem: string): Error =>
   new Error(
-    `${mensagem}. Investigue antes de continuar; o harness não grava sobre ele (para selar a corrente quebrada e recomeçar: "ez-ai audit repair").`,
+    `${mensagem}. Investigue antes de continuar; o harness não grava sobre ele (para selar a corrente quebrada e recomeçar: "ezproof audit repair").`,
   );
 
 /**

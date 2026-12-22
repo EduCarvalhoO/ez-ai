@@ -159,7 +159,7 @@ async function conferirPoliticaDoTravado(
   const problemasDaOrganizacao: string[] = [];
   if (config.organizationPolicy !== undefined && !lock.packages.some((x) => x.name === config.organizationPolicy)) {
     problemasDaOrganizacao.push(
-      `${e(t.name)}: a policy da organização (${e(config.organizationPolicy)}) não está no lockfile; rode apply antes.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai plan', 'ez-ai apply'], 'a policy da organização travada no lockfile; depois repita este comando')}`,
+      `${e(t.name)}: a policy da organização (${e(config.organizationPolicy)}) não está no lockfile; rode apply antes.\n${passoAPasso(ctx.arquivos.raiz, ['ezproof plan', 'ezproof apply'], 'a policy da organização travada no lockfile; depois repita este comando')}`,
     );
   }
   const politicas = await carregarPoliticas(ctx, config, lock, t.name, lido, undefined, cache);
@@ -256,7 +256,7 @@ export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } =
           for (const motivo of explicarDecisao(decisao, ['warn'])) saida.push(`    aviso: ${motivo}`);
           const scan = resumirScan(lido.arquivos, modoDoScan(config, politicas.sources));
           if (scan.total > 0) {
-            saida.push(`    scan: ${scan.total} achado(s) de conteúdo suspeito (detalhe: ez-ai scan ${e(p.name)})`);
+            saida.push(`    scan: ${scan.total} achado(s) de conteúdo suspeito (detalhe: ezproof scan ${e(p.name)})`);
             const mostrar = opcoes.details === true ? scan.linhas : scan.linhas.slice(0, 5);
             saida.push(...mostrar.map((l) => `      ${l}`));
           }
@@ -319,7 +319,7 @@ export function diagnosticar(ctx: Contexto): Promise<ResultadoDoComando> {
     const erros: string[] = [];
     const novo = await ctx.arquivos.existe(ARQUIVO_PRINCIPAL);
     const nomeDaConfig = novo ? ARQUIVO_PRINCIPAL : CAMINHO_DA_CONFIGURACAO;
-    const nomeDoLock = novo ? '.harness/ez-ai.lock.json' : CAMINHO_DO_LOCKFILE;
+    const nomeDoLock = novo ? '.harness/ezproof.lock.json' : CAMINHO_DO_LOCKFILE;
     const config = await carregarConfiguracao(ctx.arquivos);
     if (config.ok) saida.push(`ok     ${nomeDaConfig} válido (${config.valor.packages.length} pacote(s))`);
     else erros.push(...config.erros.map((m) => `erro   ${m}`));
@@ -329,7 +329,7 @@ export function diagnosticar(ctx: Contexto): Promise<ResultadoDoComando> {
     if (config.ok && lock.ok) {
       const soltos = diferencaDeConfiguracao(config.valor, lock.valor).filter((d) => d.estado !== 'em-dia');
       if (soltos.length > 0) {
-        saida.push(`aviso  ${soltos.length} pacote(s) fora do lockfile ou diferentes dele; rode "ez-ai plan".`);
+        saida.push(`aviso  ${soltos.length} pacote(s) fora do lockfile ou diferentes dele; rode "ezproof plan".`);
       }
     }
     if (config.ok) {
@@ -340,10 +340,12 @@ export function diagnosticar(ctx: Contexto): Promise<ResultadoDoComando> {
         saida.push(
           faltam.length === 0
             ? 'ok     pacotes baixados e iguais ao lockfile'
-            : `aviso  pacotes ausentes ou diferentes do lockfile: ${faltam.map(e).join(', ')}; rode "ez-ai install" (a IA não deve trabalhar sem eles).`,
+            : `aviso  pacotes ausentes ou diferentes do lockfile: ${faltam.map(e).join(', ')}; rode "ezproof install" (a IA não deve trabalhar sem eles).`,
         );
       } else {
-        saida.push('aviso  layout antigo (JSON e pacotes no Git); rode "ez-ai migrate" para o layout novo (ADR-0058).');
+        saida.push(
+          'aviso  layout antigo (JSON e pacotes no Git); rode "ezproof migrate" para o layout novo (ADR-0058).',
+        );
       }
     }
     if (config.ok && config.valor.packages.length > 0 && config.valor.approvers.length === 0) {

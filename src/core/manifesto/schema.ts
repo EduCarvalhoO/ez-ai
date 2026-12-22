@@ -191,7 +191,7 @@ export const DEFS_DO_COMPONENTE = {
 export const SCHEMA_DO_MANIFESTO = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   $id: ID_DO_SCHEMA,
-  title: 'Manifesto de pacote do ez-ai (v0)',
+  title: 'Manifesto de pacote do ezproof (v0)',
   type: 'object',
   additionalProperties: false,
   required: ['manifestVersion', 'name', 'version', 'description', 'license', 'repository', 'components'],

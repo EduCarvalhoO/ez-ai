@@ -1,5 +1,5 @@
 // Ponto de extensão dos recursos de empresa (ADR-0054). O núcleo público não contém o código pago: ele carrega o pacote
-// privado `@ez-ai/empresa` por import dinâmico, só depois que a licença deixou o comando passar, e fala com ele por
+// privado `@ezproof/empresa` por import dinâmico, só depois que a licença deixou o comando passar, e fala com ele por
 // esta interface. `VERSAO_DO_CONTRATO_DE_EMPRESA` sobe sempre que esta interface muda de forma incompatível; o pacote
 // declara a versão que implementa e o núcleo recusa qualquer outra (falha fechada).
 import { realpathSync } from 'node:fs';
@@ -17,12 +17,12 @@ import {
 import type { Argumentos } from './args.js';
 import type { PortaDeLicenca } from './licenca.js';
 
-export const NOME_DO_PACOTE_DE_EMPRESA = '@ez-ai/empresa';
+export const NOME_DO_PACOTE_DE_EMPRESA = '@ezproof/empresa';
 export const VERSAO_DO_CONTRATO_DE_EMPRESA = 1;
 
 /** O que o núcleo repassa sem interpretar: o pacote define o que `empresa` guarda (ganchos de teste dele). */
 export interface DependenciasDaEmpresa {
-  /** Onde o ez-ai guarda o estado fora do projeto (padrão: ~/.ez-ai); `null` = não guardar. Injetável para teste. */
+  /** Onde o ezproof guarda o estado fora do projeto (padrão: ~/.ezproof); `null` = não guardar. Injetável para teste. */
   readonly pastaDoEstado?: string | null;
   /** Portão da licença (ADR-0053). Ausente = o real (falha fechada); injetável para teste. */
   readonly licenca?: PortaDeLicenca;
@@ -33,7 +33,7 @@ export interface AmbienteDaEmpresa {
   readonly criarContexto: (projeto: string) => Promise<Contexto>;
   readonly criarArquivosDe: (pasta: string) => Promise<SistemaDeArquivos>;
   readonly relogio: Relogio;
-  /** Versão do ez-ai (vai para o hub e para a evidência). */
+  /** Versão do ezproof (vai para o hub e para a evidência). */
   readonly harness: string;
   /** Mensagem de acompanhamento (vai para o stderr). */
   readonly avisar: (linha: string) => void;
@@ -82,7 +82,7 @@ export type ResultadoDaCarga =
 
 export const COMO_OBTER =
   'Os recursos de empresa (hub, painel, envio automático, login OIDC, chave externa, relatório assinado, pacotes de norma) ' +
-  `vêm no pacote privado ${NOME_DO_PACOTE_DE_EMPRESA}, entregue com a licença: veja "ez-ai license activate" e docs/guias/licenca.md.`;
+  `vêm no pacote privado ${NOME_DO_PACOTE_DE_EMPRESA}, entregue com a licença: veja "ezproof license activate" e docs/guias/licenca.md.`;
 
 const METODOS: readonly (keyof ExtensaoDeEmpresa)[] = [
   'executar',
@@ -101,11 +101,11 @@ const semControle = (t: string): string => escaparInvisiveis(t.slice(0, 300));
  * (só quando falta o próprio pacote), "versão de contrato incompatível" e "falhou ao carregar" (erro dentro dele).
  */
 /**
- * Pasta `node_modules` onde este ez-ai está instalado. O pacote de empresa só vale se estiver nela: o Node procura nome
+ * Pasta `node_modules` onde este ezproof está instalado. O pacote de empresa só vale se estiver nela: o Node procura nome
  * de pacote subindo por todas as pastas até a raiz do disco, e uma pasta `node_modules` plantada acima (disco
  * compartilhado, `C:\\`) executaria código de terceiro em quem nem tem o pacote.
  */
-export function pastaDeInstalacaoDoEzAi(arquivoDesteModulo: string = fileURLToPath(import.meta.url)): string {
+export function pastaDeInstalacaoDoEzProof(arquivoDesteModulo: string = fileURLToPath(import.meta.url)): string {
   const raiz = dirname(dirname(dirname(arquivoDesteModulo))); // dist/cli/<este arquivo> -> raiz do pacote
   return basename(dirname(raiz)) === 'node_modules' ? dirname(raiz) : join(raiz, 'node_modules');
 }
@@ -140,7 +140,7 @@ export function importadorRestritoA(pasta: string): (nome: string) => Promise<un
 }
 
 export async function carregarExtensaoDeEmpresa(
-  importar: (nome: string) => Promise<unknown> = importadorRestritoA(pastaDeInstalacaoDoEzAi()),
+  importar: (nome: string) => Promise<unknown> = importadorRestritoA(pastaDeInstalacaoDoEzProof()),
 ): Promise<ResultadoDaCarga> {
   let modulo: unknown;
   try {
@@ -153,7 +153,7 @@ export async function carregarExtensaoDeEmpresa(
       return {
         ok: false,
         motivo: 'ausente',
-        mensagem: `o pacote ${NOME_DO_PACOTE_DE_EMPRESA} não está instalado junto do ez-ai (procurado no node_modules onde o ez-ai está; instale os dois do mesmo jeito, os dois no projeto ou os dois globais). ${COMO_OBTER}`,
+        mensagem: `o pacote ${NOME_DO_PACOTE_DE_EMPRESA} não está instalado junto do ezproof (procurado no node_modules onde o ezproof está; instale os dois do mesmo jeito, os dois no projeto ou os dois globais). ${COMO_OBTER}`,
       };
     }
     return {
@@ -178,7 +178,7 @@ export async function carregarExtensaoDeEmpresa(
     return {
       ok: false,
       motivo: 'incompativel',
-      mensagem: `${NOME_DO_PACOTE_DE_EMPRESA} ${typeof ext.versao === 'string' ? semControle(ext.versao) : '?'} fala o contrato ${semControle(String(ext.contrato))}, e este ez-ai espera o ${VERSAO_DO_CONTRATO_DE_EMPRESA}; atualize os dois para versões que combinam.`,
+      mensagem: `${NOME_DO_PACOTE_DE_EMPRESA} ${typeof ext.versao === 'string' ? semControle(ext.versao) : '?'} fala o contrato ${semControle(String(ext.contrato))}, e este ezproof espera o ${VERSAO_DO_CONTRATO_DE_EMPRESA}; atualize os dois para versões que combinam.`,
     };
   }
   const faltando = METODOS.filter((m) => typeof ext[m] !== 'function');

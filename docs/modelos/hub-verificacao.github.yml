@@ -1,7 +1,7 @@
 # MODELO para o repositório do HUB de auditoria da empresa (ADR-0049): copie para .github/workflows/verificar-hub.yml no
 # hub. A cada push e uma vez por dia, confere todos os pacotes (hashes e continuidade de cada corrente). Um pacote
 # adulterado, um buraco na corrente ou um repositório não cadastrado deixa o job vermelho.
-# Ajuste EZ_AI_VERSAO (versão fixa do pacote ez-ai). Proteja a branch principal: sem force push e sem apagar.
+# Ajuste EZPROOF_VERSAO (versão fixa do pacote ezproof). Proteja a branch principal: sem force push e sem apagar.
 # Desde a Sprint 34 (ADR-0052), depois de conferir, grava o painel da empresa e, no dia 1 de cada mês, a evidência do
 # mês anterior, como artefatos do job (Actions > a execução > Artifacts): a liderança e o auditor não rodam nada.
 name: Verificar hub de auditoria
@@ -28,23 +28,23 @@ jobs:
         with:
           node-version: '24.x'
           package-manager-cache: false
-      # O ez-ai vem do npm em versão fixa, nunca de dentro do hub.
-      - name: Instala o ez-ai em versão fixa (sem scripts)
+      # O ezproof vem do npm em versão fixa, nunca de dentro do hub.
+      - name: Instala o ezproof em versão fixa (sem scripts)
         env:
-          EZ_AI_VERSAO: '0.0.0' # troque pela versão publicada do ez-ai
-        run: npm install --ignore-scripts --no-save --prefix "$RUNNER_TEMP/h" "ez-ai@$EZ_AI_VERSAO"
+          EZPROOF_VERSAO: '0.0.0' # troque pela versão publicada do ezproof
+        run: npm install --ignore-scripts --no-save --prefix "$RUNNER_TEMP/h" "ezproof@$EZPROOF_VERSAO"
       - name: Confere o hub
-        run: '"$RUNNER_TEMP/h/node_modules/.bin/ez-ai" hub verify'
-      # Gravados dentro do checkout (o ez-ai só grava dentro da pasta do hub); a pasta saida/ nunca é commitada.
+        run: '"$RUNNER_TEMP/h/node_modules/.bin/ezproof" hub verify'
+      # Gravados dentro do checkout (o ezproof só grava dentro da pasta do hub); a pasta saida/ nunca é commitada.
       # O painel (`hub dashboard`) é recurso licenciado (ADR-0053): sem licença no runner, tire a linha do painel; `hub verify` e `hub evidence` são grátis.
       - name: Painel e evidência do mês anterior (dia 1)
         if: github.event_name != 'pull_request'
         run: |
-          "$RUNNER_TEMP/h/node_modules/.bin/ez-ai" hub dashboard --output saida/painel.html
+          "$RUNNER_TEMP/h/node_modules/.bin/ezproof" hub dashboard --output saida/painel.html
           if [ "$(date -u +%d)" = "01" ]; then
             DE="$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m-%d)"
             ATE="$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m-%d)"
-            "$RUNNER_TEMP/h/node_modules/.bin/ez-ai" hub evidence --from "$DE" --to "$ATE" --output "saida/evidencia-$DE"
+            "$RUNNER_TEMP/h/node_modules/.bin/ezproof" hub evidence --from "$DE" --to "$ATE" --output "saida/evidencia-$DE"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'

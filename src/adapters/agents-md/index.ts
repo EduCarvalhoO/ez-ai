@@ -14,7 +14,7 @@ export const adapterAgentsMd: Adapter = criarAdapter({
     policy: { suporte: 'ausente', projeta: false, interno: true },
   },
   avisosGerais: [
-    'AGENTS.md: recebe só as instruções do pacote, em blocos delimitados por "<!-- ez-ai:inicio ... -->"; agentes, skills, hooks e MCP não têm equivalente. Instrução só "pede" ao modelo, não bloqueia (ADR-0016).',
+    'AGENTS.md: recebe só as instruções do pacote, em blocos delimitados por "<!-- ezproof:inicio ... -->"; agentes, skills, hooks e MCP não têm equivalente. Instrução só "pede" ao modelo, não bloqueia (ADR-0016).',
   ],
   // Sem arquivo por componente: tudo vai para o arquivo único abaixo.
   caminhoDaInstrucao: () => 'AGENTS.md',

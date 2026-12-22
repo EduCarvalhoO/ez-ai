@@ -1,4 +1,4 @@
-// Matriz pública "o que cada ambiente bloqueia" (ADR-0047). Duas partes: (1) o que o ez-ai projeta em cada ambiente,
+// Matriz pública "o que cada ambiente bloqueia" (ADR-0047). Duas partes: (1) o que o ezproof projeta em cada ambiente,
 // gerado das declarações dos adapters (não pode divergir do código); (2) o que o próprio ambiente bloqueia, em dados
 // com fonte, data de leitura e se já houve prova manual. Fonte dos dados da parte 2: docs/arquitetura/matriz-de-capacidades.md.
 import type { Adapter } from '../adaptadores/contrato.js';
@@ -13,7 +13,7 @@ export interface LinhaDeBloqueio {
   readonly copilotCloudCli: { readonly bloqueia: Bloqueia; readonly nota: string };
 }
 
-/** Quando a documentação dos fornecedores foi lida. Refazer a cada release do ez-ai (ver guia de release). */
+/** Quando a documentação dos fornecedores foi lida. Refazer a cada release do ezproof (ver guia de release). */
 export const DADOS_LIDOS_EM = '2026-10-24';
 
 /** Data da última geração do documento público; atualize junto com `npm run matrix`. */
@@ -110,7 +110,7 @@ export function gerarMatrizPublica(adapters: readonly Adapter[]): string {
     '',
     `> Status: Estável · Atualizado: ${ATUALIZADA_EM} · Relacionados: [ADR-0016](adr/0016-governanca-por-nivel-de-enforcement.md), [ADR-0047](adr/0047-evidencia-conformidade-e-workspace.md), [guia](guias/relatorio-de-evidencia.md)`,
     '',
-    'Gerado por `ez-ai matrix` (não edite à mão; um teste confere).',
+    'Gerado por `ezproof matrix` (não edite à mão; um teste confere).',
     '',
     `Dados dos ambientes lidos na documentação dos fornecedores em **${DADOS_LIDOS_EM}**. Prova manual no próprio ambiente: ${Object.entries(
       PROVA_MANUAL,
@@ -128,9 +128,9 @@ export function gerarMatrizPublica(adapters: readonly Adapter[]): string {
       (b) => `| ${b.mecanismo} | ${celula(b.claudeCode)} | ${celula(b.copilotVsCode)} | ${celula(b.copilotCloudCli)} |`,
     ),
     '',
-    '## 2. O que o ez-ai projeta em cada ambiente',
+    '## 2. O que o ezproof projeta em cada ambiente',
     '',
-    'Gerado das declarações dos adapters. "Projeta" = o ez-ai escreve o componente no ambiente; "interno" = o próprio ez-ai o consome.',
+    'Gerado das declarações dos adapters. "Projeta" = o ezproof escreve o componente no ambiente; "interno" = o próprio ezproof o consome.',
     '',
     `| Componente | ${adapters.map((a) => NOME_DO_AMBIENTE[a.environment] ?? a.environment).join(' | ')} |`,
     `|---|${adapters.map(() => '---').join('|')}|`,
@@ -144,7 +144,7 @@ export function gerarMatrizPublica(adapters: readonly Adapter[]): string {
     '',
     '## 3. Garantia de uma regra de policy',
     '',
-    'O `ez-ai plan` diz, por regra e por ambiente, se a garantia é `imposta-pelo-ambiente`, `imposta-por-validador` ou `so-aviso` ([ADR-0016](adr/0016-governanca-por-nivel-de-enforcement.md)). Uma regra só conta como imposta pelo ambiente quando o mecanismo bloqueia em todos os sistemas do projeto, falha fechado com teste e tem os arquivos de enforcement protegidos. Sem a prova manual da seção acima, a garantia padrão é `so-aviso`; `validate --server` no CI é o validador externo.',
+    'O `ezproof plan` diz, por regra e por ambiente, se a garantia é `imposta-pelo-ambiente`, `imposta-por-validador` ou `so-aviso` ([ADR-0016](adr/0016-governanca-por-nivel-de-enforcement.md)). Uma regra só conta como imposta pelo ambiente quando o mecanismo bloqueia em todos os sistemas do projeto, falha fechado com teste e tem os arquivos de enforcement protegidos. Sem a prova manual da seção acima, a garantia padrão é `so-aviso`; `validate --server` no CI é o validador externo.',
     '',
     '## Avisos por ambiente',
     '',

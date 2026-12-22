@@ -131,7 +131,7 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
   ) {
     return falha(
       `${o.step} neste projeto exige a chave externa da pessoa (approval.requireKey em ${CAMINHO_DO_WORKFLOW}); nada foi gravado.`,
-      `Peça à pessoa responsável que rode no terminal dela: ez-ai workflow step ${escaparInvisiveis(o.item)} ${o.step} ${escaparInvisiveis(o.result)} --agent human --with-key`,
+      `Peça à pessoa responsável que rode no terminal dela: ezproof workflow step ${escaparInvisiveis(o.item)} ${o.step} ${escaparInvisiveis(o.result)} --agent human --with-key`,
     );
   }
   const lido = await lerAuditoria(ctx.arquivos);
@@ -161,9 +161,9 @@ export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<R
       ...(proximas.length > 0
         ? [
             `falta registrar ${proximas.join(' ou ')} antes de ${escaparInvisiveis(o.step)}. Passo a passo, no terminal, dentro da pasta do projeto (${ctx.arquivos.raiz}):`,
-            `  1. Rode: ez-ai workflow step ${item} ${proximas[0]} <requested|executed|verified|failed|skipped> --agent <id>`,
+            `  1. Rode: ezproof workflow step ${item} ${proximas[0]} <requested|executed|verified|failed|skipped> --agent <id>`,
             '  2. Esperado: uma linha "registrado: ..." e o estado novo; depois repita o comando que foi recusado.',
-            `  3. Para ver o estado a qualquer momento: ez-ai workflow status ${item}`,
+            `  3. Para ver o estado a qualquer momento: ezproof workflow status ${item}`,
             ...(proximas.some((p) => p === 'G1' || p === 'G3')
               ? ['  G1 e G3 são aprovação humana: só uma pessoa os registra, no próprio terminal, não um agente.']
               : []),
@@ -417,7 +417,7 @@ export async function retomarWorkflow(ctx: Contexto): Promise<ResultadoDoComando
         saida.push(`  ${p} exige ${pedidos}`);
       }
     }
-    saida.push(`  retome com: ez-ai workflow status ${escaparInvisiveis(item)}`);
+    saida.push(`  retome com: ezproof workflow status ${escaparInvisiveis(item)}`);
   }
   return { code: 0, output: saida.length > 0 ? saida : ['nenhum item aberto'], erros: [] };
 }
@@ -438,7 +438,7 @@ export function sugerirModoDoWorkflow(pedido: string): ResultadoDoComando {
         `  ${m === s.mode ? '*' : ' '} ${m}: ${DEFINICAO_DOS_MODOS[m].resumo}. Subagentes: ${DEFINICAO_DOS_MODOS[m].subagentes}.`,
     ),
     'para escolher, registre o primeiro passo do item com a sua decisão:',
-    `  ez-ai workflow step <item> E1 requested --agent <id> --mode <light|medium|complex> --suggested-mode ${s.mode}`,
+    `  ezproof workflow step <item> E1 requested --agent <id> --mode <light|medium|complex> --suggested-mode ${s.mode}`,
     'o modo vale só para este item e não muda depois; sem --mode vale o complexo.',
   ];
   return { code: 0, output: linhas, erros: [] };

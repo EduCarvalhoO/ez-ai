@@ -1,8 +1,8 @@
-# Publica o ez-ai no npm com provenance (prova de qual workflow gerou o pacote) por OIDC
+# Publica o ezproof no npm com provenance (prova de qual workflow gerou o pacote) por OIDC
 # (trusted publishing: o npm confia no workflow, então não há token guardado nos Secrets).
 # Dois jobs: `construir` roda o código do repositório (testes, SBOM, pack) SEM poder de publicar;
 # `publicar` não roda código do repositório: só atesta e publica o .tgz que o primeiro gerou.
-# Antes da primeira tag: no npm, Settings do pacote ez-ai > Trusted publisher, apontar para este repositório e este arquivo;
+# Antes da primeira tag: no npm, Settings do pacote ezproof > Trusted publisher, apontar para este repositório e este arquivo;
 # criar o ambiente `release` (aprovação do Eduardo; branches/tags permitidos: v*); proteger as tags v* por ruleset;
 # tirar `"private": true` do package.json no PR de release.
 name: release-npm
