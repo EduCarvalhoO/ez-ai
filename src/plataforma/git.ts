@@ -55,6 +55,9 @@ export function ambienteDoGit(herdado: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     GIT_TERMINAL_PROMPT: '0',
     GIT_CONFIG_NOSYSTEM: '1',
     // Sem janela de login do Git Credential Manager nem autenticação integrada do Windows (ADR-0057), e texto de erro estável.
+    // `GIT_ASKPASS` vazio (definido) desliga também `core.askPass` e `SSH_ASKPASS`: nenhuma janela de senha.
+    GIT_ASKPASS: '',
+    SSH_ASKPASS: '',
     GCM_INTERACTIVE: 'never',
     GCM_ALLOW_WINDOWSAUTH: 'false',
     LC_ALL: 'C',
@@ -80,8 +83,8 @@ export function ajudantesDeCredencial(saida: string): string[] {
 }
 
 /**
- * Argumentos `-c` com os ajudantes do sistema. Sem zerar a lista: com `GIT_CONFIG_NOSYSTEM` não há lista do sistema, e o
- * ajudante do usuário (inclusive o de `gh auth setup-git`) responde primeiro; o do sistema fica de reserva (ADR-0057).
+ * Argumentos `-c` com os ajudantes do sistema. Sem zerar a lista: o ajudante do usuário (inclusive o de
+ * `gh auth setup-git`) responde primeiro; o do sistema só entra quando o usuário não configurou nenhum (ADR-0057).
  */
 export function argumentosDeCredencial(ajudantes: readonly string[]): string[] {
   return ajudantes.flatMap((a) => ['-c', `credential.helper=${a}`]);
@@ -104,6 +107,15 @@ export function criarLeitorDeCredenciais(executarConfig: ExecutarConfig, herdado
       const env = ambienteDoGit(herdado);
       delete env.GIT_CONFIG_NOSYSTEM;
       try {
+        // Quem configurou ajudante no próprio usuário (inclusive o vazio, que desliga) decide: o do sistema não entra.
+        const usuario = await executarConfig(
+          ['config', '--global', '--get-regexp', '^credential\\.(.*\\.)?helper$'],
+          env,
+        ).catch((erro: unknown) => {
+          if (typeof erro === 'object' && erro !== null && 'code' in erro && erro.code === 1) return '';
+          throw erro;
+        });
+        if (usuario.trim() !== '') return [];
         return ajudantesDeCredencial(
           await executarConfig(['config', '--system', '--get-all', 'credential.helper'], env),
         );

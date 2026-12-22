@@ -227,7 +227,13 @@ describe('credencial do sistema (ADR-0057)', () => {
   });
 
   it('o ambiente continua ignorando a configuração do sistema', () => {
-    expect(ambienteDoGit({}).GIT_CONFIG_NOSYSTEM).toBe('1');
+    const env = ambienteDoGit({ SSH_ASKPASS: '/usr/bin/askpass', GIT_ASKPASS: 'x' });
+    expect(env.GIT_CONFIG_NOSYSTEM).toBe('1');
+    expect(env.GIT_ASKPASS).toBe('');
+    expect(env.SSH_ASKPASS).toBe('');
+    expect(env.GCM_INTERACTIVE).toBe('never');
+    expect(env.GCM_ALLOW_WINDOWSAUTH).toBe('false');
+    expect(env.LC_ALL).toBe('C');
   });
 });
 
@@ -257,13 +263,14 @@ describe('leitor do ajudante do sistema (ligação)', () => {
       async (args, env) => {
         chamadas++;
         visto = { args, env };
+        if (args.includes('--global')) throw Object.assign(new Error('sem chave'), { code: 1 });
         return 'manager\n';
       },
       { PATH: '/bin', GIT_DIR: '/x' },
     );
     expect(await ler()).toEqual(['manager']);
     expect(await ler()).toEqual(['manager']);
-    expect(chamadas).toBe(1);
+    expect(chamadas).toBe(2);
     expect(visto?.args).toEqual(['config', '--system', '--get-all', 'credential.helper']);
     expect(visto?.env.GIT_CONFIG_NOSYSTEM).toBeUndefined();
     expect(visto?.env.GIT_DIR).toBeUndefined();
@@ -278,15 +285,38 @@ describe('leitor do ajudante do sistema (ligação)', () => {
     }, {});
     expect(await ausente()).toEqual([]);
     expect(await ausente()).toEqual([]);
-    expect(n).toBe(1);
+    expect(n).toBe(2);
 
     let m = 0;
-    const falha = criarLeitorDeCredenciais(async () => {
+    const falha = criarLeitorDeCredenciais(async (args) => {
       m++;
       if (m === 1) throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' });
+      if (args.includes('--global')) throw Object.assign(new Error('sem chave'), { code: 1 });
       return 'wincred\n';
     }, {});
     expect(await falha()).toEqual([]);
     expect(await falha()).toEqual(['wincred']);
+  });
+});
+
+describe('leitor: o ajudante do usuário manda', () => {
+  it('com qualquer credential.helper na configuração do usuário (inclusive vazio), o do sistema não entra', async () => {
+    const usouSistema: boolean[] = [];
+    const ler = criarLeitorDeCredenciais(async (args) => {
+      if (args.includes('--global')) return 'credential.https://github.com.helper \n';
+      usouSistema.push(true);
+      return 'manager\n';
+    }, {});
+    expect(await ler()).toEqual([]);
+    expect(usouSistema).toEqual([]);
+  });
+});
+
+describe('mensagemDeFalhaDoGit: login recusado', () => {
+  it('separa credencial recusada de credencial ausente, e 403 vale mais que "unable to access"', () => {
+    expect(mensagemDeFalhaDoGit('fatal: Authentication failed for x')).toMatch(/recusou o login/);
+    expect(mensagemDeFalhaDoGit("fatal: unable to access 'x': The requested URL returned error: 403")).toMatch(
+      /recusou o login/,
+    );
   });
 });
