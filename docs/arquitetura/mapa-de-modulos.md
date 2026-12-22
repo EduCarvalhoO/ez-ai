@@ -22,7 +22,7 @@ flowchart LR
   core --> portas
 ```
 
-Os recursos de empresa não estão em `src/`: ficam no repositório privado `ez-ai-empresa` (pacote `@ezproof/empresa`), que o `src/cli` carrega por import dinâmico depois do portão de licença, pela interface `src/cli/extensao-de-empresa.ts` (ADR-0054). O pacote privado importa o núcleo por `ezproof/interno/*`.
+Os recursos de empresa não estão em `src/`: ficam no repositório privado `ezproof-empresa` (pacote `@ezproof/empresa`), que o `src/cli` carrega por import dinâmico depois do portão de licença, pela interface `src/cli/extensao-de-empresa.ts` (ADR-0054). O pacote privado importa o núcleo por `ezproof/interno/*`.
 
 | Camada | Pasta | Responsabilidade | Não faz | Nasce |
 |---|---|---|---|---|

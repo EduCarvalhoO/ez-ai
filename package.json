@@ -5,7 +5,7 @@
   "private": true,
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/EduCarvalhoO/ez-ai.git"
+    "url": "git+https://github.com/EduCarvalhoO/ezproof.git"
   },
   "files": [
     "dist",

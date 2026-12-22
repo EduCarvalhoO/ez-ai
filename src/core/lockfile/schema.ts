@@ -4,7 +4,7 @@ import { NOME_DE_PACOTE, ORIGEM_GITHUB, ORIGEM_LOCAL } from '../configuracao/sch
 import { ASSINATURA_DO_PACOTE, DEFS_DO_COMPONENTE, LIMITES, PRERELEASE, SEMVER } from '../manifesto/schema.js';
 
 export const ID_DO_SCHEMA_DO_LOCKFILE =
-  'https://raw.githubusercontent.com/EduCarvalhoO/ez-ai/main/schemas/lockfile.v0.schema.json';
+  'https://raw.githubusercontent.com/EduCarvalhoO/ezproof/main/schemas/lockfile.v0.schema.json';
 
 /** Único algoritmo aceito; prefixo desconhecido é erro, nunca pula a verificação. */
 export const PADRAO_HASH = '^sha256:[0-9a-f]{64}$';

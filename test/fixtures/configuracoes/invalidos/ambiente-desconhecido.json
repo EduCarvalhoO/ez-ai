@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/EduCarvalhoO/ez-ai/main/schemas/config.v0.schema.json",
+  "$schema": "https://raw.githubusercontent.com/EduCarvalhoO/ezproof/main/schemas/config.v0.schema.json",
   "configVersion": 0,
   "environments": [
     "cursor"

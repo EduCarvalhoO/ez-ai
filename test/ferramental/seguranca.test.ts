@@ -108,7 +108,7 @@ describe('.github/zizmor/requirements.txt', () => {
 describe('SECURITY.md', () => {
   it('existe e aponta o reporte privado de vulnerabilidades do GitHub', () => {
     expect(existsSync(join(raiz, 'SECURITY.md'))).toBe(true);
-    expect(ler('SECURITY.md')).toContain('https://github.com/EduCarvalhoO/ez-ai/security/advisories/new');
+    expect(ler('SECURITY.md')).toContain('https://github.com/EduCarvalhoO/ezproof/security/advisories/new');
   });
 });
 

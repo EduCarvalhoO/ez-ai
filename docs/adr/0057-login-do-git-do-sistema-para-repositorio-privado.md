@@ -3,7 +3,7 @@
 > Status: Aceito · Data: 2026-12-22 · Relacionados: [ADR-0005](0005-distribuicao-git-lockfile.md), [ADR-0018](0018-invariantes-de-seguranca-da-instalacao.md), [ADR-0054](0054-separar-o-codigo-pago-em-repositorio-privado.md), [modelo de ameaças](../arquitetura/modelo-de-ameacas.md)
 
 ## Contexto
-O ez-ai roda o `git` com `GIT_CONFIG_NOSYSTEM=1` (trava de segurança: a configuração do computador não pode mudar o comportamento da leitura de pacotes). No Windows, o Git instalado pelo instalador padrão guarda o login do GitHub (`credential.helper=manager`, o Git Credential Manager) **só** na configuração do sistema. Teste feito em 2026-12-22 na máquina do Eduardo: o `git` normal acessa o repositório privado `ez-ai-empresa`; o ez-ai falha com "could not read Username ... terminal prompts disabled", e o erro mostrado não falava em login. Qualquer cliente com Windows e Git padrão teria o mesmo problema ao usar pacote privado.
+O ez-ai roda o `git` com `GIT_CONFIG_NOSYSTEM=1` (trava de segurança: a configuração do computador não pode mudar o comportamento da leitura de pacotes). No Windows, o Git instalado pelo instalador padrão guarda o login do GitHub (`credential.helper=manager`, o Git Credential Manager) **só** na configuração do sistema. Teste feito em 2026-12-22 na máquina do Eduardo: o `git` normal acessa o repositório privado `ezproof-empresa`; o ez-ai falha com "could not read Username ... terminal prompts disabled", e o erro mostrado não falava em login. Qualquer cliente com Windows e Git padrão teria o mesmo problema ao usar pacote privado.
 
 ## Decisão
 | # | Decisão | Por quê | Alternativas |
