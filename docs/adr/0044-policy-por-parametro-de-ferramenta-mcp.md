@@ -32,4 +32,4 @@ Agente `seguranca`, 2026-12-19: nenhum alto; dois médios e quatro baixos, todos
 - **Linha no modelo de ameaças:** adicionada (E9).
 
 ## Em aberto
-Levar `mcp-param` para a policy v0 em quatro níveis (organização e pacote) e auditar cada decisão no log.
+Levar `mcp-param` para a policy v0 em quatro níveis (organização e pacote). A auditoria das recusas no log e a mesma policy para as ferramentas nativas do Claude Code (Bash, Edit, Write) entraram no [ADR-0062](0062-guarda-das-ferramentas-nativas-do-ambiente.md).

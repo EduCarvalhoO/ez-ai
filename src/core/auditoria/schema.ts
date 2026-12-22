@@ -27,6 +27,7 @@ export const TIPOS_DE_EVENTO = [
   'owner-change',
   'verification',
   'step',
+  'tool-denied',
 ] as const;
 export const RESULTADOS = ['requested', 'executed', 'verified', 'failed', 'skipped'] as const;
 export const TIPOS_DE_ATOR = ['human', 'agent', 'ci'] as const;
@@ -132,6 +133,22 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
             rule: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' },
           },
         },
+      },
+    },
+  },
+  /** Recusa de uma ferramenta pela policy (ADR-0062): sem o valor dos parâmetros, que pode ser segredo. */
+  'tool-denied': {
+    type: 'object',
+    additionalProperties: false,
+    required: ['origin', 'tool', 'effect', 'rules'],
+    properties: {
+      origin: { enum: ['hook', 'mcp'] },
+      tool: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,64}$' },
+      effect: { enum: ['require-approval', 'deny'] },
+      rules: {
+        type: 'array',
+        maxItems: 50,
+        items: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' },
       },
     },
   },

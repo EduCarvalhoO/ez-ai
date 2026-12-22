@@ -2,6 +2,8 @@
 // confere os pacotes antes de a IA trabalhar. Só vale no layout novo (`.harness/ezproof.yaml`); projeto com o JSON
 // antigo fica como está até o `ezproof migrate`.
 import { ARQUIVO_PRINCIPAL } from '../configuracao/yaml-virtual.js';
+import { FERRAMENTAS_DA_GUARDA, permissoesParaNegar } from '../policy/guarda-de-ferramentas.js';
+import { lerPolicyDeFerramentas } from './guarda.js';
 import { caminhosProjetados, pacoteInstalado } from './projecao.js';
 import {
   carregarConfiguracao,
@@ -71,51 +73,67 @@ interface Manipulador {
   readonly onFailure?: unknown;
 }
 interface GrupoDeHooks {
+  readonly matcher?: unknown;
   readonly hooks?: Manipulador[];
 }
 
 const MARCA_DO_LAUNCHER = 'ezproof-arranque';
+const MARCA_DA_GUARDA = 'ezproof-guarda';
+type Modo = 'pedido' | 'sessao' | 'guarda';
+const MARCA_DO_MODO: Readonly<Record<Modo, string>> = {
+  pedido: MARCA_DO_LAUNCHER,
+  sessao: MARCA_DO_LAUNCHER,
+  guarda: MARCA_DA_GUARDA,
+};
 
 /**
  * Lançador do hook, em JavaScript puro (sem shell e sem depender do PATH do ambiente): acha o ezproof no projeto
  * (devDependency) ou numa entrada ABSOLUTA do PATH (global), como o hook de sessão do workflow-feature, e roda
  * `ezproof hook ensure --project <pasta do projeto>`. Sem ezproof: no pedido sai com 2 (barra); na sessão sai com 0.
  */
-function lancador(sessao: boolean): string {
+function lancador(modo: Modo): string {
+  const sessao = modo === 'sessao';
+  const guarda = modo === 'guarda';
+  // A guarda (ADR-0062) repassa o stdin (a chamada da ferramenta) e, em qualquer falha ou demora, barra (saída 2).
+  const comando = guarda ? "'hook','guard'" : "'hook','ensure',...(s?['--session']:[])";
   return [
-    `/*${MARCA_DO_LAUNCHER}*/`,
+    `/*${MARCA_DO_MODO[modo]}*/`,
     "const{spawnSync}=require('node:child_process'),{existsSync}=require('node:fs'),{delimiter,isAbsolute,join}=require('node:path');",
     `const s=${sessao},r=process.env.CLAUDE_PROJECT_DIR||process.cwd(),rel=join('node_modules','ezproof','dist','cli','index.js'),c=[join(r,rel)];`,
     "for(const p of(process.env.PATH||'').split(delimiter).filter(p=>p&&isAbsolute(p)))c.push(join(p,rel),join(p,'..','lib',rel));",
     'const f=c.find(x=>existsSync(x));',
     "if(!f){console.error('ezproof: nao encontrado. Instale com npm install --save-dev ezproof (ou npm install -g ezproof) e rode ezproof install.');process.exit(s?0:2)}",
-    "const x=spawnSync(process.execPath,[f,'hook','ensure',...(s?['--session']:[]),'--project',r],{stdio:'inherit',timeout:110000,windowsHide:true});",
+    `const x=spawnSync(process.execPath,[f,${comando},'--project',r],{stdio:'inherit',timeout:${guarda ? 25000 : 110000},windowsHide:true});`,
     'process.exit(x.status===0?0:(s?0:2))',
   ].join('');
 }
 
-const HOOKS_DO_ARRANQUE: readonly { evento: string; sessao: boolean }[] = [
+const MATCHER_DA_GUARDA = FERRAMENTAS_DA_GUARDA.join('|');
+
+const HOOKS_DO_ARRANQUE: readonly { evento: string; modo: Modo; matcher?: string }[] = [
   // O pedido só segue se os pacotes estão baixados; sem rede ou sem acesso, bloqueia com o passo a passo.
-  { evento: 'UserPromptSubmit', sessao: false },
+  { evento: 'UserPromptSubmit', modo: 'pedido' },
   // Ao abrir a sessão tenta baixar; nunca impede a sessão de abrir.
-  { evento: 'SessionStart', sessao: true },
+  { evento: 'SessionStart', modo: 'sessao' },
+  // Antes de cada Bash, Edit, Write...: confere a policy e barra o que ela proíbe (ADR-0062).
+  { evento: 'PreToolUse', modo: 'guarda', matcher: MATCHER_DA_GUARDA },
 ];
 
-function manipuladorDoArranque(sessao: boolean): Manipulador {
+function manipuladorDoArranque(modo: Modo): Manipulador {
   return {
     type: 'command',
     command: 'node',
-    args: ['-e', lancador(sessao)],
-    timeout: 120,
-    ...(sessao ? {} : { onFailure: 'block' }),
+    args: ['-e', lancador(modo)],
+    timeout: modo === 'guarda' ? 30 : 120,
+    ...(modo === 'sessao' ? {} : { onFailure: 'block' }),
   };
 }
 
-function ehNosso(h: Manipulador): boolean {
+function ehNosso(h: Manipulador, modo: Modo): boolean {
   return (
     h.command === 'node' &&
     Array.isArray(h.args) &&
-    h.args.some((a) => typeof a === 'string' && a.includes(MARCA_DO_LAUNCHER))
+    h.args.some((a) => typeof a === 'string' && a.includes(MARCA_DO_MODO[modo]))
   );
 }
 
@@ -136,7 +154,7 @@ export function comHookDeArranque(atual: string | undefined): { texto: string; m
     typeof obj.hooks === 'object' && obj.hooks !== null && !Array.isArray(obj.hooks) ? obj.hooks : {}
   ) as Record<string, GrupoDeHooks[]>;
   let mudou = false;
-  for (const { evento, sessao } of HOOKS_DO_ARRANQUE) {
+  for (const { evento, modo, matcher } of HOOKS_DO_ARRANQUE) {
     const bruto = hooks[evento];
     if (bruto !== undefined && !Array.isArray(bruto))
       return { erro: `${SETTINGS_DO_CLAUDE}: "hooks.${evento}" precisa ser uma lista` };
@@ -144,12 +162,18 @@ export function comHookDeArranque(atual: string | undefined): { texto: string; m
     if (grupos.some((g) => typeof g !== 'object' || g === null)) {
       return { erro: `${SETTINGS_DO_CLAUDE}: "hooks.${evento}" tem item que não é objeto` };
     }
-    const desejado = manipuladorDoArranque(sessao);
+    const desejado = manipuladorDoArranque(modo);
     let achou = false;
     for (const g of grupos) {
       if (!Array.isArray(g.hooks)) continue;
       for (const [i, h] of g.hooks.entries()) {
-        if (!ehNosso(h)) continue;
+        if (!ehNosso(h, modo)) continue;
+        // Hook nosso num grupo com outro `matcher` (a guarda ficaria sem cobrir alguma ferramenta) sai de lá.
+        if (matcher !== undefined && g.matcher !== matcher) {
+          g.hooks.splice(i, 1);
+          mudou = true;
+          break;
+        }
         achou = true;
         // Hook nosso enfraquecido (sem o bloqueio, outro comando) é refeito.
         if (JSON.stringify(h) !== JSON.stringify(desejado)) {
@@ -158,15 +182,52 @@ export function comHookDeArranque(atual: string | undefined): { texto: string; m
         }
       }
     }
-    hooks[evento] = grupos;
+    hooks[evento] = grupos.filter((g) => !Array.isArray(g.hooks) || g.hooks.length > 0);
     if (!achou) {
       mudou = true;
       // O do arranque vem primeiro: os hooks dos pacotes (que falham fechado sem a pasta) ficam depois dele.
-      hooks[evento] = [{ hooks: [desejado] }, ...grupos];
+      hooks[evento] = [{ ...(matcher === undefined ? {} : { matcher }), hooks: [desejado] }, ...(hooks[evento] ?? [])];
     }
   }
   if (!mudou) return { texto: atual ?? '', mudou: false };
   return { texto: `${JSON.stringify({ ...obj, hooks }, null, 2)}\n`, mudou: true };
+}
+
+/**
+ * Acrescenta ao `permissions.deny` do `.claude/settings.json` o que falta (ADR-0062). Só acrescenta: entrada que a
+ * pessoa já tem fica, e entrada antiga nossa não é apagada (negar a mais é inofensivo; apagar pode abrir brecha).
+ */
+export function comPermissoesDeNegar(
+  atual: string | undefined,
+  entradas: readonly string[],
+): { texto: string; mudou: boolean } | { erro: string } {
+  let obj: Record<string, unknown> = {};
+  if (atual !== undefined && atual.trim() !== '') {
+    try {
+      const v: unknown = JSON.parse(atual);
+      if (typeof v !== 'object' || v === null || Array.isArray(v))
+        return { erro: `${SETTINGS_DO_CLAUDE} não é um objeto JSON` };
+      obj = v as Record<string, unknown>;
+    } catch {
+      return { erro: `${SETTINGS_DO_CLAUDE} não é JSON válido; corrija à mão e rode de novo` };
+    }
+  }
+  const permissoes =
+    typeof obj.permissions === 'object' && obj.permissions !== null && !Array.isArray(obj.permissions)
+      ? (obj.permissions as Record<string, unknown>)
+      : {};
+  if (obj.permissions !== undefined && permissoes !== obj.permissions) {
+    return { erro: `${SETTINGS_DO_CLAUDE}: "permissions" precisa ser um objeto` };
+  }
+  const deny = permissoes.deny;
+  if (deny !== undefined && (!Array.isArray(deny) || deny.some((d) => typeof d !== 'string'))) {
+    return { erro: `${SETTINGS_DO_CLAUDE}: "permissions.deny" precisa ser uma lista de textos` };
+  }
+  const lista = (deny ?? []) as string[];
+  const faltam = entradas.filter((e) => !lista.includes(e));
+  if (faltam.length === 0) return { texto: atual ?? '', mudou: false };
+  const novo = { ...obj, permissions: { ...permissoes, deny: [...lista, ...faltam] } };
+  return { texto: `${JSON.stringify(novo, null, 2)}\n`, mudou: true };
 }
 
 /**
@@ -194,13 +255,20 @@ export async function manterArranque(ctx: Contexto, opcoes: { readonly dryRun?: 
     config.valor.environments.includes('claude-code') &&
     (ctx.adapters ?? []).some((a) => a.environment === 'claude-code')
   ) {
-    const r = comHookDeArranque(await lerSeExiste(ctx.arquivos, SETTINGS_DO_CLAUDE));
+    const original = await lerSeExiste(ctx.arquivos, SETTINGS_DO_CLAUDE);
+    const r = comHookDeArranque(original);
     if ('erro' in r) saida.push(`aviso: ${r.erro}`);
-    else if (r.mudou) {
-      if (opcoes.dryRun !== true) await ctx.arquivos.gravar(SETTINGS_DO_CLAUDE, r.texto);
-      saida.push(
-        `${SETTINGS_DO_CLAUDE}: hook que confere os pacotes antes de cada pedido (lançador que roda ezproof hook ensure)`,
-      );
+    else {
+      // Segunda trava do próprio ambiente (ADR-0062): permissions.deny a partir da policy; policy inválida = só os fixos.
+      const lida = await lerPolicyDeFerramentas(ctx);
+      const p = comPermissoesDeNegar(r.texto, permissoesParaNegar('policy' in lida ? lida.policy : []));
+      if ('erro' in p) saida.push(`aviso: ${p.erro}`);
+      else if (r.mudou || p.mudou) {
+        if (opcoes.dryRun !== true) await ctx.arquivos.gravar(SETTINGS_DO_CLAUDE, p.texto);
+        saida.push(
+          `${SETTINGS_DO_CLAUDE}: hooks que conferem os pacotes e as ferramentas (ezproof hook ensure e guard) e permissions.deny da policy`,
+        );
+      }
     }
   }
   return saida;

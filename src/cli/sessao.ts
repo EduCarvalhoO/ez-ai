@@ -7,6 +7,7 @@ import { dirname, isAbsolute } from 'node:path';
 import {
   atualizarOficiais,
   conferirPacotes,
+  LIMITE_DA_ENTRADA_DA_GUARDA,
   garantirPacotes,
   type Contexto,
   PASTA_DO_CONSUMO_DAS_SESSOES,
@@ -46,6 +47,33 @@ export function lerStdinDoHook(): Promise<string> {
     process.stdin.on('end', fim);
     process.stdin.on('error', fim);
     setTimeout(fim, 2000).unref();
+  });
+}
+
+/**
+ * Lê o stdin da guarda (`hook guard`): a chamada da ferramenta, até 8 MB. Se passar do limite devolve um texto que a
+ * guarda recusa (falha fechada); nunca devolve JSON cortado. TTY = pessoa rodando à mão: vazio (a guarda barra).
+ */
+export function lerStdinDaGuarda(): Promise<string> {
+  if (process.stdin.isTTY) return Promise.resolve('');
+  return new Promise((resolver) => {
+    const pedacos: Buffer[] = [];
+    let total = 0;
+    let acabou = false;
+    const fim = (texto?: string) => {
+      if (acabou) return;
+      acabou = true;
+      resolver(texto ?? Buffer.concat(pedacos).toString('utf8'));
+    };
+    process.stdin.on('data', (p: Buffer) => {
+      total += p.length;
+      if (total <= LIMITE_DA_ENTRADA_DA_GUARDA) pedacos.push(p);
+    });
+    process.stdin.on('end', () =>
+      fim(total > LIMITE_DA_ENTRADA_DA_GUARDA ? 'x'.repeat(LIMITE_DA_ENTRADA_DA_GUARDA + 1) : undefined),
+    );
+    process.stdin.on('error', () => fim(''));
+    setTimeout(() => fim(''), 20_000).unref();
   });
 }
 
