@@ -52,7 +52,7 @@ describe('aprovação de pacote só por pessoa', () => {
     }
   });
 
-  it('com terminal, resposta diferente da frase não aprova; a frase certa passa pelo port?o', async () => {
+  it('com terminal, resposta diferente da frase não aprova; a frase certa passa pelo portão', async () => {
     const perguntas: string[] = [];
     const errada = await rodar(['apply', '--approve', ID], {
       perguntarNoTerminal: async (p) => {
