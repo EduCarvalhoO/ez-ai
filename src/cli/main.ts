@@ -12,6 +12,9 @@ import {
   adicionar,
   aplicar,
   configurarProjeto,
+  garantirPacotes,
+  migrar,
+  voltarVersao,
   atualizar,
   avaliarBase,
   avaliarComponentes,
@@ -97,7 +100,7 @@ import {
   portaoDeLicencaPadrao,
   recursoExigido,
 } from './licenca.js';
-import { type DependenciasDaSessao, executarHookDeSessao, lembretes } from './sessao.js';
+import { type DependenciasDaSessao, executarHookDePacotes, executarHookDeSessao, lembretes } from './sessao.js';
 import { ehComandoDeEmpresa, extensaoSeConfigurada, naoFalhaSemOPacote, obterExtensao } from './empresa.js';
 
 // dist/cli/main.js (ou src/cli/main.ts nos testes) -> ../../package.json (raiz do pacote).
@@ -305,7 +308,10 @@ export async function main(
       return resultado.code;
     }
     const ctx = await deps.criarContexto(lido.project);
-    if ((lido.command === 'apply' || lido.command === 'update') && (await normasNovas(ctx))) {
+    if (
+      (lido.command === 'apply' || lido.command === 'update' || lido.command === 'install') &&
+      (await normasNovas(ctx))
+    ) {
       const decisao = await (deps.licenca ?? portaoDeLicencaPadrao(deps.licencaDeps)).exigir('pacotes-de-conformidade');
       if (!decisao.ok) {
         saidas.stderr(`${decisao.mensagem}\n`);
@@ -334,10 +340,16 @@ export async function main(
     }
   } catch (erro: unknown) {
     saidas.stderr(`ez-ai: ${erro instanceof Error ? erro.message : String(erro)}\n`);
+    // Hook de pedido que quebra barra o pedido (falha fechada); o de sessão nunca impede abrir (ADR-0058).
+    if (lido.command === 'hook' && lido.posicionais[0] === 'ensure') return lido.session === true ? 0 : 2;
     return 1;
   }
   for (const l of resultado.output) saidas.stdout(`${l}\n`);
   for (const l of resultado.erros) saidas.stderr(`${l}\n`);
+  // O hook de pedido do Claude Code só barra o pedido com saída 2 (ADR-0058); a sessão nunca é barrada.
+  if (lido.command === 'hook' && lido.posicionais[0] === 'ensure' && lido.session !== true && resultado.code !== 0) {
+    return 2;
+  }
   return resultado.code;
 }
 
@@ -634,7 +646,28 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
         ...(a.environments ? { environments: a.environments } : {}),
       });
     case 'hook':
-      return executarHookDeSessao(a.posicionais[0], ctx, deps);
+      return a.posicionais[0] === 'ensure'
+        ? executarHookDePacotes(ctx, a.session === true)
+        : executarHookDeSessao(a.posicionais[0], ctx, deps);
+    case 'install':
+      return garantirPacotes(ctx, {
+        baixar: true,
+        dryRun: a.dryRun,
+        force: a.force,
+        acceptPermissions: a.acceptPermissions,
+      });
+    case 'ensure':
+      return garantirPacotes(ctx, { baixar: false, dryRun: false, force: false, acceptPermissions: false });
+    case 'rollback':
+      return voltarVersao(ctx, {
+        nome: a.posicionais[0] ?? '',
+        ...(a.to ? { para: a.to } : {}),
+        dryRun: a.dryRun,
+        force: a.force,
+        acceptPermissions: a.acceptPermissions,
+      });
+    case 'migrate':
+      return migrar(ctx, { dryRun: a.dryRun });
     case 'import':
       return importar(ctx, {
         dryRun: a.dryRun,

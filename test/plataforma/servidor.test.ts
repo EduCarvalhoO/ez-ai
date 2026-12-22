@@ -10,7 +10,10 @@ describe('criarLeitorDaBase', () => {
     const leitor = criarLeitorDaBase('origin/develop', '/x', async (args) => {
       chamadas.push([...args]);
       if (args[0] === 'rev-parse') return `${HEAD}\n`;
-      if (args[0] === 'ls-tree') return args.at(-1) === '.harness/policy.json' ? '' : 'x\n';
+      if (args[0] === 'ls-tree') {
+        const c = args.at(-1) ?? '';
+        return c === '.harness/policy.json' || c.startsWith('.harness/ez-ai.') ? '' : 'x\n';
+      }
       return 'content';
     });
     expect(await leitor.read('.harness/policy.json')).toBeUndefined();

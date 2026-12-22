@@ -12,6 +12,8 @@ import {
 } from './base.js';
 import { adicionar, atualizar, aplicar, serializarConfiguracao } from './escrita.js';
 import { init } from './init.js';
+import { garantirPacotes } from './pacotes-fora-do-git.js';
+import { manterArranque } from './arranque-do-projeto.js';
 import { type Configuracao, validarConfiguracao } from '../configuracao/configuracao.js';
 
 /** Pacote principal que o setup sempre instala. */
@@ -57,13 +59,36 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
     );
   }
   const saida: string[] = [];
+  // Projeto que já tem configuração com pacotes (clone novo, outro dev): só baixa o que o lockfile trava (ADR-0058).
+  if (await ctx.arquivos.existe(CAMINHO_DA_CONFIGURACAO)) {
+    const existente = await carregarConfiguracao(ctx.arquivos);
+    if (existente.ok && existente.valor.packages.length > 0 && o.with.length === 0) {
+      const r = await garantirPacotes(ctx, {
+        baixar: true,
+        dryRun: o.dryRun,
+        force: false,
+        acceptPermissions: o.acceptPermissions,
+      });
+      if (r.code !== 0) return r;
+      const arranque = await manterArranque(ctx, { dryRun: o.dryRun });
+      return {
+        code: 0,
+        output: [
+          'Este projeto já tem a configuração do ez-ai; o setup só baixou o que o lockfile trava.',
+          ...r.output,
+          ...arranque,
+        ],
+        erros: r.erros,
+      };
+    }
+  }
   if (!(await ctx.arquivos.existe(CAMINHO_DA_CONFIGURACAO))) {
     if (o.dryRun) {
       return {
         code: 0,
         output: [
           'dry-run: nada foi gravado. O setup faria, nesta ordem:',
-          `  init (${CAMINHO_DA_CONFIGURACAO}), catálogo oficial e "autoUpdate": "official"`,
+          `  init (.harness/ez-ai.yaml), catálogo oficial e "autoUpdate": "notify"`,
           `  add ${PACOTE_PRINCIPAL} --range "${INTERVALO_DOS_OFICIAIS}"`,
           ...o.with.map((n) => `  add ${PACOTES_DE_NORMA[n]} --range "${INTERVALO_DOS_OFICIAIS}"`),
           '  apply (para e pergunta se houver permissão nova)',
@@ -81,7 +106,7 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
   const ajustada = {
     ...config.valor,
     ...(config.valor.catalog ? {} : { catalog: { ...CATALOGO_OFICIAL } }),
-    ...(config.valor.autoUpdate ? {} : { autoUpdate: 'official' as const }),
+    ...(config.valor.autoUpdate ? {} : { autoUpdate: 'notify' as const }),
   };
   if (!config.valor.catalog || !config.valor.autoUpdate) {
     const texto = serializarConfiguracao(ajustada);
@@ -89,7 +114,7 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
     if (!valido.ok) return falha(...formatarErros(CAMINHO_DA_CONFIGURACAO, valido.erros));
     if (!o.dryRun) await ctx.arquivos.gravar(CAMINHO_DA_CONFIGURACAO, texto);
     saida.push(
-      `${o.dryRun ? 'gravaria' : 'gravado'}: catálogo oficial e atualização automática dos pacotes oficiais em ${CAMINHO_DA_CONFIGURACAO}`,
+      `${o.dryRun ? 'gravaria' : 'gravado'}: catálogo oficial e aviso de atualização dos pacotes oficiais (autoUpdate: notify)`,
     );
   }
   const instalados = new Set(config.valor.packages.map((p) => (p.source.type === 'github' ? p.source.url : '')));
@@ -115,7 +140,7 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
     output: [
       ...saida,
       ...r.output,
-      'Pronto. Confira com "ez-ai list" e "ez-ai doctor"; os arquivos novos vão para o Git num PR, como qualquer mudança.',
+      'Pronto. Confira com "ez-ai list" e "ez-ai doctor". No Git vão só .harness/ez-ai.yaml, o lockfile e os arquivos compartilhados; os pacotes são baixados por "ez-ai install".',
     ],
     erros: r.erros,
   };
@@ -133,9 +158,38 @@ export function nomesOficiais(config: Pick<Configuracao, 'packages'>): string[] 
  */
 export async function atualizarOficiais(ctx: Contexto): Promise<ResultadoDoComando> {
   const config = await carregarConfiguracao(ctx.arquivos);
-  if (!config.ok || config.valor.autoUpdate !== 'official') return { code: 0, output: [], erros: [] };
+  if (!config.ok || (config.valor.autoUpdate !== 'official' && config.valor.autoUpdate !== 'notify')) {
+    return { code: 0, output: [], erros: [] };
+  }
   const nomes = nomesOficiais(config.valor);
   if (nomes.length === 0) return { code: 0, output: [], erros: [] };
+  if (config.valor.autoUpdate === 'notify') {
+    // ADR-0058: baixa e confere (dry-run), mostra as notas de versão e deixa a decisão com a pessoa.
+    const visto = await atualizar(ctx, {
+      nomes,
+      approve: [],
+      force: false,
+      acceptPermissions: false,
+      dryRun: true,
+      exigirAssinatura: true,
+    });
+    if (visto.code !== 0)
+      return {
+        code: 0,
+        output: [],
+        erros: ['aviso: não consegui conferir atualização dos pacotes oficiais:', ...visto.erros.map((l) => `  ${l}`)],
+      };
+    if (!visto.output.some((l) => l.startsWith('~ '))) return { code: 0, output: [], erros: [] };
+    return {
+      code: 0,
+      output: [
+        'Há atualização dos pacotes oficiais (nada foi mudado):',
+        ...visto.output.filter((l) => l !== 'dry-run: nada foi gravado.').map((l) => `  ${l}`),
+        'Para aceitar: ez-ai update (para ficar na versão atual, não faça nada; para voltar depois: ez-ai rollback <pacote>).',
+      ],
+      erros: [],
+    };
+  }
   const r = await atualizar(ctx, {
     nomes,
     approve: [],

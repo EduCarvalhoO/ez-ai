@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, realpath, rename, rm, unlink } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative } from 'node:path';
+import { comArquivosYaml } from '../core/configuracao/yaml-virtual.js';
 import type { SistemaDeArquivos } from '../core/portas/index.js';
 import { escaparInvisiveis, exigirCaminhoDoProjeto } from '../core/seguranca/caminhos.js';
 
@@ -102,7 +103,7 @@ export async function criarArquivos(raiz: string): Promise<SistemaDeArquivos> {
     }
   }
 
-  return {
+  const bruto: SistemaDeArquivos = {
     raiz: real,
     async read(caminho) {
       const destino = await resolver(caminho);
@@ -319,4 +320,6 @@ export async function criarArquivos(raiz: string): Promise<SistemaDeArquivos> {
       );
     },
   };
+  // ADR-0058: os nomes canônicos de configuração são servidos do YAML quando ele existe.
+  return comArquivosYaml(bruto);
 }

@@ -37,7 +37,7 @@ describe('criarArquivos', () => {
     expect(await f.read('a/b/c.md')).toBe('oi');
     expect(await f.existe('a/b/c.md')).toBe(true);
     expect(await f.existe('nada.md')).toBe(false);
-    expect(await f.listar('')).toEqual(['.harness/config.json', 'a/b/c.md']);
+    expect(await f.listar('')).toEqual(['.harness/ez-ai.yaml', 'a/b/c.md']);
     expect(await f.listar('a')).toEqual(['a/b/c.md']);
     expect(await f.listar('inexistente')).toEqual([]);
   });

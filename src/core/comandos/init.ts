@@ -29,7 +29,7 @@ export async function init(ctx: Contexto, opcoes: OpcoesDeInit): Promise<Resulta
   const texto = `${JSON.stringify(config, null, 2)}\n`;
   const valido = validarConfiguracao(texto);
   if (!valido.ok) return { code: 1, output: [], erros: formatarErros(CAMINHO_DA_CONFIGURACAO, valido.erros) };
-  const alvos = [CAMINHO_DA_CONFIGURACAO, `${PASTA_DA_AUDITORIA}/.gitignore`];
+  const alvos = ['.harness/ez-ai.yaml', `${PASTA_DA_AUDITORIA}/.gitignore`];
   if (opcoes.dryRun) {
     return {
       code: 0,

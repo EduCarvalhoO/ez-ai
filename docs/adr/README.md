@@ -63,6 +63,7 @@
 | [0055](0055-sdd-com-principios-analise-e-mais-ambientes.md) | SDD com princípios do projeto, `workflow analyze`, perguntas de domínio e adapter Gemini CLI | Aceito |
 | [0056](0056-analista-de-contexto-e-nota-minima-85.md) | Agente da E0 renomeado para `analista-de-contexto` (log antigo continua válido) e nota mínima da clarificação 85 em todos os modos | Aceito |
 | [0057](0057-login-do-git-do-sistema-para-repositorio-privado.md) | Repositório privado no Windows: só o ajudante de credencial do Git do sistema (lista fixa) é reaproveitado; plano B `gh auth setup-git` | Aceito |
+| [0058](0058-pacotes-fora-do-git-do-cliente-e-configuracao-em-yaml.md) | Pacotes fora do Git do cliente e configuração em YAML | Aceito |
 
 ## Decisões em aberto
 

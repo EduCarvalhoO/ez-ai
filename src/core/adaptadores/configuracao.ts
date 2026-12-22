@@ -141,6 +141,7 @@ export function mesclarFragmentos(
   antigos: readonly FragmentoDeConfig[],
   novos: readonly FragmentoDeConfig[],
   forcar: boolean,
+  jaPresentes = false,
 ): ResultadoDaMescla {
   const recusa = (mensagem: string): ResultadoDaMescla => ({
     content: texto ?? '',
@@ -203,10 +204,13 @@ export function mesclarFragmentos(
       const l = lista(f.key);
       if (l === undefined) return recusa(`"hooks.${f.key}" precisa ser uma lista.`);
       // Sempre acrescenta: hook idêntico de outro dono continua existindo quando este pacote sai (cada remoção tira um).
-      l.push(f.valor);
+      // Ao restaurar pelo lockfile (clone), o arquivo compartilhado veio do Git com o hook já dentro: não duplica.
+      if (!(jaPresentes && l.some((x) => igual(x, f.valor)))) l.push(f.valor);
       hooks[f.key] = l;
     } else if (!tem(servidores, f.key)) servidores[f.key] = f.valor;
-    else {
+    else if (jaPresentes && igual(servidores[f.key], f.valor)) {
+      // já presente, igual ao projetado
+    } else {
       erros.push(`${caminho}: o servidor "${f.key}" já existe e não é deste pacote; renomeie ou apague a entrada.`);
     }
   }

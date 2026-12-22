@@ -76,7 +76,7 @@
       "enum": ["community", "verified", "official"]
     },
     "autoUpdate": {
-      "enum": ["off", "official"]
+      "enum": ["off", "notify", "official"]
     },
     "approvers": {
       "type": "array",
