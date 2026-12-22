@@ -28,7 +28,7 @@ Três fatos pesam na escolha (preços conferidos em 2026-10-24):
 ## Consequências
 - Custo atual R$ 0; os 13 checks obrigatórios, CodeQL e secret scanning seguem como estão ([padrão de código §5](../guias/padrao-de-codigo-e-testes.md#5-ci)).
 - O README explica a licença em linguagem simples. Contribuição externa continua fechada até existir política de contribuição.
-- O pipeline agêntico com laço de revisão humana (ADR-0011, [PR #9](https://github.com/EduCarvalhoO/ez-ai/pull/9)) e qualquer ferramenta nova do repositório devem respeitar este modelo: ferramentas open source e confiáveis, sem serviço pago que passe do limite de orçamento.
+- O pipeline agêntico com laço de revisão humana (ADR-0011, [PR #9](https://github.com/EduCarvalhoO/ezproof/pull/9)) e qualquer ferramenta nova do repositório devem respeitar este modelo: ferramentas open source e confiáveis, sem serviço pago que passe do limite de orçamento.
 - Dependências novas precisam de licença compatível com a redistribuição sob FSL ([revisão de segurança](../guias/revisao-de-seguranca.md)).
 - Risco aceito: a licença não teve revisão jurídica; antes da primeira venda, vale uma revisão rápida por advogado.
 

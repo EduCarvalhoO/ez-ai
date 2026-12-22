@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/EduCarvalhoO/ez-ai/main/schemas/config.v0.schema.json",
+  "$id": "https://raw.githubusercontent.com/EduCarvalhoO/ezproof/main/schemas/config.v0.schema.json",
   "title": "Configuração do projeto do ezproof (v0)",
   "type": "object",
   "additionalProperties": false,
