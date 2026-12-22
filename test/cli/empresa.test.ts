@@ -340,7 +340,7 @@ describe('portões novos: compartilhar pacote na empresa (ADR-0054)', () => {
       '.harness/config.json',
       JSON.stringify({
         ...base,
-        catalog: config('https://github.com/educarvalhoo/ez-ai-catalogo').catalog,
+        catalog: config('https://github.com/educarvalhoo/ezproof-catalogo').catalog,
       }),
     );
     await rodar(['search', 'x'], { extensao: null, licenca: negada(oficial) }, c);
