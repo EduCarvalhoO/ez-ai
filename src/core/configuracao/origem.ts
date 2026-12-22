@@ -27,19 +27,19 @@ export const ORIGENS_OFICIAIS: readonly string[] = [
 ];
 
 /**
- * Vers?o m?nima de cada origem oficial (ADR-0059): o workflow-feature at? a 0.11.0 chama o comando antigo `ez-ai` nos
- * hooks e nas instru??es; com o `ezproof` instalado o hook de pedido travaria tudo. Tags abaixo disto s?o ignoradas.
+ * Versão mínima de cada origem oficial (ADR-0059): o workflow-feature até a 0.11.0 chama o comando antigo `ez-ai` nos
+ * hooks e nas instruções; com o `ezproof` instalado o hook de pedido travaria tudo. Tags abaixo disto são ignoradas.
  */
 export const VERSAO_MINIMA_DOS_OFICIAIS: Readonly<Record<string, string>> = {
   'https://github.com/educarvalhoo/workflow-feature': '0.12.0',
 };
 
-/** Vers?o m?nima exigida da origem (vazia se n?o houver). */
+/** Versão mínima exigida da origem (vazia se não houver). */
 export function versaoMinimaDe(url: string): string | undefined {
   return VERSAO_MINIMA_DOS_OFICIAIS[canonizarRepositorio(url)];
 }
 
-/** Tira as tags abaixo da vers?o m?nima da origem oficial; as demais origens passam inteiras. */
+/** Tira as tags abaixo da versão mínima da origem oficial; as demais origens passam inteiras. */
 export function tagsPermitidas(url: string, tags: readonly string[]): readonly string[] {
   const minima = versaoMinimaDe(url);
   if (minima === undefined) return tags;
