@@ -1,6 +1,8 @@
 # ADR-0032: base de conhecimento C0/C1, agentes do pacote e benchmark com datasets
 
-> Status: Aceito (D6: agente `cartografo` renomeado para `analista-de-contexto` pelo [ADR-0056](0056-analista-de-contexto-e-nota-minima-85.md)) · Data: 2026-11-04 · Relacionados: [ADR-0021](0021-rag-em-camadas-local-first-e-medido.md), [ADR-0031](0031-motor-de-workflow-com-estado-no-log-e-pacote-oficial.md), [ADR-0030](0030-langfuse-self-host-consumo-por-agente-e-metricas-da-base.md), [ADR-0015](0015-nucleo-sem-io-com-portas-e-adapters-puros.md), [spec da base](../specs/base-de-conhecimento.md), [roadmap F6](../roadmap.md#f6--workflow-mvp-feature-com-gates-s20s22)
+> Status: Aceito · Data: 2026-11-04 · Relacionados: [ADR-0021](0021-rag-em-camadas-local-first-e-medido.md), [ADR-0031](0031-motor-de-workflow-com-estado-no-log-e-pacote-oficial.md), [ADR-0030](0030-langfuse-self-host-consumo-por-agente-e-metricas-da-base.md), [ADR-0015](0015-nucleo-sem-io-com-portas-e-adapters-puros.md), [spec da base](../specs/base-de-conhecimento.md), [roadmap F6](../roadmap.md#f6--workflow-mvp-feature-com-gates-s20s22)
+
+> Nota (2026-12-22): o D6 foi alterado pelo [ADR-0056](0056-analista-de-contexto-e-nota-minima-85.md): o agente `cartografo` agora é `analista-de-contexto`.
 
 Legenda: **RAG** (busca nos documentos do próprio projeto para dar contexto ao agente sem reler tudo; reduz tokens), **C0** (mapa de arquivos e títulos, sem índice), **C1** (índice de busca por palavras no SQLite embutido do Node), **FTS5** (módulo de busca de texto do SQLite), **BM25** (nota de relevância por palavras), **RRF** (fusão de posições: junta duas listas ordenadas somando 1/(K+posição)), **golden task** (tarefa de referência com resultado esperado), **dataset** (conjunto de itens de teste que o Langfuse guarda), **recall@5** (a resposta certa está entre os 5 primeiros resultados?), **MRR** (média de 1/posição da primeira resposta certa).
 

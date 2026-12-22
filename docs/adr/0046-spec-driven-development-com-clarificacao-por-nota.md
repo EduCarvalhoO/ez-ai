@@ -1,6 +1,8 @@
 # ADR-0046: Spec-Driven Development com clarificação por nota e commits coautorados
 
-> Status: Aceito (D4 alterado pelo [ADR-0056](0056-analista-de-contexto-e-nota-minima-85.md): mínimo 85 em todos os modos) · Data: 2026-12-19 · Relacionados: [ADR-0043](0043-tres-modos-de-workflow-leve-medio-e-complexo.md), [ADR-0031](0031-motor-de-workflow-com-estado-no-log-e-pacote-oficial.md), [ADR-0033](0033-protecao-contra-laco-orcamento-saidas-por-etapa-e-retomada.md), [ADR-0045](0045-aprovacao-de-g1-e-g3-por-clique-na-ide.md), [spec do SDD](../specs/sdd.md), [roadmap](../roadmap.md)
+> Status: Aceito · Data: 2026-12-19 · Relacionados: [ADR-0043](0043-tres-modos-de-workflow-leve-medio-e-complexo.md), [ADR-0031](0031-motor-de-workflow-com-estado-no-log-e-pacote-oficial.md), [ADR-0033](0033-protecao-contra-laco-orcamento-saidas-por-etapa-e-retomada.md), [ADR-0045](0045-aprovacao-de-g1-e-g3-por-clique-na-ide.md), [spec do SDD](../specs/sdd.md), [roadmap](../roadmap.md)
+
+> Nota (2026-12-22): o D4 foi alterado pelo [ADR-0056](0056-analista-de-contexto-e-nota-minima-85.md): a nota mínima é 85 em todos os modos.
 
 ## Contexto
 O Eduardo perguntou se o ez-ai já segue Spec-Driven Development (SDD: desenvolvimento em que a especificação escrita é a fonte da verdade e o código a obedece). Hoje o ez-ai tem ficha com critérios de aceite e gates, mas: a ficha ficava em `.tmp/` (fora do repositório), ficha, plano e tarefas eram um documento só, nada ligava critério a teste e a commit, e o G1 aprovava a ficha sem medida de qualidade. Pedido: spec versionada, três artefatos ligados por critério, rastreabilidade e uma etapa de clarificação com nota que devolve perguntas até a spec ficar boa. Pedido adicional: commits sempre coautorados pela LLM usada.
