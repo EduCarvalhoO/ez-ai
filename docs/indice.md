@@ -116,3 +116,4 @@
 | [adr/0059-nome-do-produto-ezproof.md](adr/0059-nome-do-produto-ezproof.md) | ADR-0059: o produto se chama EZProof; o que foi renomeado e o que ficou |
 | [adr/0062-guarda-das-ferramentas-nativas-do-ambiente.md](adr/0062-guarda-das-ferramentas-nativas-do-ambiente.md) | ADR-0062: hook `PreToolUse` (`ezproof hook guard`) e `permissions.deny` barram Bash, Edit e Write pela policy; recusas no log (`tool-denied`) |
 | [adr/0060-aprovacao-de-pacote-so-por-pessoa.md](adr/0060-aprovacao-de-pacote-so-por-pessoa.md) | ADR-0060: `--approve` e `--accept-permissions` só com terminal real e frase de confirmação |
+| [adr/0061-regras-iso-e-soc2-por-espelho-no-servidor-de-licencas.md](adr/0061-regras-iso-e-soc2-por-espelho-no-servidor-de-licencas.md) | ADR-0061: regras ISO 27001 e SOC 2 pagas chegam por espelho Git do servidor de licenças (licença como senha) |
