@@ -2,6 +2,7 @@
 // à mão: init, origens (as oficiais já vêm liberadas), add do workflow-feature e dos pacotes de norma pedidos, catálogo
 // oficial e apply. Ele nunca aceita permissão nem aprovação própria sozinho: isso continua sendo da pessoa.
 import { canonizarRepositorio, ORIGENS_OFICIAIS } from '../configuracao/origem.js';
+import { ESPELHO_OFICIAL, HOST_DO_ESPELHO_OFICIAL } from '../configuracao/hosts.js';
 import { escaparInvisiveis as e } from '../seguranca/caminhos.js';
 import {
   CAMINHO_DA_CONFIGURACAO,
@@ -22,9 +23,15 @@ export const PACOTE_PRINCIPAL = 'https://github.com/educarvalhoo/workflow-featur
 /** Pacotes de norma que o setup instala com `--with` (nome curto → origem oficial). */
 export const PACOTES_DE_NORMA: Readonly<Record<string, string>> = {
   'policy-owasp-agentic': 'https://github.com/educarvalhoo/policy-owasp-agentic',
-  'policy-iso27001': 'https://github.com/educarvalhoo/policy-iso27001',
-  'policy-soc2': 'https://github.com/educarvalhoo/policy-soc2',
+  // ISO 27001 e SOC 2 são pagas: os repositórios são privados e a cópia vem do espelho do servidor de licenças (ADR-0061).
+  'policy-iso27001': `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-iso27001`,
+  'policy-soc2': `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-soc2`,
 };
+
+/** A origem usa o espelho oficial, então o projeto precisa declará-lo em `trustedHosts`. */
+export function usaOEspelhoOficial(origem: string): boolean {
+  return origem.startsWith(`https://${HOST_DO_ESPELHO_OFICIAL}/`);
+}
 
 /** Catálogo oficial assinado (docs/guias/catalogo-de-pacotes.md). */
 export const CATALOGO_OFICIAL = {
@@ -103,12 +110,16 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
   const config = await carregarConfiguracao(ctx.arquivos);
   if (!config.ok) return falha(...config.erros);
   // Catálogo oficial e atualização automática só entram se a pessoa ainda não escolheu outra coisa.
+  const precisaDoEspelho =
+    o.with.some((n) => usaOEspelhoOficial(PACOTES_DE_NORMA[n] ?? '')) &&
+    !config.valor.trustedHosts.some((h) => h.host === HOST_DO_ESPELHO_OFICIAL);
   const ajustada = {
     ...config.valor,
     ...(config.valor.catalog ? {} : { catalog: { ...CATALOGO_OFICIAL } }),
     ...(config.valor.autoUpdate ? {} : { autoUpdate: 'notify' as const }),
+    ...(precisaDoEspelho ? { trustedHosts: [...config.valor.trustedHosts, ESPELHO_OFICIAL] } : {}),
   };
-  if (!config.valor.catalog || !config.valor.autoUpdate) {
+  if (!config.valor.catalog || !config.valor.autoUpdate || precisaDoEspelho) {
     const texto = serializarConfiguracao(ajustada);
     const valido = validarConfiguracao(texto);
     if (!valido.ok) return falha(...formatarErros(CAMINHO_DA_CONFIGURACAO, valido.erros));
@@ -116,6 +127,11 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
     saida.push(
       `${o.dryRun ? 'gravaria' : 'gravado'}: catálogo oficial e aviso de atualização dos pacotes oficiais (autoUpdate: notify)`,
     );
+    if (precisaDoEspelho) {
+      saida.push(
+        `${o.dryRun ? 'declararia' : 'declarado'} em trustedHosts: ${HOST_DO_ESPELHO_OFICIAL} (servidor de licenças, de onde vêm as regras ISO 27001 e SOC 2)`,
+      );
+    }
   }
   const instalados = new Set(config.valor.packages.map((p) => (p.source.type === 'github' ? p.source.url : '')));
   for (const origem of [PACOTE_PRINCIPAL, ...o.with.map((n) => PACOTES_DE_NORMA[n] ?? '')]) {

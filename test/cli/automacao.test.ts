@@ -101,6 +101,43 @@ describe('setup e pacotes oficiais (ADR-0052)', () => {
     ).toContain('desconhecido');
   });
 
+  it('setup --with policy-soc2 usa o espelho do servidor de licenças e declara o host (ADR-0061)', async () => {
+    const espelho = 'https://licencas.ezproof.com.br/educarvalhoo/policy-soc2';
+    const original = 'https://github.com/educarvalhoo/policy-soc2';
+    const regra = JSON.stringify({
+      manifestVersion: 0,
+      name: 'educarvalhoo/policy-soc2',
+      version: '0.1.0',
+      description: 'Regras SOC 2',
+      license: 'MIT',
+      repository: original,
+      components: [{ id: 'soc2', type: 'instruction', file: 'instrucoes/s.md' }],
+    });
+    const c: Contexto = {
+      ...contexto(),
+      git: gitEmMemoria({
+        ...repos,
+        [espelho]: {
+          tags: { 'v0.1.0': SHA },
+          commits: { [SHA]: { 'harness-package.json': regra, 'instrucoes/s.md': 's' } },
+        },
+      }),
+    };
+    const r = await configurarProjeto(c, { with: ['policy-soc2'], acceptPermissions: false, dryRun: false });
+    expect(r.code, r.erros.join('\n')).toBe(0);
+    expect(r.output.join('\n')).toContain('licencas.ezproof.com.br');
+    const cfg = validarConfiguracao(await c.arquivos.read('.harness/config.json'));
+    expect(cfg.ok && cfg.valor.trustedHosts).toEqual([
+      { host: 'licencas.ezproof.com.br', kind: 'mirror', mirrorOf: 'github.com' },
+    ]);
+    expect(cfg.ok && cfg.valor.packages.map((p) => p.name).sort()).toEqual([
+      'educarvalhoo/policy-soc2',
+      'educarvalhoo/workflow-feature',
+    ]);
+    // O pacote vindo do espelho oficial conta como oficial (a atualização automática o acompanha).
+    expect(cfg.ok && nomesOficiais(cfg.valor)).toContain('educarvalhoo/policy-soc2');
+  });
+
   it('atualização automática recusa pacote sem assinatura e só avisa', async () => {
     const c = contexto();
     await configurarProjeto(c, { with: [], acceptPermissions: false, dryRun: false });
