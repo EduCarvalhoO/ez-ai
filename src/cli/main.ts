@@ -308,6 +308,11 @@ export async function main(
       return resultado.code;
     }
     const ctx = await deps.criarContexto(lido.project);
+    const semPessoa = await exigirPessoaParaAprovar(lido, deps);
+    if (semPessoa !== undefined) {
+      for (const l of semPessoa.erros) saidas.stderr(`${l}\n`);
+      return semPessoa.code;
+    }
     if (
       (lido.command === 'apply' || lido.command === 'update' || lido.command === 'install') &&
       (await normasNovas(ctx))
@@ -378,6 +383,39 @@ function perguntarNoTerminalReal(): PerguntarNoTerminal | undefined {
       });
       rl.once('close', () => resolver(undefined));
     });
+}
+
+const COMANDOS_QUE_APROVAM: ReadonlySet<string> = new Set(['setup', 'apply', 'update', 'install']);
+
+/**
+ * Aprovar item de aprovação própria (`--approve`) ou permissão nova (`--accept-permissions`) é decisão de pessoa
+ * (ADR-0060): sem terminal real (agente, pipe, CI) recusa; com terminal, a pessoa digita a frase de confirmação.
+ * `--dry-run` não grava nada e passa. Quem já tem a aprovação no lockfile (clone do colega) não usa as flags.
+ */
+async function exigirPessoaParaAprovar(a: Argumentos, deps: Dependencias): Promise<ResultadoDoComando | undefined> {
+  if ((a.approve.length === 0 && !a.acceptPermissions) || a.dryRun || !COMANDOS_QUE_APROVAM.has(a.command))
+    return undefined;
+  const perguntar =
+    deps.perguntarNoTerminal === undefined ? perguntarNoTerminalReal() : (deps.perguntarNoTerminal ?? undefined);
+  const frase = a.approve.length > 0 ? `aprovar ${a.approve.length}` : 'aprovar permissoes';
+  if (perguntar === undefined) {
+    return {
+      code: 1,
+      output: [],
+      erros: [
+        'ezproof: aprovar permissões ou itens de aprovação própria é decisão de pessoa e precisa de um terminal real (agente, pipe e CI não aprovam).',
+        'Abra o terminal, entre na pasta do projeto, rode o mesmo comando e digite a frase de confirmação. Nada foi gravado.',
+      ],
+    };
+  }
+  const itens = a.approve.length > 0 ? a.approve.map((i) => `\n  - ${i}`).join('') : ' as permissões novas da versão';
+  const resposta = await perguntar(
+    `Você vai aprovar:${itens}\nConfira com \`ezproof plan --details\`. Para aprovar, digite "${frase}": `,
+  );
+  if (resposta?.trim() !== frase) {
+    return { code: 1, output: [], erros: ['ezproof: aprovação não confirmada. Nada foi gravado.'] };
+  }
+  return undefined;
 }
 
 async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencias): Promise<ResultadoDoComando> {

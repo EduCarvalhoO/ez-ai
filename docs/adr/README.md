@@ -65,6 +65,7 @@
 | [0057](0057-login-do-git-do-sistema-para-repositorio-privado.md) | Repositório privado no Windows: só o ajudante de credencial do Git do sistema (lista fixa) é reaproveitado; plano B `gh auth setup-git` | Aceito |
 | [0058](0058-pacotes-fora-do-git-do-cliente-e-configuracao-em-yaml.md) | Pacotes fora do Git do cliente e configuração em YAML | Aceito |
 | [0059](0059-nome-do-produto-ezproof.md) | Nome do produto passa a ser EZProof | Aceito |
+| [0060](0060-aprovacao-de-pacote-so-por-pessoa.md) | Aprovação de pacote só por pessoa | Aceito |
 
 ## Decisões em aberto
 
