@@ -64,6 +64,11 @@ function projetar(
   return { arquivos, fragmentos, avisos };
 }
 
+/** Caminhos dos arquivos próprios que o pacote projeta nos ambientes pedidos (sem os arquivos compartilhados). */
+export function caminhosProjetados(adapters: readonly Adapter[], pacote: PacoteParaProjetar): string[] {
+  return [...projetar(adapters, pacote).arquivos.keys()];
+}
+
 export interface PedidoDeProjecao {
   readonly name: string;
   /** Ambientes pedidos na configuração. */
@@ -80,6 +85,8 @@ export interface PedidoDeProjecao {
    * segundo pacote releria o disco e apagaria a mescla do primeiro (ADR-0027).
    */
   readonly compartilhados?: Map<string, string>;
+  /** `install` pelo lockfile (ADR-0058): trecho compartilhado idêntico ao projetado já está presente (veio do Git). */
+  readonly restaurando?: boolean;
 }
 
 /** Planeja a projeção de um pacote. Sem adapters no contexto, não projeta (comportamento da sprint 03). */
@@ -186,7 +193,9 @@ async function mesclarCompartilhados(
     const dosNovos = novos.filter((f) => f.caminho === caminho);
     // Arquivo de texto com blocos delimitados (AGENTS.md, ADR-0038) ou JSON com hooks/MCP (ADR-0027).
     const emBlocos = [...dosAntigos, ...dosNovos].some((f) => f.type === 'bloco');
-    const r = (emBlocos ? mesclarBlocos : mesclarFragmentos)(caminho, base, dosAntigos, dosNovos, pedido.force);
+    const r = emBlocos
+      ? mesclarBlocos(caminho, base, dosAntigos, dosNovos, pedido.force)
+      : mesclarFragmentos(caminho, base, dosAntigos, dosNovos, pedido.force, pedido.restaurando === true);
     if (r.erros.length > 0) {
       saida.erros.push(...r.erros.map((m) => `${e(pedido.name)}: ${e(m)}`));
       continue;

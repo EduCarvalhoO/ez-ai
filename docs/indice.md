@@ -111,3 +111,5 @@
 | [modelos/release-npm.yml](modelos/release-npm.yml) | Modelo de origem do workflow de release no npm (ativo em `.github/workflows/release-npm.yml`) |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Como contribuir: fluxo, commits, checks e changesets |
 | [_templates/](_templates/) | Modelos de ADR, spec e guia (fora da checagem do índice) |
+| [adr/0058-pacotes-fora-do-git-do-cliente-e-configuracao-em-yaml.md](adr/0058-pacotes-fora-do-git-do-cliente-e-configuracao-em-yaml.md) | ADR-0058: Pacotes fora do Git do cliente e configuração em YAML |
+| [guias/configuracao-em-yaml-e-pacotes-fora-do-git.md](guias/configuracao-em-yaml-e-pacotes-fora-do-git.md) | Quais arquivos do ez-ai ficam no Git do cliente, como baixar pacotes (install, ensure), notas de versão, rollback, migrate e CI |

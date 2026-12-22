@@ -40,6 +40,10 @@ export const COMANDOS = [
   'setup',
   'hook',
   'license',
+  'install',
+  'ensure',
+  'rollback',
+  'migrate',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
@@ -49,7 +53,13 @@ export const USO = [
   'Comandos: init [--environments claude-code,copilot], list, validate, plan, doctor,',
   '  setup [--with policy-owasp-agentic,policy-iso27001,policy-soc2] [--environments ...] [--accept-permissions]',
   '                                        instala tudo de uma vez: init, catálogo oficial, workflow-feature e pacotes de norma na versão mais nova assinada, e apply; os pacotes oficiais já vêm liberados e se atualizam sozinhos no início da sessão ("autoUpdate": "official")',
-  '  hook session-start | session-end      chamado pelos hooks do ambiente: envia o log ao hub, grava o consumo da sessão, atualiza os oficiais e lembra do login; nunca trava a sessão',
+  '  install [--force] [--accept-permissions]',
+  '                                        baixa os pacotes que faltam, exatamente como o lockfile trava (commit e hash conferidos); pacote e arquivos projetados ficam fora do Git',
+  '  ensure                                confere se os pacotes do lockfile estão baixados (sem rede); sai com erro e o passo a passo se faltar',
+  '  rollback <login/pacote> [--to <versão>] [--accept-permissions]',
+  '                                        sem --to lista as versões publicadas; com --to volta o pacote àquela versão (fixa na configuração) mostrando as notas de versão',
+  '  migrate                               passa o projeto para os arquivos novos (.harness/ez-ai.yaml, ez-ai.policy.yaml, ez-ai.lock.json), cria o bloco do .gitignore e diz o que tirar do Git',
+  '  hook session-start | session-end | ensure [--session]      chamado pelos hooks do ambiente (ensure = confere e baixa os pacotes antes do pedido, e bloqueia se não conseguir): envia o log ao hub, grava o consumo da sessão, atualiza os oficiais e lembra do login; nunca trava a sessão',
   '  add <origem> [--range <intervalo>]   registra um pacote (https://github.com/<owner>/<repo> ou local:<pasta>)',
   '  remove <login/pacote>                 tira o pacote e apaga os arquivos instalados',
   '  apply [pacote...]                     instala o que a configuração pede (reproduz o lockfile)',
@@ -180,6 +190,8 @@ export interface Argumentos {
   readonly withKey: boolean;
   /** `audit ship --push`: commit da pasta da corrente e push do clone do hub (ADR-0052). */
   readonly push?: boolean;
+  /** `hook ensure --session`: chamado ao abrir a sessão (baixa, nunca bloqueia). */
+  readonly session?: boolean;
   /** `setup --with policy-iso27001,...`: pacotes de norma oficiais a instalar junto (ADR-0052). */
   readonly with?: readonly string[];
   /** `audit approvals --keys <arquivo>`: chaves confiáveis (as do hub). */
@@ -239,6 +251,10 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   setup: 0,
   hook: 1,
   license: 1,
+  install: 0,
+  ensure: 0,
+  rollback: 1,
+  migrate: 0,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -247,7 +263,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     return args.length === 0 ? 'nenhum argumento' : `argumento(s) não reconhecido(s): ${args.join(' ')}`;
   }
   const cmd = comando as Comando;
-  const instala = cmd === 'apply' || cmd === 'update' || cmd === 'setup';
+  const instala = cmd === 'apply' || cmd === 'update' || cmd === 'setup' || cmd === 'install';
   let projeto = '.';
   let dryRun = false;
   let forcar = false;
@@ -286,6 +302,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let hub: string | undefined;
   let nomeDoPacote: string | undefined;
   let assinar = false;
+  let naSessao = false;
   let chave: string | undefined;
   let repositorio: string | undefined;
   let raiz: string | undefined;
@@ -370,7 +387,11 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--from' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace' || cmd === 'hub'))
       de = resto[++i];
     else if (a === '--expect' && valor !== undefined && cmd === 'evidence') esperado = resto[++i];
-    else if (a === '--to' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace' || cmd === 'hub'))
+    else if (
+      a === '--to' &&
+      valor !== undefined &&
+      (cmd === 'evidence' || cmd === 'workspace' || cmd === 'hub' || cmd === 'rollback')
+    )
       ate = resto[++i];
     else if (a === '--role' && valor !== undefined && (cmd === 'workspace' || cmd === 'hub')) papel = resto[++i];
     else if (
@@ -379,6 +400,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
       (cmd === 'workspace' || cmd === 'hub' || cmd === 'package')
     )
       descricao = resto[++i];
+    else if (a === '--session' && cmd === 'hook') naSessao = true;
     else if (a === '--sign' && cmd === 'evidence') assinar = true;
     else if (a === '--key' && valor !== undefined && cmd === 'evidence') chave = resto[++i];
     else if (a === '--name' && valor !== undefined && cmd === 'package') nomeDoPacote = resto[++i];
@@ -436,6 +458,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     cmd !== 'login' &&
     cmd !== 'license' &&
     cmd !== 'hook' &&
+    cmd !== 'ensure' &&
     cmd !== 'verify';
   // export --dry-run não grava nada: mostra o que enviaria.
   const geraPerguntas = cmd === 'knowledge' && posicionais[0] === 'questions';
@@ -459,6 +482,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     strict: estrito,
     json,
     sign: assinar,
+    ...(naSessao ? { session: true } : {}),
     withKey: comChave,
     ...(empurrar ? { push: true } : {}),
     ...(com.length > 0 ? { with: com } : {}),

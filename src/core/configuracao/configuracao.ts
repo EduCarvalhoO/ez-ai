@@ -35,8 +35,11 @@ export interface Configuracao {
   readonly organizationPolicy?: string;
   /** Nível mínimo de confiança exigido dos pacotes do GitHub (ADR-0034); ausente = sem exigência. */
   readonly minTrust?: (typeof NIVEIS_DE_CONFIANCA)[number];
-  /** `official` (ADR-0052): atualiza sozinho, no início da sessão, os pacotes oficiais assinados sem permissão nova. */
-  readonly autoUpdate?: 'off' | 'official';
+  /**
+   * `official` (ADR-0052): atualiza sozinho, no início da sessão, os pacotes oficiais assinados sem permissão nova.
+   * `notify` (ADR-0058): só confere e mostra as notas de versão; quem atualiza é a pessoa, com `ez-ai update`.
+   */
+  readonly autoUpdate?: 'off' | 'notify' | 'official';
   /** Logins ou `@org/time` que aprovam a aprovação própria no PR; vazio = o que a proteção de branch exigir. */
   readonly approvers: readonly string[];
   /** Exportação opt-in de telemetria (ADR-0029); ausente = desligada, zero rede. */
@@ -94,7 +97,9 @@ function configuracaoDe(dado: Json): Configuracao {
     ),
     ...(typeof dado.organizationPolicy === 'string' ? { organizationPolicy: dado.organizationPolicy } : {}),
     ...(typeof dado.minTrust === 'string' ? { minTrust: dado.minTrust as (typeof NIVEIS_DE_CONFIANCA)[number] } : {}),
-    ...(dado.autoUpdate === 'official' || dado.autoUpdate === 'off' ? { autoUpdate: dado.autoUpdate } : {}),
+    ...(dado.autoUpdate === 'official' || dado.autoUpdate === 'notify' || dado.autoUpdate === 'off'
+      ? { autoUpdate: dado.autoUpdate }
+      : {}),
     approvers: lista<unknown>(dado.approvers).map(String),
     ...(typeof dado.telemetry === 'object' && dado.telemetry !== null
       ? { telemetry: telemetriaDe(dado.telemetry as Json) }

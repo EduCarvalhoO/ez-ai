@@ -3,6 +3,7 @@
 // configuração da BASE declara (ADR-0050); nada é logado.
 
 import { PADRAO_HOST } from '../core/configuracao/hosts.js';
+import { textoCanonico } from '../core/configuracao/yaml-virtual.js';
 import type { LeitorDaBase, ProvedorDoPr } from '../core/portas/index.js';
 import type { CheckRun, DadosDoPr, ProtecaoDaBase, ReviewDoPr } from '../core/servidor/conferir.js';
 import { type ExecutorDeGit, executorDoSistema } from './git.js';
@@ -28,7 +29,7 @@ export function criarLeitorDaBase(ref: string, cwd: string, executar: ExecutorDe
     });
     return resolvido;
   };
-  return {
+  const cru: LeitorDaBase = {
     async read(caminho) {
       if (!CAMINHO.test(caminho) || caminho.includes('..')) throw new Error(`caminho "${caminho}" recusado.`);
       const sha = await commit();
@@ -37,6 +38,8 @@ export function criarLeitorDaBase(ref: string, cwd: string, executar: ExecutorDe
       return executar(['show', `${sha}:${caminho}`], cwd);
     },
   };
+  // ADR-0058: a base também pode guardar a configuração em YAML; o núcleo continua pedindo os nomes canônicos.
+  return { read: (caminho) => textoCanonico(caminho, (c) => cru.read(c)) };
 }
 
 export type Buscar = (

@@ -10,7 +10,7 @@ Primeira vez no ez-ai: você quer adicionar um pacote de agentes e regras a um p
 - Claude Code e/ou GitHub Copilot no VS Code.
 
 ## Passos
-1. Na pasta do projeto: `npx ez-ai setup`. Num comando só: cria `.harness/config.json`, liga o catálogo oficial e a atualização automática dos pacotes oficiais, registra o `workflow-feature` (workflow de feature com gates e quatro agentes) na versão mais nova assinada e instala. As origens oficiais já vêm liberadas, sem editar `allowedSources` ([automação do dev](automacao-do-dev.md)).
+1. Na pasta do projeto: `npx ez-ai setup`. Num comando só: cria `.harness/ez-ai.yaml`, liga o catálogo oficial e o aviso de atualização dos pacotes oficiais (`autoUpdate: notify`), registra o `workflow-feature` (workflow de feature com gates e quatro agentes) na versão mais nova assinada e instala (num clone de projeto que já usa o ez-ai, só baixa o que o lockfile trava; veja [configuração em YAML e pacotes fora do Git](configuracao-em-yaml-e-pacotes-fora-do-git.md)). As origens oficiais já vêm liberadas, sem editar `allowedSources` ([automação do dev](automacao-do-dev.md)).
 2. Se o setup parar pedindo `--approve <id>` ou permissão nova, leia (`npx ez-ai plan --details`) e rode o comando que ele mostrar.
 3. Passo a passo à mão, para pacote de terceiro: `init`, URL em `allowedSources`, `add <url> --range "^X.Y.0"`, `plan` e `apply`.
 4. Sem rede: copie a pasta do pacote para dentro do projeto e use `npx ez-ai add local:<pasta>`.

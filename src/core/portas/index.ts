@@ -54,6 +54,12 @@ export interface SistemaDeArquivos {
   existe(caminho: string): Promise<boolean>;
   /** Apaga um arquivo comum (nunca pasta nem link). Caminho inexistente não é erro. */
   remover(caminho: string): Promise<void>;
+  /**
+   * Só nas portas que servem configuração em YAML (ADR-0058): passa o arquivo de configuração antigo (JSON) para o YAML
+   * novo e apaga o antigo. Devolve o que aconteceu: `migrado`, `ausente` (não havia o antigo) ou `conflito` (o YAML já
+   * tem a seção com outro conteúdo; nada é apagado).
+   */
+  migrarParaYaml?(caminho: string, dryRun: boolean): Promise<'migrado' | 'ausente' | 'conflito'>;
 }
 
 /** Acesso de leitura a repositórios Git de pacotes (ADR-0005). */

@@ -164,7 +164,11 @@ export async function obterPacote(
   alvo: { readonly intervalo?: string; readonly commit?: string; readonly tag?: string },
 ): Promise<PacoteLido> {
   if (origem.type === 'local') {
-    const arquivos = await lerPastaLocal(ctx.arquivos, origem.caminho);
+    // Fim de linha CRLF vira LF (ADR-0058): o Git do Windows (`core.autocrlf`) reescreve o texto no clone e o hash do
+    // pacote local mudaria sem ninguém ter editado nada. Vale só para pacote local; o remoto é lido por commit.
+    const arquivos = new Map(
+      [...(await lerPastaLocal(ctx.arquivos, origem.caminho))].map(([c, t]) => [c, t.replaceAll('\r\n', '\n')]),
+    );
     return { arquivos, ...examinarPacote(nome, arquivos) };
   }
   let commit = alvo.commit;
