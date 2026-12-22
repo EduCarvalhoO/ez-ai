@@ -54,6 +54,10 @@ export function ambienteDoGit(herdado: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     GIT_ALLOW_PROTOCOL: 'https',
     GIT_TERMINAL_PROMPT: '0',
     GIT_CONFIG_NOSYSTEM: '1',
+    // Sem janela de login do Git Credential Manager nem autenticação integrada do Windows (ADR-0057), e texto de erro estável.
+    GCM_INTERACTIVE: 'never',
+    GCM_ALLOW_WINDOWSAUTH: 'false',
+    LC_ALL: 'C',
   };
 }
 
@@ -61,7 +65,7 @@ export function ambienteDoGit(herdado: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 const AJUDANTES_CONHECIDOS = new Set(['manager', 'manager-core', 'osxkeychain', 'wincred', 'libsecret']);
 
 /**
- * Interpreta `git config --system --get-all credential.helper` (um valor por linha) como o git faria: valor vazio zera
+ * Interpreta `git config --system --get-all credential.helper` (um valor por linha): valor vazio zera
  * a lista; ficam só os ajudantes conhecidos. Forma `!comando`, caminho e nome desconhecido são descartados (ADR-0057).
  */
 export function ajudantesDeCredencial(saida: string): string[] {
@@ -75,50 +79,60 @@ export function ajudantesDeCredencial(saida: string): string[] {
   return lista;
 }
 
-/** Argumentos `-c` que repõem os ajudantes do sistema (a lista do git é cumulativa; o vazio zera o resto). */
+/**
+ * Argumentos `-c` com os ajudantes do sistema. Sem zerar a lista: com `GIT_CONFIG_NOSYSTEM` não há lista do sistema, e o
+ * ajudante do usuário (inclusive o de `gh auth setup-git`) responde primeiro; o do sistema fica de reserva (ADR-0057).
+ */
 export function argumentosDeCredencial(ajudantes: readonly string[]): string[] {
-  if (ajudantes.length === 0) return [];
-  return ['-c', 'credential.helper=', ...ajudantes.flatMap((a) => ['-c', `credential.helper=${a}`])];
+  return ajudantes.flatMap((a) => ['-c', `credential.helper=${a}`]);
 }
 
-let credenciaisDoSistema: Promise<string[]> | undefined;
+type ExecutarConfig = (argumentos: readonly string[], env: NodeJS.ProcessEnv) => Promise<string>;
+
+const lerConfigDoSistema: ExecutarConfig = async (argumentos, env) =>
+  (await executar('git', [...argumentos], { env, timeout: 10_000 })).stdout;
 
 /**
- * Lê uma vez só o ajudante de credencial da configuração do sistema (onde o Git para Windows põe o `manager`). Só esse
- * valor entra; o resto da configuração do sistema continua ignorado (`GIT_CONFIG_NOSYSTEM`). Falha ao ler = sem ajudante.
+ * Cria o leitor do ajudante de credencial da configuração do sistema (onde o Git para Windows põe o `manager`). Só esse
+ * valor entra; o resto da configuração do sistema continua ignorado (`GIT_CONFIG_NOSYSTEM`). Guarda o resultado quando o
+ * git respondeu (inclusive "chave ausente", código 1); falha de leitura vale "sem ajudante" só naquela chamada.
  */
-function lerCredenciaisDoSistema(): Promise<string[]> {
-  credenciaisDoSistema ??= (async () => {
-    try {
-      const env = ambienteDoGit(process.env);
+export function criarLeitorDeCredenciais(executarConfig: ExecutarConfig, herdado: NodeJS.ProcessEnv) {
+  let guardado: Promise<string[]> | undefined;
+  return (): Promise<string[]> => {
+    guardado ??= (async () => {
+      const env = ambienteDoGit(herdado);
       delete env.GIT_CONFIG_NOSYSTEM;
-      const { stdout } = await executar('git', ['config', '--system', '--get-all', 'credential.helper'], {
-        env,
-        timeout: 10_000,
-      });
-      return ajudantesDeCredencial(stdout);
-    } catch {
-      return [];
-    }
-  })();
-  return credenciaisDoSistema;
+      try {
+        return ajudantesDeCredencial(
+          await executarConfig(['config', '--system', '--get-all', 'credential.helper'], env),
+        );
+      } catch (erro: unknown) {
+        const ausente = typeof erro === 'object' && erro !== null && 'code' in erro && erro.code === 1;
+        if (!ausente) guardado = undefined;
+        return [];
+      }
+    })();
+    return guardado;
+  };
 }
+
+const lerCredenciaisDoSistema = criarLeitorDeCredenciais(lerConfigDoSistema, process.env);
 
 /** Texto do erro do git: distingue falta de login das demais falhas, sem repetir a saída bruta (pode ter URL). */
 export function mensagemDeFalhaDoGit(stderr: string): string {
-  if (
-    /could not read (?:Username|Password)|terminal prompts disabled|Authentication failed|HTTP 40[13]|error: 40[13]/i.test(
-      stderr,
-    )
-  ) {
+  if (/Authentication failed|HTTP 40[13]|error: 40[13]|Permission denied|access denied/i.test(stderr)) {
+    return 'o servidor recusou o login do Git desta máquina (credencial vencida, sem permissão ou sem autorização de SSO). Entre de novo (`gh auth login`) e confira se a conta tem acesso ao repositório.';
+  }
+  if (/could not read (?:Username|Password)|terminal prompts disabled/i.test(stderr)) {
     return (
-      'o GitHub pediu login e o ez-ai não encontrou credencial. Se o repositório é privado, entre no Git desta máquina ' +
+      'o servidor pediu login e o ez-ai não encontrou credencial. Se o repositório é privado, entre no Git desta máquina ' +
       '(`gh auth login` e depois `gh auth setup-git`, ou o Git Credential Manager) e tente de novo. ' +
       'O GitHub responde igual para repositório privado sem acesso e para repositório inexistente; confira também o endereço.'
     );
   }
   if (/Repository not found|repository '.*' not found/i.test(stderr)) {
-    return 'o GitHub não achou o repositório: ele não existe ou a sua conta não tem acesso (o GitHub responde igual nos dois casos). Confira o endereço e o login do Git.';
+    return 'o servidor não achou o repositório: ele não existe ou a sua conta não tem acesso (o GitHub responde igual nos dois casos). Confira o endereço e o login do Git.';
   }
   if (/Could not resolve host|unable to access|timed out|Connection (?:refused|reset)|SSL/i.test(stderr)) {
     return 'o git não conseguiu falar com o servidor (rede, proxy ou certificado); confira a conexão e tente de novo.';

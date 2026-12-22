@@ -3,6 +3,7 @@ import {
   ajudantesDeCredencial,
   ambienteDoGit,
   argumentosDeCredencial,
+  criarLeitorDeCredenciais,
   blobsDoBatch,
   entradasDaArvore,
   mensagemDeFalhaDoGit,
@@ -220,14 +221,9 @@ describe('credencial do sistema (ADR-0057)', () => {
     expect(ajudantesDeCredencial('manager\n\n')).toEqual([]);
   });
 
-  it('gera -c que zera e repõe só os ajudantes aceitos', () => {
+  it('gera -c sem zerar a lista, para o ajudante do usuário responder primeiro', () => {
     expect(argumentosDeCredencial([])).toEqual([]);
-    expect(argumentosDeCredencial(['manager'])).toEqual([
-      '-c',
-      'credential.helper=',
-      '-c',
-      'credential.helper=manager',
-    ]);
+    expect(argumentosDeCredencial(['manager'])).toEqual(['-c', 'credential.helper=manager']);
   });
 
   it('o ambiente continua ignorando a configuração do sistema', () => {
@@ -250,5 +246,47 @@ describe('mensagemDeFalhaDoGit', () => {
     expect(mensagemDeFalhaDoGit("fatal: couldn't find remote ref abc")).toMatch(/não existe/);
     expect(mensagemDeFalhaDoGit('remote: Repository not found.')).toMatch(/não existe ou a sua conta/);
     expect(mensagemDeFalhaDoGit('')).toMatch(/falhou ao acessar/);
+  });
+});
+
+describe('leitor do ajudante do sistema (ligação)', () => {
+  it('lê só o credential.helper do sistema, sem NOSYSTEM e sem GIT_*, e guarda o resultado', async () => {
+    let chamadas = 0;
+    let visto: { args: readonly string[]; env: NodeJS.ProcessEnv } | undefined;
+    const ler = criarLeitorDeCredenciais(
+      async (args, env) => {
+        chamadas++;
+        visto = { args, env };
+        return 'manager\n';
+      },
+      { PATH: '/bin', GIT_DIR: '/x' },
+    );
+    expect(await ler()).toEqual(['manager']);
+    expect(await ler()).toEqual(['manager']);
+    expect(chamadas).toBe(1);
+    expect(visto?.args).toEqual(['config', '--system', '--get-all', 'credential.helper']);
+    expect(visto?.env.GIT_CONFIG_NOSYSTEM).toBeUndefined();
+    expect(visto?.env.GIT_DIR).toBeUndefined();
+    expect(visto?.env.PATH).toBe('/bin');
+  });
+
+  it('chave ausente (código 1) vale sem ajudante e fica guardado; outra falha não fica guardada', async () => {
+    let n = 0;
+    const ausente = criarLeitorDeCredenciais(async () => {
+      n++;
+      throw Object.assign(new Error('x'), { code: 1 });
+    }, {});
+    expect(await ausente()).toEqual([]);
+    expect(await ausente()).toEqual([]);
+    expect(n).toBe(1);
+
+    let m = 0;
+    const falha = criarLeitorDeCredenciais(async () => {
+      m++;
+      if (m === 1) throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' });
+      return 'wincred\n';
+    }, {});
+    expect(await falha()).toEqual([]);
+    expect(await falha()).toEqual(['wincred']);
   });
 });
