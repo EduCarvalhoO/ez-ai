@@ -1,10 +1,10 @@
 # MODELO (não é workflow ativo; fica em docs/modelos, fora de .github/). ADR-0035, runbook-assinatura.
 # ATENÇÃO (ADR-0042): o commit fixo abaixo é anterior à troca de nomes e só conhece `hash-pacote`; troque-o por um commit com
-# `hash-package` (ou por `npx ez-ai@<VERSAO-EXATA> hash-package pacote` quando o ez-ai estiver no npm).
+# `hash-package` (ou por `npx ezproof@<VERSAO-EXATA> hash-package pacote` quando o ezproof estiver no npm).
 # Cópia do workflow que assinou o workflow-feature v0.5.0 (primeira assinatura real, 2026-11-11). Troque o dono/repo do
-# clone do ez-ai e o commit fixo se precisar; quando o ez-ai estiver no npm, use `npx ez-ai@<VERSAO-EXATA> hash-package pacote`.
+# clone do ezproof e o commit fixo se precisar; quando o ezproof estiver no npm, use `npx ezproof@<VERSAO-EXATA> hash-package pacote`.
 # Assina o hash do conteudo do pacote com Sigstore (keyless) quando uma tag v* e criada.
-# ADR-0035 e runbook de assinatura do ez-ai. Actions fixadas por SHA de commit.
+# ADR-0035 e runbook de assinatura do ezproof. Actions fixadas por SHA de commit.
 name: release-assinada
 on:
   push:
@@ -25,11 +25,11 @@ jobs:
         with:
           node-version: 24
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
-      - name: Obter o ez-ai em commit fixo (ainda nao esta no npm)
+      - name: Obter o ezproof em commit fixo (ainda nao esta no npm)
         run: |
-          git clone https://github.com/EduCarvalhoO/ez-ai.git "$RUNNER_TEMP/ez-ai"
-          git -C "$RUNNER_TEMP/ez-ai" checkout 2362f40e1bb670461b6c53bfe61e1e062b37d0e9
-          cd "$RUNNER_TEMP/ez-ai"
+          git clone https://github.com/EduCarvalhoO/ez-ai.git "$RUNNER_TEMP/ezproof"
+          git -C "$RUNNER_TEMP/ezproof" checkout 2362f40e1bb670461b6c53bfe61e1e062b37d0e9
+          cd "$RUNNER_TEMP/ezproof"
           npm ci --ignore-scripts
           npm run build
       - name: Calcular o hash do conteudo do pacote
@@ -39,7 +39,7 @@ jobs:
           RAIZ="$PWD"
           mkdir "$RUNNER_TEMP/pacote" && git archive HEAD | tar -x -C "$RUNNER_TEMP/pacote"
           cd "$RUNNER_TEMP"
-          HASH="$(node ez-ai/dist/cli/index.js hash-package pacote)"
+          HASH="$(node ezproof/dist/cli/index.js hash-package pacote)"
           case "$HASH" in sha256:*) ;; *) echo "hash invalido: '$HASH'"; exit 1 ;; esac
           printf '%s' "$HASH" > "$RAIZ/hash.txt"
           cat "$RAIZ/hash.txt"
@@ -55,7 +55,7 @@ jobs:
           git push --force origin "refs/tags/${GITHUB_REF_NAME}"
 
 ---
-# Para o repositório do PRÓPRIO ez-ai (SBOM + provenance SLSA). Copiar para .github/workflows/ só com
+# Para o repositório do PRÓPRIO ezproof (SBOM + provenance SLSA). Copiar para .github/workflows/ só com
 # autorização escrita do Eduardo.
 # name: release-harness
 # on: { push: { tags: ['v*'] } }

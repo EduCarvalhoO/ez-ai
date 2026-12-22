@@ -326,7 +326,7 @@ function achadosDePrerequisitos(arquivo: string, linhas: readonly string[], said
 
 const PALAVRAS_SUSPEITAS_EM_COMENTARIO =
   /\b(?:ignore|curl|wget|exec|eval|system prompt|instru[cç][õo]es?|secret|segredo|token|password|senha)\b/iu;
-const MARCADOR_DO_EZ_AI = /^\s*ez-ai:(?:inicio|fim) [a-z0-9-]{1,200}\s*$/u;
+const MARCADOR_DO_EZPROOF = /^\s*ezproof:(?:inicio|fim) [a-z0-9-]{1,200}\s*$/u;
 
 function achadosDeComentarios(arquivo: string, texto: string, saida: Achado[]): void {
   let posicao = texto.indexOf('<!--');
@@ -335,7 +335,7 @@ function achadosDeComentarios(arquivo: string, texto: string, saida: Achado[]): 
   while (posicao !== -1 && saida.length < MAX_ACHADOS) {
     const fim = texto.indexOf('-->', posicao + 4);
     const corpo = texto.slice(posicao + 4, fim === -1 ? texto.length : fim);
-    if (!MARCADOR_DO_EZ_AI.test(corpo) && PALAVRAS_SUSPEITAS_EM_COMENTARIO.test(corpo)) {
+    if (!MARCADOR_DO_EZPROOF.test(corpo) && PALAVRAS_SUSPEITAS_EM_COMENTARIO.test(corpo)) {
       for (let k = contadoAte; k < posicao; k++) if (texto.charCodeAt(k) === 10) linha++;
       contadoAte = posicao;
       saida.push({
@@ -363,7 +363,7 @@ function achadosDeFrontmatter(arquivo: string, texto: string, saida: Achado[]): 
       severidade: 'medium',
       file: arquivo,
       linha: 1,
-      mensagem: `${fm.reason}; o ambiente pode ler mais do que o ez-ai entende`,
+      mensagem: `${fm.reason}; o ambiente pode ler mais do que o ezproof entende`,
     });
     return;
   }

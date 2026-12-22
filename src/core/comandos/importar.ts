@@ -2,7 +2,7 @@
 // .github/copilot-instructions.md, AGENTS.md) e grava uma PROPOSTA de pacote local, para a pessoa revisar e só então
 // registrar com `add local:<pasta>`. Nunca altera nem apaga os arquivos de origem e nunca grava em pasta que já tem
 // conteúdo. Sem rede e sem executar nada do que leu.
-import { semBlocosDoEzAi } from '../adaptadores/blocos.js';
+import { semBlocosDoEzProof } from '../adaptadores/blocos.js';
 import { validarManifesto } from '../manifesto/manifesto.js';
 import { LIMITES } from '../manifesto/schema.js';
 import { escaparInvisiveis, exigirCaminhoDoProjeto } from '../seguranca/caminhos.js';
@@ -55,9 +55,9 @@ export async function importar(ctx: Contexto, opcoes: OpcoesDeImport): Promise<R
     // Uma leitura só, sem checar a existência antes: arquivo ausente simplesmente não é fonte.
     const original = await ctx.arquivos.read(f.caminho).catch(() => undefined);
     if (original === undefined) continue;
-    const texto = f.id === 'agents-md' || f.id === 'gemini-md' ? semBlocosDoEzAi(original) : original;
+    const texto = f.id === 'agents-md' || f.id === 'gemini-md' ? semBlocosDoEzProof(original) : original;
     if (texto.trim() === '') {
-      avisos.push(`aviso  ${f.caminho}: sem conteúdo próprio (vazio ou só blocos do ez-ai); ignorado.`);
+      avisos.push(`aviso  ${f.caminho}: sem conteúdo próprio (vazio ou só blocos do ezproof); ignorado.`);
       continue;
     }
     if (Buffer.byteLength(texto, 'utf8') > LIMITES.bytesPerFile) {
@@ -66,7 +66,7 @@ export async function importar(ctx: Contexto, opcoes: OpcoesDeImport): Promise<R
     }
     if (/^\s*@\S+/mu.test(texto)) {
       avisos.push(
-        `aviso  ${f.caminho}: usa "@arquivo" para importar outros arquivos; o ez-ai copia o texto como está e não segue essas referências.`,
+        `aviso  ${f.caminho}: usa "@arquivo" para importar outros arquivos; o ezproof copia o texto como está e não segue essas referências.`,
       );
     }
     const arquivo = `instrucoes/${f.id}.md`;
@@ -133,8 +133,8 @@ export async function importar(ctx: Contexto, opcoes: OpcoesDeImport): Promise<R
     ...avisos,
     'Próximos passos:',
     '  1. revise os arquivos e o harness-package.json (descrição, licença e repositório)',
-    `  2. ez-ai add local:${e(pasta)}`,
-    '  3. ez-ai plan e ez-ai apply',
+    `  2. ezproof add local:${e(pasta)}`,
+    '  3. ezproof plan e ezproof apply',
     'Os arquivos de origem não foram alterados. Depois do apply as mesmas regras existem em dois lugares (o original e o projetado); apague o original quando confirmar o resultado.',
   );
   return { code: 0, output: resultado, erros: [] };

@@ -48,8 +48,8 @@ export const COMANDOS = [
 export type Comando = (typeof COMANDOS)[number];
 
 export const USO = [
-  'Uso: ez-ai --version (ou -v) para ver a versão instalada.',
-  '     ez-ai <comando> [--project <pasta>] [--dry-run]',
+  'Uso: ezproof --version (ou -v) para ver a versão instalada.',
+  '     ezproof <comando> [--project <pasta>] [--dry-run]',
   'Comandos: init [--environments claude-code,copilot], list, validate, plan, doctor,',
   '  setup [--with policy-owasp-agentic,policy-iso27001,policy-soc2] [--environments ...] [--accept-permissions]',
   '                                        instala tudo de uma vez: init, catálogo oficial, workflow-feature e pacotes de norma na versão mais nova assinada, e apply; os pacotes oficiais já vêm liberados e se atualizam sozinhos no início da sessão ("autoUpdate": "official")',
@@ -58,7 +58,7 @@ export const USO = [
   '  ensure                                confere se os pacotes do lockfile estão baixados (sem rede); sai com erro e o passo a passo se faltar',
   '  rollback <login/pacote> [--to <versão>] [--accept-permissions]',
   '                                        sem --to lista as versões publicadas; com --to volta o pacote àquela versão (fixa na configuração) mostrando as notas de versão',
-  '  migrate                               passa o projeto para os arquivos novos (.harness/ez-ai.yaml, ez-ai.policy.yaml, ez-ai.lock.json), cria o bloco do .gitignore e diz o que tirar do Git',
+  '  migrate                               passa o projeto para os arquivos novos (.harness/ezproof.yaml, ezproof.policy.yaml, ezproof.lock.json), cria o bloco do .gitignore e diz o que tirar do Git',
   '  hook session-start | session-end | ensure [--session]      chamado pelos hooks do ambiente (ensure = confere e baixa os pacotes antes do pedido, e bloqueia se não conseguir): envia o log ao hub, grava o consumo da sessão, atualiza os oficiais e lembra do login; nunca trava a sessão',
   '  add <origem> [--range <intervalo>]   registra um pacote (https://github.com/<owner>/<repo> ou local:<pasta>)',
   '  remove <login/pacote>                 tira o pacote e apaga os arquivos instalados',
@@ -74,7 +74,7 @@ export const USO = [
   '                                        serve = servidor MCP (stdio) com search/open/map; fontes extras em .harness/knowledge.json; mapa C0, índice C1 (node:sqlite) e métricas',
   '  package new <pasta> --name <login/pacote> --repository <url> [--trust-root <raiz>] [--description <texto>]',
   '  package add <pasta> <arquivo-ou-pasta-da-skill> [--type <tipo>] [--id <id>] | check <pasta> | sign <pasta> | guide [tópico]',
-  '                                        cria, completa, confere (manifesto, scan, qualidade, assinatura), assina (EZ_AI_SIGNING_KEY) e explica a publicação de um pacote da empresa',
+  '                                        cria, completa, confere (manifesto, scan, qualidade, assinatura), assina (EZPROOF_SIGNING_KEY) e explica a publicação de um pacote da empresa',
   '  hash-package <pasta>                   imprime o hash do conteúdo de uma pasta de pacote (o texto que o workflow de release assina com Sigstore)',
   '  scan [<login/pacote>|<pasta>] [--block low|medium|high]',
   '                                        varre o conteúdo dos pacotes atrás de Unicode oculto, comando remoto, URL de exfiltração, frontmatter perigoso e injeção de instrução; só avisa, salvo com --block ou "scan.blockFrom" na configuração (offline)',
@@ -84,7 +84,7 @@ export const USO = [
   '                                        confere agentes, skills e scripts contra o checklist de qualidade (descrição com gatilho, tamanho, tools, model, Gotchas, --help nos scripts); erro tranca, --strict tranca também por aviso (offline)',
   '  search <termo...> [--limit <n>]',
   '                                        pesquisa no catálogo assinado de pacotes fixado em "catalog" na configuração; só lista (o add continua conferindo tudo); sem rede além do Git do catálogo',
-  '  mcp serve                        servidor MCP (stdio) do ez-ai para usar em linguagem natural na IDE: ferramentas ez_* que chamam os mesmos comandos (status, etapa, plano, custo...) e a base de conhecimento; G1/G3, a decisão humana depois de uma escala e os comandos que instalam ou alteram pacotes (add, apply etc.) ficam só na CLI; ez_perfil só grava a ficha',
+  '  mcp serve                        servidor MCP (stdio) do ezproof para usar em linguagem natural na IDE: ferramentas ez_* que chamam os mesmos comandos (status, etapa, plano, custo...) e a base de conhecimento; G1/G3, a decisão humana depois de uma escala e os comandos que instalam ou alteram pacotes (add, apply etc.) ficam só na CLI; ez_perfil só grava a ficha',
   '  profile [check]                  gera .harness/project-profile.json (stacks e comandos de teste/lint/build, módulos) e diz o que uma pessoa precisa preencher; check confere a ficha (G0); --dry-run só mostra',
   '  verify [<arquivo>]               sem argumento, lista os comandos de verificação da ficha do projeto (não executa nada); com o arquivo de saída de uma falha, mostra um resumo curto com segredos redigidos para o agente corrigir',
   '  usage <transcript.jsonl> [--output <arquivo>]',
@@ -96,9 +96,9 @@ export const USO = [
   '  evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD] [--output <pasta>]',
   '                                   gera a pasta de evidencia para auditor (relatorio JSON e Markdown, trecho do log, manifesto com SHA-256) a partir do log, do lockfile, da policy e do apm.lock.yaml; offline; mapa de controles ISO 27001, SOC 2 e OWASP e RASCUNHO que so apoia, nao garante conformidade',
   '  evidence verify <pasta> [--expect sha256:<hex>] [--key <chave-publica.pem>]   confere offline uma pasta de evidencia: hashes, corrente do log, coerencia do relatorio e, com --key, quem emitiu',
-  '  evidence --sign                  assina o manifesto da evidencia com a chave da empresa (variavel EZ_AI_SIGNING_KEY, EC P-256 ou RSA)',
+  '  evidence --sign                  assina o manifesto da evidencia com a chave da empresa (variavel EZPROOF_SIGNING_KEY, EC P-256 ou RSA)',
   '  workspace init <nome> | add <repo> <caminho> [--role <papel>] [--description <texto>] | list | status | validate | context | evidence [--from ..] [--to ..]',
-  '                                   trabalho que cruza repositorios (ex.: api e mobile): ez-ai-workspace.json lista os repos; cada um mantem o proprio .harness/',
+  '                                   trabalho que cruza repositorios (ex.: api e mobile): ezproof-workspace.json lista os repos; cada um mantem o proprio .harness/',
   '  audit ship --hub <clone-do-hub> --repo <nome>',
   '                                   envia ao hub de auditoria da empresa os eventos locais ainda não enviados (pacote novo, nunca por cima); depois faça git push do hub',
   '  audit archive --hub <clone-do-hub> --repo <nome>',
@@ -118,7 +118,7 @@ export const USO = [
   '                                   cadastra a chave física ou passkey do celular de um aprovador em .harness/approver-keys.json (WebAuthn); só a pessoa',
   '  workflow step <item> G1|G3 <resultado> --agent human --with-key   assina o gate com a chave externa (obrigatório com approval.requireKey no workflow.json)',
   '  license activate [--server <https://...>] [--code <código>] | status | renew | deactivate [--force]',
-  '                                   licença dos recursos de empresa (hub, envio automático, login OIDC, chave externa, relatório assinado, pacotes de norma): presa a esta máquina, conferida offline, renovada sozinha; o núcleo segue grátis e os logs nunca são apagados (código em EZ_AI_LICENSE_CODE)',
+  '                                   licença dos recursos de empresa (hub, envio automático, login OIDC, chave externa, relatório assinado, pacotes de norma): presa a esta máquina, conferida offline, renovada sozinha; o núcleo segue grátis e os logs nunca são apagados (código em EZPROOF_LICENSE_CODE)',
   '  matrix                           imprime a matriz publica do que cada ambiente bloqueia (gerada dos adapters; fica em docs/matriz-publica.md)',
   '  benchmark [--export]                pontua as tarefas de referência pelo log de auditoria (--export grava o dataset)',
   '  --project <pasta>      raiz do projeto (padrão: pasta atual)',
@@ -179,7 +179,7 @@ export interface Argumentos {
   readonly hub?: string;
   /** `package new` (ADR-0050): nome, repositório e raiz de chave do pacote; `package add`: tipo e id. */
   readonly name?: string;
-  /** `evidence --sign`: assina o manifesto com EZ_AI_SIGNING_KEY; `evidence verify --key <pem>`: confere o emissor. */
+  /** `evidence --sign`: assina o manifesto com EZPROOF_SIGNING_KEY; `evidence verify --key <pem>`: confere o emissor. */
   readonly sign: boolean;
   readonly key?: string;
   readonly repository?: string;

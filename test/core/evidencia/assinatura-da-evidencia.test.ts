@@ -30,7 +30,7 @@ async function gerada(chave?: string) {
     output: 'ev',
     ...(chave !== undefined
       ? {
-          // Faz o papel do pacote @ez-ai/empresa (ADR-0054), que é quem assina de verdade.
+          // Faz o papel do pacote @ezproof/empresa (ADR-0054), que é quem assina de verdade.
           assinador: {
             assinar: (hash: string) => ({
               assinatura: assinarComChave(chave, hash),

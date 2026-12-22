@@ -1,6 +1,6 @@
 // Comando `package` (ADR-0050): ajuda o dev a criar, completar, conferir, assinar e publicar um pacote da empresa, sem
 // depender do manual. `new` e `add` só gravam dentro da pasta do pacote; `check` e `guide` só leem; `sign` grava só o
-// bundle. Publicar (push da tag, merge no catálogo) fica com a pessoa: o ez-ai mostra os comandos, não os roda.
+// bundle. Publicar (push da tag, merge no catálogo) fica com a pessoa: o ezproof mostra os comandos, não os roda.
 import { ARQUIVO_DA_ASSINATURA, escolherRaiz, identidadeDoRepositorio } from '../assinatura/assinatura.js';
 import { assinarComChave } from '../assinatura/chave.js';
 import type { Configuracao } from '../configuracao/configuracao.js';
@@ -32,7 +32,7 @@ const WORKFLOW = '.github/workflows/release-assinada.yml';
 const NOME = /^([a-z0-9](?:-?[a-z0-9]){0,38})\/([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)$/;
 const ID = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 /** Variável de ambiente com a chave privada PEM do `package sign` (nunca argumento: argumento vaza no histórico). */
-export const VARIAVEL_DA_CHAVE = 'EZ_AI_SIGNING_KEY';
+export const VARIAVEL_DA_CHAVE = 'EZPROOF_SIGNING_KEY';
 
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 
@@ -77,10 +77,10 @@ export interface OpcoesDeNew {
 export function workflowDeRelease(chave: boolean): string {
   const assinar = chave
     ? [
-        '      - name: Assinar com a chave da empresa (segredo EZ_AI_SIGNING_KEY, nunca no repositório)',
+        '      - name: Assinar com a chave da empresa (segredo EZPROOF_SIGNING_KEY, nunca no repositório)',
         '        env:',
-        `          EZ_AI_SIGNING_KEY: \${{ secrets.EZ_AI_SIGNING_KEY }}`,
-        '        run: npx --yes ez-ai@latest package sign .',
+        `          EZPROOF_SIGNING_KEY: \${{ secrets.EZPROOF_SIGNING_KEY }}`,
+        '        run: npx --yes ezproof@latest package sign .',
       ]
     : [
         '      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3',
@@ -88,13 +88,13 @@ export function workflowDeRelease(chave: boolean): string {
         '        run: |',
         '          set -euo pipefail',
         '          mkdir "$RUNNER_TEMP/pacote" && git archive HEAD | tar -x -C "$RUNNER_TEMP/pacote"',
-        '          (cd "$RUNNER_TEMP" && npx --yes ez-ai@latest hash-package pacote) > hash.txt',
+        '          (cd "$RUNNER_TEMP" && npx --yes ezproof@latest hash-package pacote) > hash.txt',
         '          cosign sign-blob --yes --bundle harness-package.sigstore.json hash.txt',
         '          rm hash.txt',
       ];
   return [
-    '# Gerado por `ez-ai package new` (ADR-0050). Assina o pacote quando uma tag v* é criada e grava o bundle na tag.',
-    '# OBRIGATÓRIO: troque `ez-ai@latest` por uma versão exata (o passo recebe a chave ou o token) e restrinja quem cria tag v*.',
+    '# Gerado por `ezproof package new` (ADR-0050). Assina o pacote quando uma tag v* é criada e grava o bundle na tag.',
+    '# OBRIGATÓRIO: troque `ezproof@latest` por uma versão exata (o passo recebe a chave ou o token) e restrinja quem cria tag v*.',
     'name: release-assinada',
     'on:',
     '  push:',
@@ -167,8 +167,8 @@ export async function novoPacote(ctx: Contexto, o: OpcoesDeNew): Promise<Resulta
     '',
     manifesto.description,
     '',
-    'Pacote do ez-ai. Para conferir antes de publicar: `npx ez-ai package check <pasta>`.',
-    'Para o passo a passo de publicação: `npx ez-ai package guide publish`.',
+    'Pacote do ezproof. Para conferir antes de publicar: `npx ezproof package check <pasta>`.',
+    'Para o passo a passo de publicação: `npx ezproof package guide publish`.',
     '',
   ].join('\n');
   const arquivos: [string, string][] = [
@@ -186,7 +186,7 @@ export async function novoPacote(ctx: Contexto, o: OpcoesDeNew): Promise<Resulta
   const avisoGhes =
     ghes && o.trustRoot === undefined
       ? [
-          'Atenção: em GitHub Enterprise a assinatura por workflow precisa de um Sigstore da empresa; declare-o em "trustRoots" e acrescente "trustRoot" na assinatura do manifesto (ez-ai package guide trust-roots).',
+          'Atenção: em GitHub Enterprise a assinatura por workflow precisa de um Sigstore da empresa; declare-o em "trustRoots" e acrescente "trustRoot" na assinatura do manifesto (ezproof package guide trust-roots).',
         ]
       : [];
   return {
@@ -195,7 +195,7 @@ export async function novoPacote(ctx: Contexto, o: OpcoesDeNew): Promise<Resulta
       `Pacote criado em ${e(o.pasta)}:`,
       ...arquivos.map(([c]) => `  ${e(c)}`),
       ...avisoGhes,
-      `Próximo passo: ez-ai package add ${e(o.pasta)} <arquivo-da-skill-ou-agente>`,
+      `Próximo passo: ezproof package add ${e(o.pasta)} <arquivo-da-skill-ou-agente>`,
     ],
     erros: [],
   };
@@ -226,7 +226,7 @@ export async function adicionarAoPacote(ctx: Contexto, o: OpcoesDeAddAoPacote): 
   const textoDoManifesto = await lerSeExiste(ctx.arquivos, `${o.pasta}/${MANIFESTO}`);
   if (textoDoManifesto === undefined) {
     return falha(
-      `${e(o.pasta)} não tem ${MANIFESTO}. Crie o pacote antes: ez-ai package new ${e(o.pasta)} --name <login>/<pacote> --repository <url>`,
+      `${e(o.pasta)} não tem ${MANIFESTO}. Crie o pacote antes: ezproof package new ${e(o.pasta)} --name <login>/<pacote> --repository <url>`,
     );
   }
   // O manifesto recém-criado ainda não tem componente (o schema pede ao menos um): só o resultado final é validado.
@@ -263,7 +263,7 @@ export async function adicionarAoPacote(ctx: Contexto, o: OpcoesDeAddAoPacote): 
     return falha(`tipo "${e(tipo)}" desconhecido; use: ${TIPOS_DE_COMPONENTE.join(', ')}.`);
   if (tipo === 'hook' || tipo === 'mcp') {
     return falha(
-      'hook e MCP pedem comando e permissões declarados: edite o manifesto à mão (ez-ai package guide components).',
+      'hook e MCP pedem comando e permissões declarados: edite o manifesto à mão (ezproof package guide components).',
     );
   }
   const base = origem.split('/').pop() ?? '';
@@ -302,7 +302,7 @@ export async function adicionarAoPacote(ctx: Contexto, o: OpcoesDeAddAoPacote): 
     output: [
       `Componente "${e(id)}" (${tipo}) adicionado ao pacote ${e(conferido.valor.name)}:`,
       ...alvos.map((a) => `  ${e(a)}`),
-      `Próximo passo: ez-ai package check ${e(o.pasta)}`,
+      `Próximo passo: ezproof package check ${e(o.pasta)}`,
     ],
     erros: [],
   };
@@ -326,7 +326,7 @@ export async function conferirPacote(ctx: Contexto, pasta: string): Promise<Resu
   const arquivos = await lerPastaLocal(ctx.arquivos, pasta);
   if (arquivos.size === 0)
     return falha(
-      `${e(pasta)}: pasta vazia ou inexistente. Para criar: ez-ai package new ${e(pasta)} --name <login>/<pacote> --repository <url>`,
+      `${e(pasta)}: pasta vazia ou inexistente. Para criar: ezproof package new ${e(pasta)} --name <login>/<pacote> --repository <url>`,
     );
   const itens: Item[] = [];
   const texto = arquivos.get(MANIFESTO);
@@ -335,7 +335,7 @@ export async function conferirPacote(ctx: Contexto, pasta: string): Promise<Resu
     itens.push({
       marca: 'erro',
       texto: `falta ${MANIFESTO}`,
-      conserto: `ez-ai package new ${pasta} --name <login>/<pacote> --repository <url>`,
+      conserto: `ezproof package new ${pasta} --name <login>/<pacote> --repository <url>`,
     });
   } else {
     const m = validarManifesto(texto);
@@ -347,7 +347,11 @@ export async function conferirPacote(ctx: Contexto, pasta: string): Promise<Resu
       });
     } else {
       for (const x of formatarErros(MANIFESTO, m.erros))
-        itens.push({ marca: 'erro', texto: x, conserto: 'corrija o campo indicado (ez-ai package guide components)' });
+        itens.push({
+          marca: 'erro',
+          texto: x,
+          conserto: 'corrija o campo indicado (ezproof package guide components)',
+        });
     }
   }
   if (manifesto) {
@@ -355,7 +359,7 @@ export async function conferirPacote(ctx: Contexto, pasta: string): Promise<Resu
       itens.push({
         marca: 'erro',
         texto: 'o pacote não tem componentes',
-        conserto: `ez-ai package add ${pasta} <arquivo>`,
+        conserto: `ezproof package add ${pasta} <arquivo>`,
       });
     for (const c of manifesto.components) {
       if (!arquivos.has(c.file))
@@ -378,13 +382,13 @@ export async function conferirPacote(ctx: Contexto, pasta: string): Promise<Resu
     itens.push({
       marca: 'erro',
       texto: `scan: ${scan.bloqueios.length} achado(s) que bloqueiam (nível "${modo}")`,
-      conserto: `ez-ai scan ${pasta} e remova o conteúdo apontado`,
+      conserto: `ezproof scan ${pasta} e remova o conteúdo apontado`,
     });
   } else if (scan.total > 0) {
     itens.push({
       marca: 'aviso',
       texto: `scan: ${scan.total} achado(s) leves`,
-      conserto: `revise com ez-ai scan ${pasta}`,
+      conserto: `revise com ezproof scan ${pasta}`,
     });
   } else itens.push({ marca: 'ok', texto: 'scan: nenhum achado' });
 
@@ -395,7 +399,11 @@ export async function conferirPacote(ctx: Contexto, pasta: string): Promise<Resu
     for (const a of errosQ) itens.push({ marca: 'erro', texto: `qualidade: ${e(a.file)} ${a.rule}: ${a.mensagem}` });
   } else itens.push({ marca: 'ok', texto: `qualidade: ${q.components} componente(s) sem erro` });
   if (avisosQ.length > 0)
-    itens.push({ marca: 'aviso', texto: `qualidade: ${avisosQ.length} aviso(s)`, conserto: `ez-ai quality ${pasta}` });
+    itens.push({
+      marca: 'aviso',
+      texto: `qualidade: ${avisosQ.length} aviso(s)`,
+      conserto: `ezproof quality ${pasta}`,
+    });
 
   if (manifesto) itens.push(...(await itensDeAssinatura(ctx, manifesto, arquivos, config)));
 
@@ -406,8 +414,8 @@ export async function conferirPacote(ctx: Contexto, pasta: string): Promise<Resu
   ]);
   saida.push(
     erros === 0
-      ? `PRONTO para publicar. Passo a passo: ez-ai package guide publish`
-      : `NÃO PRONTO: ${erros} erro(s). Corrija e rode de novo: ez-ai package check ${e(pasta)}`,
+      ? `PRONTO para publicar. Passo a passo: ezproof package guide publish`
+      : `NÃO PRONTO: ${erros} erro(s). Corrija e rode de novo: ezproof package check ${e(pasta)}`,
   );
   return { code: erros === 0 ? 0 : 1, output: saida, erros: [] };
 }
@@ -426,7 +434,7 @@ async function itensDeAssinatura(
       itens.push({
         marca: 'erro',
         texto: `o host ${host} não é confiável neste projeto`,
-        conserto: 'declare-o em "trustedHosts" (ez-ai package guide hosts)',
+        conserto: 'declare-o em "trustedHosts" (ezproof package guide hosts)',
       });
     }
     const permitido = config.allowedSources.some((o) => repositorioOriginal(o, config.trustedHosts) === repo);
@@ -443,7 +451,7 @@ async function itensDeAssinatura(
     itens.push({
       marca: 'aviso',
       texto: 'sem assinatura declarada: o pacote fica no nível "community"',
-      conserto: 'ez-ai package guide signing',
+      conserto: 'ezproof package guide signing',
     });
     return itens;
   }
@@ -467,14 +475,14 @@ async function itensDeAssinatura(
       itens.push({
         marca: 'erro',
         texto: `falta o workflow .github/workflows/${arquivoDoWorkflow} que assina o pacote`,
-        conserto: 'ez-ai package guide signing',
+        conserto: 'ezproof package guide signing',
       });
     }
   } else if (!arquivos.has(WORKFLOW)) {
     itens.push({
       marca: 'aviso',
-      texto: `sem ${WORKFLOW}: assine com "ez-ai package sign" antes de criar a tag`,
-      conserto: 'ez-ai package guide signing',
+      texto: `sem ${WORKFLOW}: assine com "ezproof package sign" antes de criar a tag`,
+      conserto: 'ezproof package guide signing',
     });
   }
   if (config) {
@@ -486,7 +494,7 @@ async function itensDeAssinatura(
         itens.push({
           marca: 'erro',
           texto: `assinatura não seria aceita neste projeto: ${e(r.reason)}`,
-          conserto: 'ez-ai package guide trust-roots',
+          conserto: 'ezproof package guide trust-roots',
         });
       else
         itens.push({
@@ -508,7 +516,7 @@ async function itensDeAssinatura(
 // ---------------------------------------------------------------- sign
 
 /**
- * `package sign <pasta>`: assina o hash do pacote com a chave privada PEM da variável `EZ_AI_SIGNING_KEY` e grava o
+ * `package sign <pasta>`: assina o hash do pacote com a chave privada PEM da variável `EZPROOF_SIGNING_KEY` e grava o
  * bundle na pasta. Para pacote declarado com `signature.trustRoot` de chave. A chave chega pela CLI, nunca por arquivo
  * do projeto nem argumento.
  */
@@ -568,30 +576,30 @@ export const TOPICOS_DO_GUIA = [
 export function guia(topico: string, pasta = '<pasta do projeto>'): string[] {
   const t: Record<(typeof TOPICOS_DO_GUIA)[number], string[]> = {
     overview: [
-      'Pacotes da empresa no ez-ai, em 5 passos:',
-      '  1. Criar: ez-ai package new pacotes/meu-pacote --name <login>/<pacote> --repository https://github.com/<login>/<pacote>',
-      '  2. Completar: ez-ai package add pacotes/meu-pacote .claude/skills/minha-skill',
-      '  3. Conferir: ez-ai package check pacotes/meu-pacote (manifesto, scan, qualidade, assinatura)',
-      '  4. Publicar: ez-ai package guide publish (repositório próprio + tag vX.Y.Z assinada)',
-      '  5. Instalar nos projetos: allowedSources + ez-ai add <url> --range "^X.Y.0" (ez-ai package guide sources)',
-      `Tópicos: ${TOPICOS_DO_GUIA.join(', ')}. Ex.: ez-ai package guide signing`,
+      'Pacotes da empresa no ezproof, em 5 passos:',
+      '  1. Criar: ezproof package new pacotes/meu-pacote --name <login>/<pacote> --repository https://github.com/<login>/<pacote>',
+      '  2. Completar: ezproof package add pacotes/meu-pacote .claude/skills/minha-skill',
+      '  3. Conferir: ezproof package check pacotes/meu-pacote (manifesto, scan, qualidade, assinatura)',
+      '  4. Publicar: ezproof package guide publish (repositório próprio + tag vX.Y.Z assinada)',
+      '  5. Instalar nos projetos: allowedSources + ezproof add <url> --range "^X.Y.0" (ezproof package guide sources)',
+      `Tópicos: ${TOPICOS_DO_GUIA.join(', ')}. Ex.: ezproof package guide signing`,
     ],
     publish: [
       `Publicar um pacote da empresa (terminal na pasta do projeto, ${pasta}):`,
-      '  1. Rode: ez-ai package check pacotes/meu-pacote   (esperado: termina em PRONTO)',
+      '  1. Rode: ezproof package check pacotes/meu-pacote   (esperado: termina em PRONTO)',
       '  2. No GitHub da empresa, crie o repositório com o endereço exato de "repository" do manifesto.',
       '  3. Copie o CONTEÚDO de pacotes/meu-pacote para a raiz desse repositório; commit e push na branch principal.',
       '  4. Rode, no clone do repositório do pacote: git tag v0.1.0 && git push origin v0.1.0   (a tag é a versão do manifesto)',
       '  5. Acompanhe a action "release-assinada": ela grava harness-package.sigstore.json e move a tag.',
-      '  6. Num projeto de teste: acrescente a URL em "allowedSources" e rode: ez-ai add <url> --range "^0.1.0" e ez-ai list',
-      '  Esperado: o ez-ai list mostra o pacote com "confiança: verified". Se aparecer "community", veja ez-ai package guide signing.',
+      '  6. Num projeto de teste: acrescente a URL em "allowedSources" e rode: ezproof add <url> --range "^0.1.0" e ezproof list',
+      '  Esperado: o ezproof list mostra o pacote com "confiança: verified". Se aparecer "community", veja ezproof package guide signing.',
       'Nova versão: suba "version" no manifesto (e o final da identidade, @refs/tags/vX.Y.Z), rode o check e crie a tag nova.',
-      'Catálogo da empresa (opcional): ez-ai package guide catalog.',
+      'Catálogo da empresa (opcional): ezproof package guide catalog.',
     ],
     sources: [
       'De onde se instala: só o que está em "allowedSources" de .harness/config.json, por URL exata.',
       '  "allowedSources": ["https://github.com/acme/padroes-backend"]',
-      'Depois: ez-ai add https://github.com/acme/padroes-backend --range "^1.0.0" e ez-ai apply.',
+      'Depois: ezproof add https://github.com/acme/padroes-backend --range "^1.0.0" e ezproof apply.',
       'Exigir assinatura: "minTrust": "verified" (pacote sem assinatura conferida é recusado).',
       'Acrescentar origem é afrouxar: no PR, o validate --server exige review de um aprovador.',
     ],
@@ -602,11 +610,11 @@ export function guia(topico: string, pasta = '<pasta do projeto>'): string[] {
       '     "issuer": "https://token.actions.githubusercontent.com" }. Expõe o nome do repositório no registro público Rekor.',
       '  b) Sigstore da empresa (privado): igual ao (a), mais "trustRoot": "<nome>" no manifesto e a raiz em trustRoots.',
       '  c) Chave da empresa: manifesto "signature": { "trustRoot": "<nome>" }; o CI roda',
-      `     ${VARIAVEL_DA_CHAVE}=<segredo> ez-ai package sign . antes de gravar a tag. Nada vai para registro público.`,
+      `     ${VARIAVEL_DA_CHAVE}=<segredo> ezproof package sign . antes de gravar a tag. Nada vai para registro público.`,
       'Gerar a chave (uma vez, fora do repositório; o ideal é um KMS):',
       '  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out empresa.key   (EC P-256 ou RSA; Ed25519 não)',
       '  openssl pkey -in empresa.key -pubout -out .harness/trust/empresa.pub',
-      'Guarde empresa.key como segredo do CI (EZ_AI_SIGNING_KEY) e apague a cópia local.',
+      'Guarde empresa.key como segredo do CI (EZPROOF_SIGNING_KEY) e apague a cópia local.',
     ],
     'trust-roots': [
       'Raízes de confiança (.harness/config.json), além do Sigstore público:',
@@ -636,12 +644,12 @@ export function guia(topico: string, pasta = '<pasta do projeto>'): string[] {
       '    "repository": "https://github.com/acme/padroes", "tags": ["backend"] } ] }',
       'Nos projetos: "catalog": { "repository": "<url>", "repositoryId": "<id numérico>", "workflow": "assinar-catalogo.yml" }',
       '  ou, assinado com chave: "catalog": { "repository": "<url>", "trustRoot": "acme-chave" }.',
-      'Depois: ez-ai search <termo>. Estar no catálogo não aprova: o add confere origem, assinatura e scan.',
+      'Depois: ezproof search <termo>. Estar no catálogo não aprova: o add confere origem, assinatura e scan.',
     ],
     components: [
       'Tipos de componente: instruction, agent, skill, policy (hook e mcp exigem comando e permissões declarados).',
       'Cada um: { "id": "<minúsculas-e-hífen>", "type": "<tipo>", "file": "<caminho no pacote>" }.',
-      'ez-ai package add <pasta> <arquivo-ou-pasta-da-skill> copia e registra; para hook/mcp edite o manifesto à mão.',
+      'ezproof package add <pasta> <arquivo-ou-pasta-da-skill> copia e registra; para hook/mcp edite o manifesto à mão.',
       'Formato completo: schemas/package-manifest.v0.schema.json.',
     ],
   };

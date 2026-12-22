@@ -22,6 +22,6 @@ Thumbs.db
 # Configurações locais do Claude Code
 .claude/settings.local.json
 
-# Gerados pelo ez-ai neste reposit�rio (�ndice C1 e exporta��es de evals)
+# Gerados pelo ezproof neste reposit�rio (�ndice C1 e exporta��es de evals)
 .harness/cache/
 .harness/evals/

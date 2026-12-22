@@ -122,7 +122,7 @@ Vetor de teste fixo em `test/core/lockfile/hash.test.ts`, conferido com `sha256s
 
 ## Campo opcional `catalog` (Sprint 19, ADR-0039)
 
-`"catalogo": { "repositorio": "https://github.com/<owner>/<repo>", "repositoryId": "<id numérico>", "workflow": "<arquivo>.yml", "minVersion": "1.0.0" }`. É a raiz de confiança do `ez-ai search`: o repositório do catálogo, o **ID numérico imutável** dele (`gh api repos/<owner>/<repo> --jq .id`, conferido no certificado Sigstore), o arquivo do workflow que o assina e, opcional, a menor versão aceita. A origem do catálogo vale por este campo e **não** precisa estar em `allowedSources` (que é só de pacotes). O `search` guarda a última tag aceita em `.harness/catalog-seen.json` e recusa tag menor ou a mesma tag em outro commit (ADR-0040). `add` e `remove` preservam o campo. Campo aditivo: `configVersion` continua 0.
+`"catalogo": { "repositorio": "https://github.com/<owner>/<repo>", "repositoryId": "<id numérico>", "workflow": "<arquivo>.yml", "minVersion": "1.0.0" }`. É a raiz de confiança do `ezproof search`: o repositório do catálogo, o **ID numérico imutável** dele (`gh api repos/<owner>/<repo> --jq .id`, conferido no certificado Sigstore), o arquivo do workflow que o assina e, opcional, a menor versão aceita. A origem do catálogo vale por este campo e **não** precisa estar em `allowedSources` (que é só de pacotes). O `search` guarda a última tag aceita em `.harness/catalog-seen.json` e recusa tag menor ou a mesma tag em outro commit (ADR-0040). `add` e `remove` preservam o campo. Campo aditivo: `configVersion` continua 0.
 
 ## Campo opcional `scan` (Sprint 18, ADR-0038)
 

@@ -3,7 +3,7 @@
 > Status: Vivo · Atualizado: 2026-11-05 · Relacionados: [roadmap](../roadmap.md), [quickstart](../guias/quickstart.md), [checklist de release](../guias/checklist-de-release.md), [mapa de módulos](mapa-de-modulos.md)
 
 ## Objetivo
-Registrar o que a Sprint 16 achou ao (a) revisar a estrutura e a arquitetura do repositório e (b) usar a CLI (interface de linha de comando) `ez-ai` de ponta a ponta num projeto simples, fora do repositório. Lista o que já foi corrigido, o que corrigir e o que evoluir, com prioridade.
+Registrar o que a Sprint 16 achou ao (a) revisar a estrutura e a arquitetura do repositório e (b) usar a CLI (interface de linha de comando) `ezproof` de ponta a ponta num projeto simples, fora do repositório. Lista o que já foi corrigido, o que corrigir e o que evoluir, com prioridade.
 
 ## Como a simulação foi feita
 Pasta `D:\WorkSpace\ez-ai-simulacao\app` (fora do repo, Git novo, um `soma.js`). Sequência: `init`, `add` do pacote `workflow-feature` (cópia local), `plan`, `apply`, `list`, `doctor`, `validate`, `validate --ci`, `workflow` (item `f-soma`, de E1 a G2), `knowledge` (mapa, indexar, buscar), `cost`, `export`. Tudo funcionou; os atritos estão abaixo.
@@ -11,7 +11,7 @@ Pasta `D:\WorkSpace\ez-ai-simulacao\app` (fora do repo, Git novo, um `soma.js`).
 ## Atritos da simulação
 | # | Atrito | Prioridade | Situação |
 |---|---|---|---|
-| 1 | `ez-ai --help` era recusado como "argumento não reconhecido" (código 2) | Alta | Corrigido: `--help`, `-h` mostram o uso e saem com 0 |
+| 1 | `ezproof --help` era recusado como "argumento não reconhecido" (código 2) | Alta | Corrigido: `--help`, `-h` mostram o uso e saem com 0 |
 | 2 | `add local:/caminho/absoluto` e `local:../pasta` recusados sem dizer o formato aceito | Média | Corrigido: a mensagem agora mostra as duas formas de origem. Falta decidir se pacote local fora do projeto deve ser permitido (ver P2) |
 | 3 | `workflow step ... E4 executado` recusado; só `verified`/`failed` | Média | Mensagem corrigida (explica que E4 registra o veredito). Sprint 17: quickstart com sessão completa |
 | 4 | Mensagem "só cabem as etapas E2" (plural com uma etapa) | Baixa | Corrigido |
@@ -40,8 +40,8 @@ Pasta `D:\WorkSpace\ez-ai-simulacao\app` (fora do repo, Git novo, um `soma.js`).
 Decisões maiores (P1 e a questão do `local:`) pedem um G1 curto com o Eduardo.
 
 ## Pesquisa pública de marca e nome (feita nesta sprint)
-- npm: `https://registry.npmjs.org/ez-ai` devolve 404, ou seja, o nome `ez-ai` está livre em 2026-11-05. **Reserve logo**, antes que alguém pegue.
-- GitHub: há repositórios com nomes parecidos (`ez-ai-agent`, `ezwork-ai-doc-translation`), sem relação aparente. Isso não substitui a busca oficial no INPI (Brasil) e no EUIPO (União Europeia), que é do Eduardo; passo a passo no [checklist de release](../guias/checklist-de-release.md).
+- npm: `https://registry.npmjs.org/ezproof` devolve 404, ou seja, o nome `ezproof` está livre em 2026-11-05. **Reserve logo**, antes que alguém pegue.
+- GitHub: há repositórios com nomes parecidos (`ezproof-agent`, `ezwork-ai-doc-translation`), sem relação aparente. Isso não substitui a busca oficial no INPI (Brasil) e no EUIPO (União Europeia), que é do Eduardo; passo a passo no [checklist de release](../guias/checklist-de-release.md).
 
 ## Validação no Claude Code e no Copilot (arquivos gerados)
 Feita na pasta de simulação com o pacote `workflow-feature` e um pacote de teste `guardas` (um hook que barra `git push --force`/`rm -rf` e um servidor MCP da base).
@@ -62,4 +62,4 @@ Feita na pasta de simulação com o pacote `workflow-feature` e um pacote de tes
 | # | Atrito | Prioridade |
 |---|---|---|
 | 12 | `plan` não mostra os ids para `--approve`; só o `apply` recusado os mostra (com `%2F` no id) | Corrigido na Sprint 17: o `plan` imprime os `--approve` |
-| 13 | O MCP do pacote precisa de `ez-ai@<versão>` fixa; com a versão `0.0.0` não publicada, `npx` falharia no Claude Code | P1 (resolve com o release) |
+| 13 | O MCP do pacote precisa de `ezproof@<versão>` fixa; com a versão `0.0.0` não publicada, `npx` falharia no Claude Code | P1 (resolve com o release) |

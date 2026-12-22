@@ -30,7 +30,7 @@ const LINHA = JSON.stringify({
   message: { id: 'm1', model: 'claude-sonnet-5-5', usage: { input_tokens: 5, output_tokens: 7 } },
 });
 
-describe('ez-ai usage', () => {
+describe('ezproof usage', () => {
   it('grava o consumo medido em .harness/usage/<nome>.json', async () => {
     const c = ctx();
     const r = await gravarConsumoDoTranscript(c, transcript(LINHA), undefined, false);
@@ -53,7 +53,7 @@ describe('ez-ai usage', () => {
   });
 });
 
-describe('ez-ai usage: destino fixo', () => {
+describe('ezproof usage: destino fixo', () => {
   it('recusa --output fora de .harness/usage/*.json (hooks, settings, log, pacotes)', async () => {
     const c = ctx();
     const t = transcript(LINHA);

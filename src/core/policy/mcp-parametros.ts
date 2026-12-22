@@ -1,5 +1,5 @@
 // Policy por parâmetro de ferramenta MCP (ADR-0044): arquivo próprio `.harness/mcp-policy.json`, só restritivo, que o
-// servidor MCP do ez-ai confere antes de cada `tools/call`. Núcleo puro: texto → regras → decisão. Casamento por glob
+// servidor MCP do ezproof confere antes de cada `tools/call`. Núcleo puro: texto → regras → decisão. Casamento por glob
 // sem regex, em duas formas do valor (cru e normalizado), para `..` e `\` não furarem uma regra de caminho.
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';

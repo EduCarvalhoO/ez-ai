@@ -16,5 +16,5 @@ export {
   gravarArquivoDaLicenca,
   identificadorDaMaquina,
   lerArquivoDaLicenca,
-  pastaDoEzAi,
+  pastaDoEzProof,
 } from './licenca.js';

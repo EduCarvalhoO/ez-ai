@@ -1,11 +1,11 @@
-// Workspace de vários repositórios (ADR-0047): `ez-ai-workspace.json` lista os repositórios de um escopo que cruza
+// Workspace de vários repositórios (ADR-0047): `ezproof-workspace.json` lista os repositórios de um escopo que cruza
 // projetos (ex.: api e mobile). Cada repositório continua com o próprio `.harness/`; o workspace só os agrupa.
 // O arquivo é entrada não confiável (pode vir de um clone): caminhos só relativos, campos conhecidos, tamanhos limitados.
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
 import { procurarInvisiveis } from '../manifesto/manifesto.js';
 
-export const CAMINHO_DO_WORKSPACE = 'ez-ai-workspace.json';
+export const CAMINHO_DO_WORKSPACE = 'ezproof-workspace.json';
 
 export const LIMITES_DO_WORKSPACE = {
   bytes: 64 * 1024,

@@ -101,7 +101,7 @@ export async function alvosDeVarredura(
   if (nomes.includes(alvo)) {
     const arquivos = await lerPastaLocal(ctx.arquivos, pastaDoPacote(alvo));
     if (arquivos.size === 0)
-      return `${e(alvo)} está na configuração mas não foi instalado; rode apply antes.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai plan', 'ez-ai apply'], 'o pacote instalado; depois repita o scan')}`;
+      return `${e(alvo)} está na configuração mas não foi instalado; rode apply antes.\n${passoAPasso(ctx.arquivos.raiz, ['ezproof plan', 'ezproof apply'], 'o pacote instalado; depois repita o scan')}`;
     return [{ name: alvo, arquivos }];
   }
   const pasta = exigirCaminhoDoProjeto(alvo);

@@ -61,7 +61,7 @@ export function fragmentoDeHook(modelo: ModeloDeConfiguracao, entrada: EntradaDe
       type: 'hook',
       key: modelo.eventos[c.event],
       valor: {
-        // Hook de sessão não barra nada: sem `onFailure: "block"` (um ez-ai ausente não pode impedir a sessão de abrir)
+        // Hook de sessão não barra nada: sem `onFailure: "block"` (um ezproof ausente não pode impedir a sessão de abrir)
         // e com mais prazo, porque o envio ao hub pode fazer push (ADR-0052).
         hooks: [
           c.event === 'session-start' || c.event === 'session-end'

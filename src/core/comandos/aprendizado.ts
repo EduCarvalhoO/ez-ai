@@ -77,8 +77,8 @@ export async function proporAprendizado(ctx: Contexto, o: { readonly dryRun: boo
       ...(pendentes.length > 0
         ? [
             'para decidir (só uma pessoa, no terminal, dentro da pasta do projeto):',
-            '  ez-ai learn accept <id>   grava a linha em docs/gotchas.md',
-            '  ez-ai learn reject <id>   descarta a proposta',
+            '  ezproof learn accept <id>   grava a linha em docs/gotchas.md',
+            '  ezproof learn reject <id>   descarta a proposta',
             'esperado: "aceita" ou "rejeitada"; depois revise o diff do docs/gotchas.md antes de commitar.',
           ]
         : []),
@@ -94,13 +94,13 @@ export async function decidirProposta(
   id: string | undefined,
 ): Promise<ResultadoDoComando> {
   if (ctx.tipoDeAtor === 'agent') return falha(`learn ${acao}: ${RECUSA_DE_AGENTE}`);
-  if (!id) return falha(`uso: ez-ai learn ${acao} <id>`);
+  if (!id) return falha(`uso: ezproof learn ${acao} <id>`);
   const propostas = await lerPropostas(ctx);
   if (typeof propostas === 'string') return falha(propostas);
   const p = propostas.find((x) => x.id === id);
   if (!p)
     return falha(
-      `proposta "${escaparInvisiveis(id)}" não existe; rode "ez-ai learn" para listar.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai learn'], 'a lista de propostas com o id de cada uma; depois repita o comando com o id certo')}`,
+      `proposta "${escaparInvisiveis(id)}" não existe; rode "ezproof learn" para listar.\n${passoAPasso(ctx.arquivos.raiz, ['ezproof learn'], 'a lista de propostas com o id de cada uma; depois repita o comando com o id certo')}`,
     );
   if (p.status !== 'pending') return falha(`proposta ${p.id} já está ${p.status}.`);
   if (acao === 'accept') {
@@ -110,7 +110,7 @@ export async function decidirProposta(
     const evento = log.eventos.find((x) => x.hash === p.evidence.hash && x.type === 'step' && x.result === 'failed');
     if (!evento || textoDaProposta(evento) !== p.text) {
       return falha(
-        `proposta ${p.id} recusada: o texto não confere com o evento do log de auditoria (arquivo de propostas alterado?). Rode "ez-ai learn" de novo ou apague ${CAMINHO_DAS_PROPOSTAS}.`,
+        `proposta ${p.id} recusada: o texto não confere com o evento do log de auditoria (arquivo de propostas alterado?). Rode "ezproof learn" de novo ou apague ${CAMINHO_DAS_PROPOSTAS}.`,
       );
     }
     const achados = escanearTexto(CAMINHO_DOS_GOTCHAS, p.text);
@@ -119,7 +119,7 @@ export async function decidirProposta(
     }
     const base =
       (await lerSeExiste(ctx.arquivos, CAMINHO_DOS_GOTCHAS)) ??
-      '# Gotchas do projeto\n\n> Status: Rascunho · Linhas aceitas por uma pessoa via "ez-ai learn accept".\n';
+      '# Gotchas do projeto\n\n> Status: Rascunho · Linhas aceitas por uma pessoa via "ezproof learn accept".\n';
     await ctx.arquivos.gravar(CAMINHO_DOS_GOTCHAS, `${base.replace(/\n*$/, '\n')}${p.text}\n`);
   }
   p.status = acao === 'accept' ? 'accepted' : 'rejected';

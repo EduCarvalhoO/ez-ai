@@ -37,7 +37,7 @@ export interface Configuracao {
   readonly minTrust?: (typeof NIVEIS_DE_CONFIANCA)[number];
   /**
    * `official` (ADR-0052): atualiza sozinho, no início da sessão, os pacotes oficiais assinados sem permissão nova.
-   * `notify` (ADR-0058): só confere e mostra as notas de versão; quem atualiza é a pessoa, com `ez-ai update`.
+   * `notify` (ADR-0058): só confere e mostra as notas de versão; quem atualiza é a pessoa, com `ezproof update`.
    */
   readonly autoUpdate?: 'off' | 'notify' | 'official';
   /** Logins ou `@org/time` que aprovam a aprovação própria no PR; vazio = o que a proteção de branch exigir. */

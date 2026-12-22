@@ -100,11 +100,11 @@ describe('workspace de vários repositórios', () => {
 
     await incluirNoWorkspace(hub, { name: 'solto', path: '../solto', dryRun: false });
     await incluirNoWorkspace(hub, { name: 'sumido', path: '../sumido', dryRun: false });
-    expect((await listarWorkspace(hub, contextoDe)).output.join('\n')).toContain('sem ez-ai');
+    expect((await listarWorkspace(hub, contextoDe)).output.join('\n')).toContain('sem ezproof');
     expect((await listarWorkspace(hub, contextoDe)).output.join('\n')).toContain('inacessível');
     expect((await statusDoWorkspace(hub, contextoDe)).code).toBe(1);
     expect((await validarWorkspaceInteiro(hub, contextoDe)).code).toBe(1);
-    expect((await contextoDoWorkspace(hub, contextoDe)).output.join('\n')).toContain('sem ez-ai');
+    expect((await contextoDoWorkspace(hub, contextoDe)).output.join('\n')).toContain('sem ezproof');
   });
 
   it('status acusa log quebrado e evidence gera a pasta em cada repositório', async () => {

@@ -8,7 +8,7 @@ process.stdin
     } catch {}
     const c = j.tool_input?.command ?? '';
     if (/git push.*--force|rm -rf/.test(c)) {
-      console.error('bloqueado pelo ez-ai: comando destrutivo');
+      console.error('bloqueado pelo ezproof: comando destrutivo');
       process.exit(2);
     }
     process.exit(0);

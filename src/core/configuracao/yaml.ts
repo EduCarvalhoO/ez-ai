@@ -34,7 +34,7 @@ export function lerYaml(texto: string, nome: string): Record<string, unknown> {
     }
     if (doc.warnings.length > 0)
       throw new ErroDeYaml(`${nome}: ${doc.warnings[0]?.message.split('\n')[0] ?? 'aviso do YAML'}`);
-    // Tag explícita (`!!omap`, `!!set`, `!foo`) faz o YAML significar uma coisa para quem revisa e outra para o ez-ai.
+    // Tag explícita (`!!omap`, `!!set`, `!foo`) faz o YAML significar uma coisa para quem revisa e outra para o ezproof.
     visit(doc, {
       Node(_chave, no) {
         if (isNode(no) && no.tag !== undefined) throw new ErroDeYaml(`${nome}: tag explícita "${no.tag}" não é aceita`);

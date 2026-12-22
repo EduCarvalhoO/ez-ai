@@ -138,7 +138,7 @@ export function mensagemDeFalhaDoGit(stderr: string): string {
   }
   if (/could not read (?:Username|Password)|terminal prompts disabled/i.test(stderr)) {
     return (
-      'o servidor pediu login e o ez-ai não encontrou credencial. Se o repositório é privado, entre no Git desta máquina ' +
+      'o servidor pediu login e o ezproof não encontrou credencial. Se o repositório é privado, entre no Git desta máquina ' +
       '(`gh auth login` e depois `gh auth setup-git`, ou o Git Credential Manager) e tente de novo. ' +
       'O GitHub responde igual para repositório privado sem acesso e para repositório inexistente; confira também o endereço.'
     );
@@ -287,7 +287,7 @@ export function criarGit(executor: ExecutorDeGit = executorDoSistema): Git {
   ): Promise<T> {
     exigirRepositorio(repositorio);
     if (!COMMIT.test(commit)) throw new Error('commit inválido: use o SHA completo de 40 caracteres.');
-    const pasta = await mkdtemp(join(tmpdir(), 'ez-ai-git-'));
+    const pasta = await mkdtemp(join(tmpdir(), 'ezproof-git-'));
     try {
       await executor(['init', '--quiet'], pasta);
       await executor(

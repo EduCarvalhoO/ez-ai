@@ -9,7 +9,7 @@ const BOA = `# Spec
 ## Objetivo
 Permitir exportar o relatório em CSV pelo comando de relatório.
 ## Critérios de aceite
-- AC-1: \`ez-ai report --csv\` grava \`relatorio.csv\` com cabeçalho e uma linha por item.
+- AC-1: \`ezproof report --csv\` grava \`relatorio.csv\` com cabeçalho e uma linha por item.
 - AC-2: sem itens, o comando recusa com código 1 e a mensagem "nada para exportar".
 ## Fora de escopo
 Exportar em outros formatos além de CSV.

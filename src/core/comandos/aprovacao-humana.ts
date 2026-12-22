@@ -30,7 +30,7 @@ const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: []
 
 // Sem o comando exato (A2, ADR-0048): este texto volta ao agente, que não deve receber a receita para aprovar sozinho.
 const PASSO_NA_CLI = (item: string, step: string) => [
-  `Peça à pessoa responsável que aprove ${step} de "${item}" no terminal dela (o ez-ai pede que ela digite o nome do item para confirmar).`,
+  `Peça à pessoa responsável que aprove ${step} de "${item}" no terminal dela (o ezproof pede que ela digite o nome do item para confirmar).`,
 ];
 
 const SIGNIFICADO: Record<string, string> = {

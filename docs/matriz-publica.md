@@ -2,7 +2,7 @@
 
 > Status: Estável · Atualizado: 2026-12-20 · Relacionados: [ADR-0016](adr/0016-governanca-por-nivel-de-enforcement.md), [ADR-0047](adr/0047-evidencia-conformidade-e-workspace.md), [guia](guias/relatorio-de-evidencia.md)
 
-Gerado por `ez-ai matrix` (não edite à mão; um teste confere).
+Gerado por `ezproof matrix` (não edite à mão; um teste confere).
 
 Dados dos ambientes lidos na documentação dos fornecedores em **2026-10-24**. Prova manual no próprio ambiente: Claude Code **pendente**, GitHub Copilot (VS Code) **pendente** (roteiro em [prova-manual-claude-code-e-copilot.md](guias/prova-manual-claude-code-e-copilot.md)). Enquanto a prova estiver pendente, trate "bloqueia" como o que a documentação promete, não como o que foi medido.
 
@@ -17,9 +17,9 @@ Dados dos ambientes lidos na documentação dos fornecedores em **2026-10-24**. 
 | Permissões de leitura, escrita e execução | **bloqueia**: `deny` vence; regras de Bash não são fronteira de segurança sem o sandbox do sistema (que não existe no Windows nativo) | **parcial**: auto-approve `false` só pede aprovação, não bloqueia; "não é fronteira de segurança"; sandbox em prévia | **parcial**: cloud agent com firewall que pode ser desligado e não cobre MCP |
 | Políticas gerenciadas pela organização | **bloqueia**: managed > CLI > local > projeto > usuário; chaves só gerenciadas | **parcial**: via GPO, MDM ou arquivo de política; o harness Local não impõe regras só de execução | **parcial**: políticas da organização no GitHub; hooks de política no CLI |
 
-## 2. O que o ez-ai projeta em cada ambiente
+## 2. O que o ezproof projeta em cada ambiente
 
-Gerado das declarações dos adapters. "Projeta" = o ez-ai escreve o componente no ambiente; "interno" = o próprio ez-ai o consome.
+Gerado das declarações dos adapters. "Projeta" = o ezproof escreve o componente no ambiente; "interno" = o próprio ezproof o consome.
 
 | Componente | Claude Code | GitHub Copilot (VS Code) | AGENTS.md (Codex, Cursor e outros) | Gemini CLI (GEMINI.md) |
 |---|---|---|---|---|
@@ -32,11 +32,11 @@ Gerado das declarações dos adapters. "Projeta" = o ez-ai escreve o componente 
 
 ## 3. Garantia de uma regra de policy
 
-O `ez-ai plan` diz, por regra e por ambiente, se a garantia é `imposta-pelo-ambiente`, `imposta-por-validador` ou `so-aviso` ([ADR-0016](adr/0016-governanca-por-nivel-de-enforcement.md)). Uma regra só conta como imposta pelo ambiente quando o mecanismo bloqueia em todos os sistemas do projeto, falha fechado com teste e tem os arquivos de enforcement protegidos. Sem a prova manual da seção acima, a garantia padrão é `so-aviso`; `validate --server` no CI é o validador externo.
+O `ezproof plan` diz, por regra e por ambiente, se a garantia é `imposta-pelo-ambiente`, `imposta-por-validador` ou `so-aviso` ([ADR-0016](adr/0016-governanca-por-nivel-de-enforcement.md)). Uma regra só conta como imposta pelo ambiente quando o mecanismo bloqueia em todos os sistemas do projeto, falha fechado com teste e tem os arquivos de enforcement protegidos. Sem a prova manual da seção acima, a garantia padrão é `so-aviso`; `validate --server` no CI é o validador externo.
 
 ## Avisos por ambiente
 
 - **Claude Code:** Claude Code: instruções são carregadas pelo ambiente mas só "pedem" ao modelo; o bloqueio vem de hooks e permissões (ADR-0016).
 - **GitHub Copilot (VS Code):** Copilot (VS Code, harness Local): regras de permissão e sandbox só de runtime não são aplicadas pelo ambiente; instruções e agentes não são impostos. Regra crítica precisa de validador no CI (ADR-0016, lacunas 1 a 4 da matriz).
-- **AGENTS.md (Codex, Cursor e outros):** AGENTS.md: recebe só as instruções do pacote, em blocos delimitados por "<!-- ez-ai:inicio ... -->"; agentes, skills, hooks e MCP não têm equivalente. Instrução só "pede" ao modelo, não bloqueia (ADR-0016).
-- **Gemini CLI (GEMINI.md):** GEMINI.md: recebe só as instruções do pacote, em blocos delimitados por "<!-- ez-ai:inicio ... -->"; agentes, skills, hooks e MCP não têm equivalente neste adapter. Instrução só "pede" ao modelo, não bloqueia (ADR-0016).
+- **AGENTS.md (Codex, Cursor e outros):** AGENTS.md: recebe só as instruções do pacote, em blocos delimitados por "<!-- ezproof:inicio ... -->"; agentes, skills, hooks e MCP não têm equivalente. Instrução só "pede" ao modelo, não bloqueia (ADR-0016).
+- **Gemini CLI (GEMINI.md):** GEMINI.md: recebe só as instruções do pacote, em blocos delimitados por "<!-- ezproof:inicio ... -->"; agentes, skills, hooks e MCP não têm equivalente neste adapter. Instrução só "pede" ao modelo, não bloqueia (ADR-0016).

@@ -1,11 +1,11 @@
 ---
-name: ajuda-ez-ai
-description: Responde como configurar o ez-ai sem o manual: allowedSources, minTrust, assinatura de pacotes, raízes de confiança da empresa (Sigstore privado ou chave), GitHub Enterprise e espelho interno, catálogo próprio e publicação. Use quando a pessoa perguntar "como eu configuro...", "por que meu pacote não está verified?", "como uso o GitHub Enterprise?" ou "como monto o catálogo da empresa?". Não use para executar tarefas do workflow (use `linguagem-natural`).
+name: ajuda-ezproof
+description: Responde como configurar o EZProof sem o manual: allowedSources, minTrust, assinatura de pacotes, raízes de confiança da empresa (Sigstore privado ou chave), GitHub Enterprise e espelho interno, catálogo próprio e publicação. Use quando a pessoa perguntar "como eu configuro...", "por que meu pacote não está verified?", "como uso o GitHub Enterprise?" ou "como monto o catálogo da empresa?". Não use para executar tarefas do workflow (use `linguagem-natural`).
 ---
 
-# Ajuda do ez-ai
+# Ajuda do EZProof
 
-Responda com o guia embutido do próprio ez-ai, que acompanha a versão instalada: `ez_pacote_guia` (MCP) ou `npx ez-ai package guide <tópico>` (CLI). Não responda de memória quando o guia cobre o assunto.
+Responda com o guia embutido do próprio EZProof, que acompanha a versão instalada: `ez_pacote_guia` (MCP) ou `npx ezproof package guide <tópico>` (CLI). Não responda de memória quando o guia cobre o assunto.
 
 ## Pergunta -> tópico
 | A pessoa pergunta | Tópico |
@@ -16,7 +16,7 @@ Responda com o guia embutido do próprio ez-ai, que acompanha a versão instalad
 | assinatura, "por que está community?" | `signing` |
 | Sigstore privado, chave da empresa, repositório privado | `trust-roots` |
 | GitHub Enterprise, espelho interno | `hosts` |
-| catálogo da empresa, `ez-ai search` | `catalog` |
+| catálogo da empresa, `ezproof search` | `catalog` |
 | tipos de componente, manifesto | `components` |
 
 ## Como responder

@@ -17,17 +17,17 @@ const chamar = (c: Contexto, name: string, args: object = {}) =>
   responderMcp(
     c,
     JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    'ez-ai',
+    'ezproof',
   ) as Promise<Resp>;
 
-describe('servidor MCP do ez-ai (linguagem natural na IDE)', () => {
+describe('servidor MCP do ezproof (linguagem natural na IDE)', () => {
   it('lista as ferramentas da base mais as ez_*, e o perfil padrão continua só com a base', async () => {
     const c = ctx();
-    const nomes = async (perfil?: 'ez-ai') =>
+    const nomes = async (perfil?: 'ezproof') =>
       ((await responderMcp(c, '{"jsonrpc":"2.0","id":2,"method":"tools/list"}', perfil)) as Resp).result?.tools?.map(
         (t) => t.name,
       );
-    expect(await nomes('ez-ai')).toEqual(expect.arrayContaining(['search', 'ez_status', 'ez_etapa', 'ez_ajuda']));
+    expect(await nomes('ezproof')).toEqual(expect.arrayContaining(['search', 'ez_status', 'ez_etapa', 'ez_ajuda']));
     expect(await nomes()).toEqual(['search', 'open', 'catalog', 'map']);
   });
 
@@ -61,7 +61,7 @@ describe('servidor MCP do ez-ai (linguagem natural na IDE)', () => {
       const r = (await responderMcp(
         ctx(),
         JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: nome, arguments: {} } }),
-        'ez-ai',
+        'ezproof',
       )) as { error?: { code: number } };
       expect(r.error?.code).toBe(-32602);
     }

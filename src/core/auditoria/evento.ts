@@ -25,7 +25,7 @@ export type ResultadoDoEvento = (typeof RESULTADOS)[number];
 export type CodigoDoMotivo = (typeof CODIGOS_DO_MOTIVO)[number];
 export type NivelDeEvidencia = (typeof NIVEIS_DE_EVIDENCIA)[number];
 
-/** Assinatura WebAuthn de um G1/G3 (ADR-0051); quem confere é o pacote @ez-ai/empresa. */
+/** Assinatura WebAuthn de um G1/G3 (ADR-0051); quem confere é o pacote @ezproof/empresa. */
 export interface AssinaturaDoGate {
   readonly keyId: string;
   readonly owner: string;

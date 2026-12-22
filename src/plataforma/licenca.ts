@@ -1,4 +1,4 @@
-// Licença na máquina (ADR-0053): arquivo em ~/.ez-ai, identificador da máquina e cliente HTTP do servidor de licenças.
+// Licença na máquina (ADR-0053): arquivo em ~/.ezproof, identificador da máquina e cliente HTTP do servidor de licenças.
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -12,9 +12,9 @@ const ARQUIVO_DA_MAQUINA = 'machine-id';
 const LIMITE_DA_RESPOSTA = 65_536;
 const PRAZO_DA_CHAMADA_MS = 10_000;
 
-/** Pasta de estado do ez-ai fora do projeto (a mesma do login): `EZ_AI_HOME` ou `~/.ez-ai`. */
-export function pastaDoEzAi(env: NodeJS.ProcessEnv = process.env): string {
-  return env.EZ_AI_HOME ?? join(homedir(), '.ez-ai');
+/** Pasta de estado do ezproof fora do projeto (a mesma do login): `EZPROOF_HOME` ou `~/.ezproof`. */
+export function pastaDoEzProof(env: NodeJS.ProcessEnv = process.env): string {
+  return env.EZPROOF_HOME ?? join(homedir(), '.ezproof');
 }
 
 export interface ArquivoDaLicenca {

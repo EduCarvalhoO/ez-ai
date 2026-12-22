@@ -39,8 +39,8 @@ export interface ConferenciaDoEmissor {
 
 export interface OpcoesDeEvidencia {
   /**
-   * Assina o hash do manifesto com a chave privada da empresa (`--sign`, variável EZ_AI_SIGNING_KEY). Quem assina é o
-   * pacote @ez-ai/empresa (ADR-0054); o núcleo só grava o resultado. Deve lançar se a chave não servir.
+   * Assina o hash do manifesto com a chave privada da empresa (`--sign`, variável EZPROOF_SIGNING_KEY). Quem assina é o
+   * pacote @ezproof/empresa (ADR-0054); o núcleo só grava o resultado. Deve lançar se a chave não servir.
    */
   readonly assinador?: {
     readonly assinar: (hashDoManifesto: string) => { readonly assinatura: string; readonly impressao: string };
@@ -114,7 +114,7 @@ export async function gerarEvidencia(ctx: Contexto, opcoes: OpcoesDeEvidencia): 
   const log = await lerAuditoria(ctx.arquivos);
   if (!log.ok) {
     return erro(
-      `${log.mensagem}\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai audit repair --dry-run', 'ez-ai audit repair'], 'a corrente volta a fechar; depois repita "ez-ai evidence"')}`,
+      `${log.mensagem}\n${passoAPasso(ctx.arquivos.raiz, ['ezproof audit repair --dry-run', 'ezproof audit repair'], 'a corrente volta a fechar; depois repita "ezproof evidence"')}`,
     );
   }
   const { regras, avisos } = await regrasAtivas(ctx.arquivos, lock.valor, config.valor.organizationPolicy);
@@ -146,7 +146,7 @@ export async function gerarEvidencia(ctx: Contexto, opcoes: OpcoesDeEvidencia): 
     } catch {
       // Nunca ecoa a chave nem a mensagem da biblioteca.
       return erro(
-        'a chave em EZ_AI_SIGNING_KEY não é uma chave privada PEM EC (P-256) ou RSA válida; nada foi gravado.',
+        'a chave em EZPROOF_SIGNING_KEY não é uma chave privada PEM EC (P-256) ou RSA válida; nada foi gravado.',
       );
     }
   }
@@ -180,17 +180,17 @@ export async function gerarEvidencia(ctx: Contexto, opcoes: OpcoesDeEvidencia): 
     output: [
       `Relatório de evidência gravado em ${escaparInvisiveis(pasta)}/ (${resumo}).`,
       assinatura !== undefined
-        ? `Manifesto ${hashDoManifesto} assinado pela chave ${assinatura.impressao} (${ARQUIVO_DA_ASSINATURA_DA_EVIDENCIA}). Quem confere: ez-ai evidence verify <pasta> --key <chave-publica.pem>`
-        : `Hash do manifesto (guarde, ou gere assinado com --sign e EZ_AI_SIGNING_KEY): ${hashDoManifesto}`,
+        ? `Manifesto ${hashDoManifesto} assinado pela chave ${assinatura.impressao} (${ARQUIVO_DA_ASSINATURA_DA_EVIDENCIA}). Quem confere: ezproof evidence verify <pasta> --key <chave-publica.pem>`
+        : `Hash do manifesto (guarde, ou gere assinado com --sign e EZPROOF_SIGNING_KEY): ${hashDoManifesto}`,
       'Mapeamento de controles é rascunho e só "apoia" o controle; não é parecer de conformidade.',
-      'Para conferir, em qualquer máquina: ez-ai evidence verify <pasta> (offline).',
+      'Para conferir, em qualquer máquina: ezproof evidence verify <pasta> (offline).',
     ],
     erros: avisos,
   };
 }
 
 export const MAXIMO_DE_ARQUIVOS_NA_EVIDENCIA = 20;
-/** Manifesto da evidência da empresa (vários repositórios); quem confere é o pacote @ez-ai/empresa (ADR-0054). */
+/** Manifesto da evidência da empresa (vários repositórios); quem confere é o pacote @ezproof/empresa (ADR-0054). */
 export const ARQUIVO_DO_MANIFESTO_DA_EMPRESA = 'company-manifest.json';
 
 type ConferenciaInterna = ResultadoDoComando & { readonly hashDoManifesto?: string };
@@ -219,7 +219,7 @@ export async function verificarEvidencia(
     ? await (daEmpresa?.(arquivos, nomes, esperado) ??
         Promise.resolve<ConferenciaInterna>(
           erro(
-            'Esta pasta é uma evidência da empresa (vários repositórios), conferida pelo pacote @ez-ai/empresa, que não está instalado. Veja docs/guias/licenca.md.',
+            'Esta pasta é uma evidência da empresa (vários repositórios), conferida pelo pacote @ezproof/empresa, que não está instalado. Veja docs/guias/licenca.md.',
           ),
         ))
     : await verificarEvidenciaDoProjeto(arquivos, nomes, esperado);

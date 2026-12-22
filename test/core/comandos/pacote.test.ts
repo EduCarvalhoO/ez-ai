@@ -1,4 +1,4 @@
-// `ez-ai package` (ADR-0050): criar, completar, conferir, assinar e explicar um pacote da empresa.
+// `ezproof package` (ADR-0050): criar, completar, conferir, assinar e explicar um pacote da empresa.
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
@@ -145,7 +145,7 @@ describe('package guide e utilitários', () => {
     expect(tipoPeloCaminho('.claude/agents/r.md', false)).toBe('agent');
     expect(tipoPeloCaminho('x/SKILL.md', false)).toBe('skill');
     expect(tipoPeloCaminho('docs/regra.md', false)).toBe('instruction');
-    expect(workflowDeRelease(true)).toContain(`EZ_AI_SIGNING_KEY: \${{ secrets.EZ_AI_SIGNING_KEY }}`);
+    expect(workflowDeRelease(true)).toContain(`EZPROOF_SIGNING_KEY: \${{ secrets.EZPROOF_SIGNING_KEY }}`);
     expect(workflowDeRelease(true)).not.toContain('id-token');
     expect(workflowDeRelease(false)).toContain('cosign sign-blob');
   });

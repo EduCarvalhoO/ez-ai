@@ -116,7 +116,7 @@ describe('list', () => {
   it('sem config diz para rodar init', async () => {
     const r = await listar(contexto({}));
     expect(r.code).toBe(1);
-    expect(r.erros[0]).toMatch(/ez-ai init/);
+    expect(r.erros[0]).toMatch(/ezproof init/);
   });
 
   it('mostra pedido, travado e estado', async () => {

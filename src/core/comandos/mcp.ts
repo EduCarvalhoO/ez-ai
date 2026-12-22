@@ -15,10 +15,10 @@ import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import type { Contexto } from './base.js';
 import { buscarNaBase, catalogarMemoria, comMapaEmCache, mapaDaBase } from './conhecimento.js';
 import type { SessaoMcp } from './aprovacao-humana.js';
-import { chamarFerramentaDoEzAi, FERRAMENTAS_DO_EZ_AI } from './mcp-ez-ai.js';
+import { chamarFerramentaDoEzProof, FERRAMENTAS_DO_EZPROOF } from './mcp-ezproof.js';
 
-/** `knowledge` = só a base (knowledge serve); `ez-ai` = a base mais as ferramentas dos comandos (mcp serve). */
-export type PerfilDoMcp = 'knowledge' | 'ez-ai';
+/** `knowledge` = só a base (knowledge serve); `ezproof` = a base mais as ferramentas dos comandos (mcp serve). */
+export type PerfilDoMcp = 'knowledge' | 'ezproof';
 
 export const VERSAO_DO_PROTOCOLO = '2025-06-18';
 export const LIMITE_DA_LINHA = 1024 * 1024;
@@ -103,8 +103,8 @@ async function abrirArquivo(ctx: Contexto, args: Record<string, unknown>) {
 async function chamar(ctx: Contexto, nome: unknown, argumentos: unknown, perfil: PerfilDoMcp, sessao?: SessaoMcp) {
   const args = objeto(argumentos);
   try {
-    if (perfil === 'ez-ai' && typeof nome === 'string') {
-      const r = await chamarFerramentaDoEzAi(ctx, nome, args, sessao);
+    if (perfil === 'ezproof' && typeof nome === 'string') {
+      const r = await chamarFerramentaDoEzProof(ctx, nome, args, sessao);
       if (r !== undefined) return r;
     }
     if (nome === 'search') {
@@ -186,12 +186,12 @@ export async function responderMcp(
       return resposta(id, {
         protocolVersion: VERSAO_DO_PROTOCOLO,
         capabilities: { tools: {} },
-        serverInfo: { name: perfil === 'ez-ai' ? 'ez-ai' : 'ez-ai-knowledge', version: ctx.harness },
+        serverInfo: { name: perfil === 'ezproof' ? 'ezproof' : 'ezproof-knowledge', version: ctx.harness },
       });
     case 'ping':
       return resposta(id, {});
     case 'tools/list':
-      return resposta(id, { tools: perfil === 'ez-ai' ? [...FERRAMENTAS, ...FERRAMENTAS_DO_EZ_AI] : FERRAMENTAS });
+      return resposta(id, { tools: perfil === 'ezproof' ? [...FERRAMENTAS, ...FERRAMENTAS_DO_EZPROOF] : FERRAMENTAS });
     case 'tools/call': {
       const p = objeto(msg.params);
       const barrada = await conferirPolicyDeMcp(ctx, p.name, p.arguments);
@@ -234,7 +234,7 @@ export async function servirMcp(
     elicitation: false,
     perguntar: (p) =>
       new Promise((resolver, rejeitar) => {
-        const id = `ez-ai-elicit-${++contador}-${randomUUID()}`;
+        const id = `ezproof-elicit-${++contador}-${randomUUID()}`;
         const timer = setTimeout(() => {
           pendentes.delete(id);
           rejeitar(new Error('sem resposta a tempo'));

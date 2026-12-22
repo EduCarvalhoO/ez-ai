@@ -21,7 +21,7 @@ function capturar(): SaidasCapturadas {
 }
 
 const versaoValida = /^\d+\.\d+\.\d+\n$/;
-const usoEsperado = /Uso: ez-ai --version/;
+const usoEsperado = /Uso: ezproof --version/;
 
 describe('main', () => {
   it('--version escreve a versão no stdout e retorna 0', async () => {
@@ -73,10 +73,10 @@ describe('lerVersao', () => {
   });
 
   it('falha com mensagem acionável quando o package.json não tem "version" string', async () => {
-    pasta = mkdtempSync(join(tmpdir(), 'ez-ai-versao-'));
+    pasta = mkdtempSync(join(tmpdir(), 'ezproof-versao-'));
     const caminho = join(pasta, 'package.json');
     writeFileSync(caminho, JSON.stringify({ name: 'x', version: 1 }), 'utf8');
-    expect(() => lerVersao(caminho)).toThrow(/Campo "version" ausente ou inválido .*Reinstale o pacote ez-ai/);
+    expect(() => lerVersao(caminho)).toThrow(/Campo "version" ausente ou inválido .*Reinstale o pacote ezproof/);
   });
 });
 
@@ -88,13 +88,13 @@ describe('main com comandos', () => {
   });
 
   it('init --dry-run não grava; init grava; doctor e list rodam no projeto temporário', async () => {
-    pasta = mkdtempSync(join(tmpdir(), 'ez-ai-cli-'));
+    pasta = mkdtempSync(join(tmpdir(), 'ezproof-cli-'));
     const seco = capturar();
     expect(await main(['init', '--dry-run', '--project', pasta], seco.outputs)).toBe(0);
     expect(existsSync(join(pasta, '.harness'))).toBe(false);
     const real = capturar();
     expect(await main(['init', '--project', pasta, '--environments', 'claude-code'], real.outputs)).toBe(0);
-    expect(existsSync(join(pasta, '.harness', 'ez-ai.yaml'))).toBe(true);
+    expect(existsSync(join(pasta, '.harness', 'ezproof.yaml'))).toBe(true);
     const lista = capturar();
     expect(await main(['list', '--project', pasta], lista.outputs)).toBe(0);
     expect(lista.stdout.join('')).toMatch(/Nenhum pacote/);

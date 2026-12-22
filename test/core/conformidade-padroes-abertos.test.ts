@@ -39,7 +39,7 @@ describe('Agent Skills: SKILL.md dos pacotes', () => {
   }
 });
 
-describe('MCP: servidor do ez-ai', () => {
+describe('MCP: servidor do ezproof', () => {
   const ctx = (): Contexto => ({
     arquivos: arquivosEmMemoria({}),
     git: gitEmMemoria({}),
@@ -49,7 +49,7 @@ describe('MCP: servidor do ez-ai', () => {
     tipoDeAtor: 'human',
   });
   it('cada ferramenta tem name, description e inputSchema de objeto', async () => {
-    const r = (await responderMcp(ctx(), '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 'ez-ai')) as {
+    const r = (await responderMcp(ctx(), '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 'ezproof')) as {
       jsonrpc: string;
       result: { tools: { name: string; description: string; inputSchema: { type: string } }[] };
     };
@@ -62,7 +62,7 @@ describe('MCP: servidor do ez-ai', () => {
     expect(new Set(r.result.tools.map((t) => t.name)).size).toBe(r.result.tools.length);
   });
   it('método desconhecido devolve o erro -32601 com o id', async () => {
-    const r = (await responderMcp(ctx(), '{"jsonrpc":"2.0","id":7,"method":"nao/existe"}', 'ez-ai')) as {
+    const r = (await responderMcp(ctx(), '{"jsonrpc":"2.0","id":7,"method":"nao/existe"}', 'ezproof')) as {
       id: number;
       error: { code: number };
     };

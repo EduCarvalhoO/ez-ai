@@ -1,6 +1,6 @@
 // Arranque do projeto sem pacotes no Git (ADR-0058): o bloco do `.gitignore` com o que é baixado/gerado e o hook que
-// confere os pacotes antes de a IA trabalhar. Só vale no layout novo (`.harness/ez-ai.yaml`); projeto com o JSON
-// antigo fica como está até o `ez-ai migrate`.
+// confere os pacotes antes de a IA trabalhar. Só vale no layout novo (`.harness/ezproof.yaml`); projeto com o JSON
+// antigo fica como está até o `ezproof migrate`.
 import { ARQUIVO_PRINCIPAL } from '../configuracao/yaml-virtual.js';
 import { caminhosProjetados, pacoteInstalado } from './projecao.js';
 import {
@@ -13,8 +13,8 @@ import {
 } from './base.js';
 import type { Contexto } from './base.js';
 
-export const INICIO_DO_BLOCO = '# >>> ez-ai (gerenciado pelo ez-ai; não edite à mão) >>>';
-export const FIM_DO_BLOCO = '# <<< ez-ai <<<';
+export const INICIO_DO_BLOCO = '# >>> ezproof (gerenciado pelo ezproof; não edite à mão) >>>';
+export const FIM_DO_BLOCO = '# <<< ezproof <<<';
 const SETTINGS_DO_CLAUDE = '.claude/settings.json';
 
 /** Escapa o que o `.gitignore` trata como padrão; caminho com caractere de controle fica de fora. */
@@ -23,7 +23,7 @@ function linhaDoGitignore(caminho: string): string | undefined {
   return `/${caminho.replace(/[\\*?[\]!# ]/gu, (c) => `\\${c}`)}`;
 }
 
-/** Caminhos que o ez-ai baixa ou gera e que não devem ir para o Git do cliente. */
+/** Caminhos que o ezproof baixa ou gera e que não devem ir para o Git do cliente. */
 export async function caminhosForaDoGit(ctx: Contexto): Promise<string[]> {
   const config = await carregarConfiguracao(ctx.arquivos);
   const lock = await carregarLockfile(ctx.arquivos);
@@ -55,7 +55,7 @@ export function comBlocoDoGitignore(atual: string | undefined, caminhos: readonl
   const marcas = texto.split(INICIO_DO_BLOCO).length - 1 + (texto.split(FIM_DO_BLOCO).length - 1);
   if ((i >= 0 || f >= 0) && !(i >= 0 && f > i && marcas === 2)) {
     throw new Error(
-      '.gitignore: as marcas do bloco do ez-ai estão fora de par; arrume à mão (ou apague o bloco) e rode de novo',
+      '.gitignore: as marcas do bloco do ezproof estão fora de par; arrume à mão (ou apague o bloco) e rode de novo',
     );
   }
   if (i >= 0) return `${texto.slice(0, i)}${bloco}${texto.slice(f + FIM_DO_BLOCO.length)}`;
@@ -74,21 +74,21 @@ interface GrupoDeHooks {
   readonly hooks?: Manipulador[];
 }
 
-const MARCA_DO_LAUNCHER = 'ez-ai-arranque';
+const MARCA_DO_LAUNCHER = 'ezproof-arranque';
 
 /**
- * Lançador do hook, em JavaScript puro (sem shell e sem depender do PATH do ambiente): acha o ez-ai no projeto
+ * Lançador do hook, em JavaScript puro (sem shell e sem depender do PATH do ambiente): acha o ezproof no projeto
  * (devDependency) ou numa entrada ABSOLUTA do PATH (global), como o hook de sessão do workflow-feature, e roda
- * `ez-ai hook ensure --project <pasta do projeto>`. Sem ez-ai: no pedido sai com 2 (barra); na sessão sai com 0.
+ * `ezproof hook ensure --project <pasta do projeto>`. Sem ezproof: no pedido sai com 2 (barra); na sessão sai com 0.
  */
 function lancador(sessao: boolean): string {
   return [
     `/*${MARCA_DO_LAUNCHER}*/`,
     "const{spawnSync}=require('node:child_process'),{existsSync}=require('node:fs'),{delimiter,isAbsolute,join}=require('node:path');",
-    `const s=${sessao},r=process.env.CLAUDE_PROJECT_DIR||process.cwd(),rel=join('node_modules','ez-ai','dist','cli','index.js'),c=[join(r,rel)];`,
+    `const s=${sessao},r=process.env.CLAUDE_PROJECT_DIR||process.cwd(),rel=join('node_modules','ezproof','dist','cli','index.js'),c=[join(r,rel)];`,
     "for(const p of(process.env.PATH||'').split(delimiter).filter(p=>p&&isAbsolute(p)))c.push(join(p,rel),join(p,'..','lib',rel));",
     'const f=c.find(x=>existsSync(x));',
-    "if(!f){console.error('ez-ai: nao encontrado. Instale com npm install --save-dev ez-ai (ou npm install -g ez-ai) e rode ez-ai install.');process.exit(s?0:2)}",
+    "if(!f){console.error('ezproof: nao encontrado. Instale com npm install --save-dev ezproof (ou npm install -g ezproof) e rode ezproof install.');process.exit(s?0:2)}",
     "const x=spawnSync(process.execPath,[f,'hook','ensure',...(s?['--session']:[]),'--project',r],{stdio:'inherit',timeout:110000,windowsHide:true});",
     'process.exit(x.status===0?0:(s?0:2))',
   ].join('');
@@ -181,7 +181,9 @@ export async function manterArranque(ctx: Contexto, opcoes: { readonly dryRun?: 
     const novoGitignore = comBlocoDoGitignore(gitignore, await caminhosForaDoGit(ctx));
     if (novoGitignore !== gitignore) {
       if (opcoes.dryRun !== true) await ctx.arquivos.gravar('.gitignore', novoGitignore);
-      saida.push('.gitignore: bloco do ez-ai com o que é baixado e não vai para o Git (pacotes e arquivos projetados)');
+      saida.push(
+        '.gitignore: bloco do ezproof com o que é baixado e não vai para o Git (pacotes e arquivos projetados)',
+      );
     }
   } catch (erro: unknown) {
     saida.push(`aviso: ${erro instanceof Error ? erro.message : String(erro)}`);
@@ -197,7 +199,7 @@ export async function manterArranque(ctx: Contexto, opcoes: { readonly dryRun?: 
     else if (r.mudou) {
       if (opcoes.dryRun !== true) await ctx.arquivos.gravar(SETTINGS_DO_CLAUDE, r.texto);
       saida.push(
-        `${SETTINGS_DO_CLAUDE}: hook que confere os pacotes antes de cada pedido (lançador que roda ez-ai hook ensure)`,
+        `${SETTINGS_DO_CLAUDE}: hook que confere os pacotes antes de cada pedido (lançador que roda ezproof hook ensure)`,
       );
     }
   }

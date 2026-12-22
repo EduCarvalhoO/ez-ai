@@ -139,7 +139,7 @@ describe('search (catálogo assinado)', () => {
     expect(r.erros).toEqual([]);
     expect(r.code).toBe(0);
     expect(r.output.join('\n')).toContain('bia/revisao [revisao]');
-    expect(r.output.join('\n')).toContain('ez-ai add https://github.com/bia/revisao');
+    expect(r.output.join('\n')).toContain('ezproof add https://github.com/bia/revisao');
     expect(r.output.join('\n')).toContain('não aprova o pacote');
     const esperado = hashDoCatalogo(new TextEncoder().encode(CATALOGO));
     expect(pedidos).toHaveLength(1);

@@ -1,5 +1,5 @@
 {
-  "name": "ez-ai",
+  "name": "ezproof",
   "version": "0.0.0",
   "description": "Plataforma modular de engenharia e governança de agentes de IA, instalável por CLI.",
   "private": true,
@@ -23,7 +23,7 @@
     "node": "^22.12.0 || ^24.0.0 || ^26.0.0"
   },
   "bin": {
-    "ez-ai": "dist/cli/index.js"
+    "ezproof": "dist/cli/index.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

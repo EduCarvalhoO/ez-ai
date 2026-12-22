@@ -1,4 +1,4 @@
-// Ferramentas MCP do ez-ai para uso em linguagem natural na IDE (roadmap, Sprint 23, opção 1).
+// Ferramentas MCP do ezproof para uso em linguagem natural na IDE (roadmap, Sprint 23, opção 1).
 // Cada ferramenta só chama o MESMO comando da CLI: nenhuma regra de gate nasce aqui. O ator é sempre `agent`, então
 // aprovações humanas continuam impossíveis para o agente. Comandos que instalam, removem ou enviam dados
 // (add, remove, apply, update, export, import, audit repair) e a decisão humana depois de uma escala ficam só na CLI.
@@ -34,34 +34,34 @@ const objeto = (properties: Record<string, unknown>, required: string[] = []) =>
   ...(required.length > 0 ? { required } : {}),
 });
 
-export const FERRAMENTAS_DO_EZ_AI = [
+export const FERRAMENTAS_DO_EZPROOF = [
   {
     name: 'ez_ajuda',
     description:
-      'Mostra como pedidos em português viram comandos do ez-ai (ex.: "execute a tarefa X" = ez_etapa/ez_status). Chame quando não souber qual ferramenta usar.',
+      'Mostra como pedidos em português viram comandos do ezproof (ex.: "execute a tarefa X" = ez_etapa/ez_status). Chame quando não souber qual ferramenta usar.',
     inputSchema: objeto({}),
   },
   {
     name: 'ez_status',
     description:
-      'Estado do item no workflow (etapa atual, próximas etapas aceitas, ciclos). Equivale a "ez-ai workflow status <item>".',
+      'Estado do item no workflow (etapa atual, próximas etapas aceitas, ciclos). Equivale a "ezproof workflow status <item>".',
     inputSchema: objeto({ item: texto }, ['item']),
   },
   {
     name: 'ez_sugerir_modo',
     description:
-      'Analisa o pedido e sugere o modo do workflow (light, medium ou complex) com o porquê. Não grava nada; a pessoa decide o modo. Equivale a "ez-ai workflow suggest".',
+      'Analisa o pedido e sugere o modo do workflow (light, medium ou complex) com o porquê. Não grava nada; a pessoa decide o modo. Equivale a "ezproof workflow suggest".',
     inputSchema: objeto({ request: texto }, ['request']),
   },
   {
     name: 'ez_retomar',
-    description: 'Lista itens abertos ou parados do workflow. Equivale a "ez-ai workflow resume".',
+    description: 'Lista itens abertos ou parados do workflow. Equivale a "ezproof workflow resume".',
     inputSchema: objeto({}),
   },
   {
     name: 'ez_etapa',
     description:
-      'Registra o resultado de uma etapa do workflow (E0..E5, G0, G2). G1 e G3 são recusados aqui: use ez_aprovar, que pede o clique da pessoa. Equivale a "ez-ai workflow step".',
+      'Registra o resultado de uma etapa do workflow (E0..E5, G0, G2). G1 e G3 são recusados aqui: use ez_aprovar, que pede o clique da pessoa. Equivale a "ezproof workflow step".',
     inputSchema: objeto(
       {
         item: texto,
@@ -85,85 +85,85 @@ export const FERRAMENTAS_DO_EZ_AI = [
   },
   {
     name: 'ez_documento',
-    description: 'Confere a completude de uma ficha, spec ou ADR. Equivale a "ez-ai workflow docs <arquivo>".',
+    description: 'Confere a completude de uma ficha, spec ou ADR. Equivale a "ezproof workflow docs <arquivo>".',
     inputSchema: objeto({ file: texto }, ['file']),
   },
   {
     name: 'ez_clarificar',
     description:
-      'Dá a nota (0 a 100) da spec specs/<item>/spec.md e devolve perguntas para a pessoa enquanto a nota estiver abaixo do mínimo do modo. Faça as perguntas à pessoa, atualize a spec e chame de novo até ficar satisfatória. Equivale a "ez-ai workflow clarify".',
+      'Dá a nota (0 a 100) da spec specs/<item>/spec.md e devolve perguntas para a pessoa enquanto a nota estiver abaixo do mínimo do modo. Faça as perguntas à pessoa, atualize a spec e chame de novo até ficar satisfatória. Equivale a "ezproof workflow clarify".',
     inputSchema: objeto({ item: texto, round: { type: 'integer' }, domain: { type: 'boolean' } }, ['item']),
   },
   {
     name: 'ez_rastrear',
     description:
-      'Confere se cada critério AC-n da spec tem plano técnico, tarefa e teste. Equivale a "ez-ai workflow trace".',
+      'Confere se cada critério AC-n da spec tem plano técnico, tarefa e teste. Equivale a "ezproof workflow trace".',
     inputSchema: objeto({ item: texto }, ['item']),
   },
   {
     name: 'ez_analisar',
     description:
-      'Cruza a spec, o plano e as tarefas do item com os arquivos que mudaram no git: aponta plano que promete arquivo que não mudou, código fora do plano, arquivo declarado fora de escopo tocado, critério com código mudado e sem teste, tarefa feita sem mudança e princípio citado que não existe. Rode antes do G2. Equivale a "ez-ai workflow analyze".',
+      'Cruza a spec, o plano e as tarefas do item com os arquivos que mudaram no git: aponta plano que promete arquivo que não mudou, código fora do plano, arquivo declarado fora de escopo tocado, critério com código mudado e sem teste, tarefa feita sem mudança e princípio citado que não existe. Rode antes do G2. Equivale a "ezproof workflow analyze".',
     inputSchema: objeto({ item: texto, base: texto }, ['item']),
   },
   {
     name: 'ez_principios',
     description:
-      'Valida specs/principios.md (regras da empresa, P-n) e lista os princípios que o revisor deve conferir no diff. Equivale a "ez-ai workflow principles".',
+      'Valida specs/principios.md (regras da empresa, P-n) e lista os princípios que o revisor deve conferir no diff. Equivale a "ezproof workflow principles".',
     inputSchema: objeto({}),
   },
   {
     name: 'ez_plano',
-    description: 'Mostra o que o apply faria, sem gravar. Equivale a "ez-ai plan".',
+    description: 'Mostra o que o apply faria, sem gravar. Equivale a "ezproof plan".',
     inputSchema: objeto({}),
   },
   {
     name: 'ez_diagnostico',
-    description: 'Diagnóstico do projeto. Equivale a "ez-ai doctor".',
+    description: 'Diagnóstico do projeto. Equivale a "ezproof doctor".',
     inputSchema: objeto({}),
   },
   {
     name: 'ez_validar',
-    description: 'Valida configuração, lockfile e policy. Equivale a "ez-ai validate".',
+    description: 'Valida configuração, lockfile e policy. Equivale a "ezproof validate".',
     inputSchema: objeto({}),
   },
   {
     name: 'ez_listar',
-    description: 'Lista pacotes e componentes instalados. Equivale a "ez-ai list".',
+    description: 'Lista pacotes e componentes instalados. Equivale a "ezproof list".',
     inputSchema: objeto({}),
   },
-  { name: 'ez_custo', description: 'Tokens e custo por agente. Equivale a "ez-ai cost".', inputSchema: objeto({}) },
+  { name: 'ez_custo', description: 'Tokens e custo por agente. Equivale a "ezproof cost".', inputSchema: objeto({}) },
   {
     name: 'ez_benchmark',
-    description: 'Pontua as tarefas de referência. Equivale a "ez-ai benchmark".',
+    description: 'Pontua as tarefas de referência. Equivale a "ezproof benchmark".',
     inputSchema: objeto({}),
   },
   {
     name: 'ez_qualidade',
-    description: 'Confere agentes, skills e scripts contra o checklist. Equivale a "ez-ai quality".',
+    description: 'Confere agentes, skills e scripts contra o checklist. Equivale a "ezproof quality".',
     inputSchema: objeto({ target: texto }),
   },
   {
     name: 'ez_perfil',
     description:
-      'Ficha do projeto (stacks, comandos de teste/lint/build, módulos): mode "generate" grava .harness/project-profile.json, "check" confere. Equivale a "ez-ai profile [check]".',
+      'Ficha do projeto (stacks, comandos de teste/lint/build, módulos): mode "generate" grava .harness/project-profile.json, "check" confere. Equivale a "ezproof profile [check]".',
     inputSchema: objeto({ mode: { enum: ['generate', 'check'] } }),
   },
   {
     name: 'ez_scan',
-    description: 'Varre o conteúdo de pacotes atrás de risco. Equivale a "ez-ai scan".',
+    description: 'Varre o conteúdo de pacotes atrás de risco. Equivale a "ezproof scan".',
     inputSchema: objeto({ target: texto }),
   },
   {
     name: 'ez_pacote_guia',
     description:
-      'Ajuda sobre pacotes da empresa: criar, publicar, allowedSources, assinatura, raízes de confiança, GitHub Enterprise/espelho, catálogo. Chame quando a pessoa perguntar como configurar ou publicar pacotes. Tópicos: overview, publish, sources, signing, trust-roots, hosts, catalog, components. Equivale a "ez-ai package guide".',
+      'Ajuda sobre pacotes da empresa: criar, publicar, allowedSources, assinatura, raízes de confiança, GitHub Enterprise/espelho, catálogo. Chame quando a pessoa perguntar como configurar ou publicar pacotes. Tópicos: overview, publish, sources, signing, trust-roots, hosts, catalog, components. Equivale a "ezproof package guide".',
     inputSchema: objeto({ topic: texto }),
   },
   {
     name: 'ez_pacote_criar',
     description:
-      'Cria o esqueleto de um pacote da empresa numa pasta do projeto (manifesto, README e workflow de assinatura). Use quando a pessoa quiser compartilhar skills/agentes com a empresa e ainda não houver pacote. Equivale a "ez-ai package new".',
+      'Cria o esqueleto de um pacote da empresa numa pasta do projeto (manifesto, README e workflow de assinatura). Use quando a pessoa quiser compartilhar skills/agentes com a empresa e ainda não houver pacote. Equivale a "ezproof package new".',
     inputSchema: objeto({ folder: texto, name: texto, repository: texto, trustRoot: texto, description: texto }, [
       'folder',
       'name',
@@ -173,13 +173,13 @@ export const FERRAMENTAS_DO_EZ_AI = [
   {
     name: 'ez_pacote_adicionar',
     description:
-      'Copia uma skill (pasta com SKILL.md), um agente ou uma instrução para o pacote e registra no manifesto. Use quando a pessoa disser "criei a skill X e quero pôr nos pacotes da empresa". Depois chame ez_pacote_conferir. Equivale a "ez-ai package add".',
+      'Copia uma skill (pasta com SKILL.md), um agente ou uma instrução para o pacote e registra no manifesto. Use quando a pessoa disser "criei a skill X e quero pôr nos pacotes da empresa". Depois chame ez_pacote_conferir. Equivale a "ezproof package add".',
     inputSchema: objeto({ folder: texto, source: texto, type: texto, id: texto }, ['folder', 'source']),
   },
   {
     name: 'ez_pacote_conferir',
     description:
-      'Laudo "pronto para publicar?" de um pacote: manifesto, componentes, scan, qualidade, assinatura e origem. Cada erro vem com o conserto. Equivale a "ez-ai package check".',
+      'Laudo "pronto para publicar?" de um pacote: manifesto, componentes, scan, qualidade, assinatura e origem. Cada erro vem com o conserto. Equivale a "ezproof package check".',
     inputSchema: objeto({ folder: texto }, ['folder']),
   },
 ] as const;
@@ -212,7 +212,7 @@ function comoTexto(r: ResultadoDoComando) {
 const recusa = (m: string) => comoTexto({ code: 1, output: [], erros: [m] });
 
 /** Chama o comando da CLI equivalente. `undefined` quando o nome não é desta lista. */
-export async function chamarFerramentaDoEzAi(
+export async function chamarFerramentaDoEzProof(
   ctxOriginal: Contexto,
   nome: string,
   a: Record<string, unknown>,
@@ -248,7 +248,7 @@ export async function chamarFerramentaDoEzAi(
       const soPessoa = await motivoDeSoPessoa(ctx, item);
       if (soPessoa)
         return recusa(
-          `${soPessoa}. Rode na CLI, como pessoa: ez-ai workflow step ${item} <etapa> <resultado> --agent <id>`,
+          `${soPessoa}. Rode na CLI, como pessoa: ezproof workflow step ${item} <etapa> <resultado> --agent <id>`,
         );
       return comoTexto(
         await registrarEtapa(ctx, {
@@ -279,7 +279,7 @@ export async function chamarFerramentaDoEzAi(
       const item = cadeia(a.item);
       if (!item) return recusa('"item" é obrigatório.');
       if (ctx.arquivosAlterados === undefined)
-        return recusa('este ambiente não lê o git; use a CLI: ez-ai workflow analyze.');
+        return recusa('este ambiente não lê o git; use a CLI: ezproof workflow analyze.');
       try {
         return comoTexto(await analisarItem(ctx, item, await ctx.arquivosAlterados(cadeia(a.base))));
       } catch (erro: unknown) {

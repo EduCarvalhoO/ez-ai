@@ -66,7 +66,7 @@ export interface Dataset {
 
 export function datasetDeConhecimento(perguntas: readonly PerguntaCompleta[]): Dataset {
   return {
-    name: 'ez-ai/conhecimento',
+    name: 'ezproof/conhecimento',
     description: 'Perguntas de referência da base de conhecimento (recall@k e MRR).',
     items: perguntas.map((p) => ({
       id: `conhecimento-${p.id}`,

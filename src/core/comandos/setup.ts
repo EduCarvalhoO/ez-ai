@@ -1,4 +1,4 @@
-// `ez-ai setup` e atualização automática dos pacotes oficiais (ADR-0052). O setup junta numa ordem só o que o dev fazia
+// `ezproof setup` e atualização automática dos pacotes oficiais (ADR-0052). O setup junta numa ordem só o que o dev fazia
 // à mão: init, origens (as oficiais já vêm liberadas), add do workflow-feature e dos pacotes de norma pedidos, catálogo
 // oficial e apply. Ele nunca aceita permissão nem aprovação própria sozinho: isso continua sendo da pessoa.
 import { canonizarRepositorio, ORIGENS_OFICIAIS } from '../configuracao/origem.js';
@@ -74,7 +74,7 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
       return {
         code: 0,
         output: [
-          'Este projeto já tem a configuração do ez-ai; o setup só baixou o que o lockfile trava.',
+          'Este projeto já tem a configuração do ezproof; o setup só baixou o que o lockfile trava.',
           ...r.output,
           ...arranque,
         ],
@@ -88,7 +88,7 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
         code: 0,
         output: [
           'dry-run: nada foi gravado. O setup faria, nesta ordem:',
-          `  init (.harness/ez-ai.yaml), catálogo oficial e "autoUpdate": "notify"`,
+          `  init (.harness/ezproof.yaml), catálogo oficial e "autoUpdate": "notify"`,
           `  add ${PACOTE_PRINCIPAL} --range "${INTERVALO_DOS_OFICIAIS}"`,
           ...o.with.map((n) => `  add ${PACOTES_DE_NORMA[n]} --range "${INTERVALO_DOS_OFICIAIS}"`),
           '  apply (para e pergunta se houver permissão nova)',
@@ -140,7 +140,7 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
     output: [
       ...saida,
       ...r.output,
-      'Pronto. Confira com "ez-ai list" e "ez-ai doctor". No Git vão só .harness/ez-ai.yaml, o lockfile e os arquivos compartilhados; os pacotes são baixados por "ez-ai install".',
+      'Pronto. Confira com "ezproof list" e "ezproof doctor". No Git vão só .harness/ezproof.yaml, o lockfile e os arquivos compartilhados; os pacotes são baixados por "ezproof install".',
     ],
     erros: r.erros,
   };
@@ -185,7 +185,7 @@ export async function atualizarOficiais(ctx: Contexto): Promise<ResultadoDoComan
       output: [
         'Há atualização dos pacotes oficiais (nada foi mudado):',
         ...visto.output.filter((l) => l !== 'dry-run: nada foi gravado.').map((l) => `  ${l}`),
-        'Para aceitar: ez-ai update (para ficar na versão atual, não faça nada; para voltar depois: ez-ai rollback <pacote>).',
+        'Para aceitar: ezproof update (para ficar na versão atual, não faça nada; para voltar depois: ezproof rollback <pacote>).',
       ],
       erros: [],
     };

@@ -1,4 +1,4 @@
-# Contribuindo com o ez-ai
+# Contribuindo com o EZProof
 
 Obrigado pelo interesse. Nesta fase (antes da v1.0) o projeto não aceita contribuições externas de código, mas aceita **relatos de problema** e **sugestões** em issues. Vulnerabilidades: use só o canal privado do [SECURITY.md](SECURITY.md).
 

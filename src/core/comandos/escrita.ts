@@ -194,7 +194,7 @@ export function adicionar(ctx: Contexto, opcoes: OpcoesDeAdd): Promise<Resultado
               `aviso  o dono "${e(nome.split('/')[0] ?? '')}" vem do manifesto do pacote local, não de uma conta verificada; confira se é o esperado (ADR-0017).`,
             ]
           : []),
-        'Nada foi instalado ainda: rode "ez-ai plan" e depois "ez-ai apply".',
+        'Nada foi instalado ainda: rode "ezproof plan" e depois "ezproof apply".',
       ],
       erros: [],
       packages: [{ key: nome, version: lido.manifesto.version, ...(lido.commit ? { commit: lido.commit } : {}) }],
@@ -298,7 +298,7 @@ export interface OpcoesDeInstalacao {
   /** Recusa pacote sem assinatura conferida (atualização automática dos oficiais, ADR-0052). */
   readonly exigirAssinatura?: boolean;
   /**
-   * Restaura só o que o lockfile já trava (ADR-0058, `ez-ai install`): nada de resolver versão nova, nada de gravar o
+   * Restaura só o que o lockfile já trava (ADR-0058, `ezproof install`): nada de resolver versão nova, nada de gravar o
    * lockfile. Pacote fora do lockfile, versão travada que não cabe no intervalo ou hash diferente é erro.
    */
   readonly soLockfile?: boolean;
@@ -346,7 +346,7 @@ async function guardarCopias(ctx: Contexto, nome: string, caminhos: readonly str
  * Lê o instalado e diz se foi editado à mão (hash diferente do lockfile). Falha de leitura sobe como erro: sem ler,
  * não há como afirmar que nada foi editado (falha fechada).
  */
-/** Registro local (fora do Git) do hash que o ez-ai instalou por último em cada pacote (ADR-0058). */
+/** Registro local (fora do Git) do hash que o ezproof instalou por último em cada pacote (ADR-0058). */
 const REGISTRO_DO_INSTALADO = '.harness/cache/installed.json';
 
 async function lerRegistroDoInstalado(ctx: Contexto): Promise<Record<string, string>> {
@@ -367,7 +367,7 @@ async function gravarRegistroDoInstalado(ctx: Contexto, mudar: (r: Record<string
 }
 
 /**
- * Lê o instalado e diz se foi editado à mão. "Editado" é diferir do que o ez-ai instalou por último (registro local) e
+ * Lê o instalado e diz se foi editado à mão. "Editado" é diferir do que o ezproof instalou por último (registro local) e
  * também do lockfile: depois de um `git pull` com lockfile novo a cópia só está velha, não editada. Sem registro, vale o
  * lockfile; no `install` (soLockfile) cópia diferente sem registro é tratada como velha, porque o pacote instalado é
  * somente leitura (ADR-0024) e a customização vai em `.harness/local/`. Falha de leitura sobe como erro (falha fechada).
@@ -424,9 +424,9 @@ async function preparar(
       const cabe = !!t?.tag && !!p.version && resolverVersao(p.version, [t.tag]) !== undefined;
       if (opcoes.soLockfile === true) {
         const motivo = !t
-          ? 'não está no lockfile; rode "ez-ai apply" para travar a versão'
+          ? 'não está no lockfile; rode "ezproof apply" para travar a versão'
           : p.source.type === 'github' && (!cabe || !t.commit)
-            ? 'a versão travada não cabe no intervalo da configuração (ou falta o commit); rode "ez-ai update" e revise'
+            ? 'a versão travada não cabe no intervalo da configuração (ou falta o commit); rode "ezproof update" e revise'
             : undefined;
         if (motivo !== undefined) {
           erros.push(`${e(p.name)}: ${motivo}.`);
@@ -450,7 +450,7 @@ async function preparar(
         lido = await obterPacote(ctx, p.source, p.name, { ...(p.version ? { intervalo: p.version } : {}) });
       }
       if (opcoes.soLockfile === true && t && p.source.type === 'local' && lido.hash !== t.hash) {
-        erros.push(`${e(p.name)}: o pacote local mudou desde o lockfile; rode "ez-ai update" e revise.`);
+        erros.push(`${e(p.name)}: o pacote local mudou desde o lockfile; rode "ezproof update" e revise.`);
         continue;
       }
       const desvios = conferirManifesto(p, lido.manifesto, config.trustedHosts);
@@ -509,7 +509,7 @@ async function preparar(
       const linhasDoScan =
         scan.total > 0
           ? [
-              `    scan: ${scan.total} achado(s) de conteúdo suspeito (detalhe: ez-ai scan ${e(p.name)})`,
+              `    scan: ${scan.total} achado(s) de conteúdo suspeito (detalhe: ezproof scan ${e(p.name)})`,
               ...scan.linhas.slice(0, opcoes.details === true ? scan.linhas.length : 5).map((l) => `      ${l}`),
             ]
           : [];
@@ -518,7 +518,7 @@ async function preparar(
       const conf = pendentesDeAprovacao(exigidas, [...(t?.ownApprovals ?? []), ...nomeadas]);
       if (conf.pendentes.length > 0) {
         erros.push(
-          `${e(p.name)}: aprovação própria pendente. Rode de novo com ${conf.pendentes.map((x) => `--approve ${e(x.id)}`).join(' ')}\n${passoAPasso(ctx.arquivos.raiz, [`ez-ai plan --details (confira o que cada item permite)`, `ez-ai apply ${conf.pendentes.map((x) => `--approve ${e(x.id)}`).join(' ')}`], 'a aprovação gravada no lockfile e o pacote instalado; aprovação é só de pessoa, não de agente')}`,
+          `${e(p.name)}: aprovação própria pendente. Rode de novo com ${conf.pendentes.map((x) => `--approve ${e(x.id)}`).join(' ')}\n${passoAPasso(ctx.arquivos.raiz, [`ezproof plan --details (confira o que cada item permite)`, `ezproof apply ${conf.pendentes.map((x) => `--approve ${e(x.id)}`).join(' ')}`], 'a aprovação gravada no lockfile e o pacote instalado; aprovação é só de pessoa, não de agente')}`,
         );
         continue;
       }
@@ -527,7 +527,7 @@ async function preparar(
         const aumentos = diferencaDePermissoes(t, lido.manifesto);
         if (aumentos.length > 0 && !opcoes.acceptPermissions) {
           erros.push(
-            `${e(p.name)}: a versão nova pede permissão a mais (${aumentos.map((a) => e(JSON.stringify(a))).join('; ')}); confira e rode de novo com --accept-permissions.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai plan --details (leia a diferença de permissões)', 'ez-ai update --accept-permissions'], 'a versão nova instalada e a diferença de permissões registrada no log de auditoria')}`,
+            `${e(p.name)}: a versão nova pede permissão a mais (${aumentos.map((a) => e(JSON.stringify(a))).join('; ')}); confira e rode de novo com --accept-permissions.\n${passoAPasso(ctx.arquivos.raiz, ['ezproof plan --details (leia a diferença de permissões)', 'ezproof update --accept-permissions'], 'a versão nova instalada e a diferença de permissões registrada no log de auditoria')}`,
           );
           continue;
         }
@@ -551,7 +551,7 @@ async function preparar(
         copiar = [...instalado.arquivos.keys()].filter((c) => lido.arquivos.get(c) !== instalado.arquivos.get(c));
         if (!opcoes.force) {
           erros.push(
-            `${e(p.name)}: arquivos instalados foram editados à mão (${copiar.length} diferem do pacote). Customização vai em ${pastaLocalDoPacote(p.name)}; use --force para guardar uma cópia lá e sobrescrever.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai plan (veja quais arquivos serão sobrescritos)', 'ez-ai update --force'], 'a cópia das suas edições em .harness/local/.../previous/ e o pacote reinstalado')}`,
+            `${e(p.name)}: arquivos instalados foram editados à mão (${copiar.length} diferem do pacote). Customização vai em ${pastaLocalDoPacote(p.name)}; use --force para guardar uma cópia lá e sobrescrever.\n${passoAPasso(ctx.arquivos.raiz, ['ezproof plan (veja quais arquivos serão sobrescritos)', 'ezproof update --force'], 'a cópia das suas edições em .harness/local/.../previous/ e o pacote reinstalado')}`,
           );
           continue;
         }
@@ -683,7 +683,7 @@ function instalar(ctx: Contexto, comando: 'apply' | 'update', opcoes: OpcoesDeIn
       );
     };
     if (opcoes.soLockfile === true && acoes.some(diverge)) {
-      return falha(['o lockfile não bate com o pacote baixado; nada foi instalado. Rode "ez-ai update" e revise.']);
+      return falha(['o lockfile não bate com o pacote baixado; nada foi instalado. Rode "ezproof update" e revise.']);
     }
 
     // Troca por pasta inteira (ADR-0042): cada pacote novo é escrito numa pasta ao lado, e só depois de tudo

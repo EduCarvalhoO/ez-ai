@@ -28,7 +28,7 @@ O workflow e o ruleset prontos estão em [docs/modelos/aprovacao.yml](../modelos
 
 ## Chamada do job
 ```bash
-ez-ai validate --server --base origin/develop --repo dono/repo --pr 12 --require-evidence --checks "qualidade,workflows"
+ezproof validate --server --base origin/develop --repo dono/repo --pr 12 --require-evidence --checks "qualidade,workflows"
 ```
 `--checks` lista os check runs que devem estar `success` no SHA da head.
 

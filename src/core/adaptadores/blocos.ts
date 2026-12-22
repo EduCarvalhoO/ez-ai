@@ -1,15 +1,15 @@
 // Blocos delimitados em arquivo de texto compartilhado (ADR-0038), usados para o AGENTS.md: o harness só mexe no que
-// está entre `<!-- ez-ai:inicio <nome> -->` e `<!-- ez-ai:fim <nome> -->`; o resto do arquivo é do usuário e fica
+// está entre `<!-- ezproof:inicio <nome> -->` e `<!-- ezproof:fim <nome> -->`; o resto do arquivo é do usuário e fica
 // como está. Puro: sem I/O, nada do pacote é executado (ADR-0018). Mesma regra de posse do ADR-0027: o bloco é nosso
 // se for igual ao que o pacote instalado projetava antes; bloco editado à mão nunca é pisado calado.
 
 import type { ResultadoDaMescla } from './configuracao.js';
 import type { FragmentoDeConfig } from './contrato.js';
 
-const PREFIXO_RESERVADO = '<!-- ez-ai:';
+const PREFIXO_RESERVADO = '<!-- ezproof:';
 const NOME_DO_BLOCO = '[a-z0-9-]{1,200}';
-const LINHA_DE_INICIO = new RegExp(`^<!-- ez-ai:inicio (${NOME_DO_BLOCO}) -->$`, 'u');
-const LINHA_DE_FIM = new RegExp(`^<!-- ez-ai:fim (${NOME_DO_BLOCO}) -->$`, 'u');
+const LINHA_DE_INICIO = new RegExp(`^<!-- ezproof:inicio (${NOME_DO_BLOCO}) -->$`, 'u');
+const LINHA_DE_FIM = new RegExp(`^<!-- ezproof:fim (${NOME_DO_BLOCO}) -->$`, 'u');
 
 /** Tira BOM, frontmatter YAML do começo e espaços das pontas; normaliza quebras de linha para `\n`. */
 export function corpoDoBloco(texto: string): string {
@@ -37,11 +37,11 @@ export function textoSeguroParaBloco(texto: string): boolean {
 /** Bloco completo (com marcadores), em `\n` e sem quebra de linha no fim. */
 export function renderizarBloco(nome: string, pacote: string, componente: string, corpo: string): string {
   return [
-    `<!-- ez-ai:inicio ${nome} -->`,
-    `<!-- Gerado pelo ez-ai a partir do pacote ${pacote}, componente ${componente}. Edite o pacote, não este bloco. -->`,
+    `<!-- ezproof:inicio ${nome} -->`,
+    `<!-- Gerado pelo ezproof a partir do pacote ${pacote}, componente ${componente}. Edite o pacote, não este bloco. -->`,
     '',
     corpo,
-    `<!-- ez-ai:fim ${nome} -->`,
+    `<!-- ezproof:fim ${nome} -->`,
   ].join('\n');
 }
 
@@ -78,15 +78,15 @@ function lerBlocos(linhas: readonly string[]): { blocos: Map<string, BlocoLido> 
       });
       aberto = undefined;
     } else {
-      return { erro: `marcador do ez-ai não reconhecido na linha ${i + 1}.` };
+      return { erro: `marcador do ezproof não reconhecido na linha ${i + 1}.` };
     }
   }
   if (aberto) return { erro: `o bloco "${aberto.name}" não foi fechado.` };
   return { blocos };
 }
 
-/** O texto sem os blocos que o ez-ai gerou (usado pelo `import`, para não importar de volta o que ele mesmo escreveu). */
-export function semBlocosDoEzAi(texto: string): string {
+/** O texto sem os blocos que o ezproof gerou (usado pelo `import`, para não importar de volta o que ele mesmo escreveu). */
+export function semBlocosDoEzProof(texto: string): string {
   const linhas = texto.replace(/\r\n/gu, '\n').split('\n');
   const lido = lerBlocos(linhas);
   if ('erro' in lido) return texto;

@@ -1,4 +1,4 @@
-// Spec-Driven Development no ez-ai (ADR-0046). Funções puras, sem I/O: nota de qualidade da spec (rubrica objetiva e
+// Spec-Driven Development no ezproof (ADR-0046). Funções puras, sem I/O: nota de qualidade da spec (rubrica objetiva e
 // reproduzível, sem modelo de IA), perguntas de clarificação geradas das lacunas e rastreabilidade entre critérios de
 // aceite (AC-n), plano técnico, tarefas e testes. Mesmo texto e mesma configuração dão sempre a mesma nota.
 import type { ModoDeWorkflow } from './modos.js';
