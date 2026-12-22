@@ -33,7 +33,7 @@ Calibrada na Sprint 27 com pedidos propositalmente vagos (antes todos tiravam 10
 
 | Modo | Mínimo padrão | Artefatos |
 |---|---|---|
-| `light` | 85 | spec curta; plano e tarefas podem caber em poucas linhas da própria spec |
+| `light` | 85 | spec curta (objetivo, 1 a 3 AC e testes previstos citando cada AC); plano e tarefas podem caber em poucas linhas da própria spec |
 | `medium` | 85 | spec, plano e tarefas |
 | `complex` | 85 | spec, plano e tarefas, com revisão de documentação (E2) |
 

@@ -65,7 +65,7 @@ describe('nota da spec (AC-1, AC-2)', () => {
 });
 
 describe('clarificação por modo (AC-3)', () => {
-  it('AC-3 o mínimo muda com o modo e esgotadas as rodadas escala ao humano', () => {
+  it('AC-3 o mínimo padrão é 85 em todos os modos e esgotadas as rodadas escala ao humano', () => {
     expect(clarificar(BOA, 'complex', SPEC_PADRAO, 1).veredicto).toBe('satisfatoria');
     expect(clarificar(RUIM, 'light', SPEC_PADRAO, 1).veredicto).toBe('perguntar');
     expect(clarificar(RUIM, 'light', SPEC_PADRAO, 3).veredicto).toBe('escalar');

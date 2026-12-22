@@ -20,7 +20,7 @@ O desenvolvimento parte de uma **spec versionada no repositório** (nunca em pas
 2. **Clarificação antes do G1.** Rode `ez-ai workflow clarify <item>` (ou `ez_clarificar`). Ele dá uma nota de 0 a 100 por rubrica objetiva (mesma spec, mesma nota) e, abaixo do mínimo do modo, devolve perguntas. **Faça as perguntas à pessoa**, grave as respostas na spec e rode de novo, até a nota ficar satisfatória. Mínimos padrão: 85 em todos os modos (`light`, `medium` e `complex`; configuráveis em `.harness/workflow.json`, chave `spec`). Esgotadas as rodadas (`maxRounds`, padrão 3) sem chegar ao mínimo, pare e leve o impasse à pessoa: replanejar, reduzir o escopo ou baixar o mínimo. O G1 é recusado enquanto a nota estiver abaixo do mínimo.
 3. **Plano e tarefas** só depois da nota satisfatória; todo AC aparece no plano e em ao menos uma tarefa.
 4. **Rastreabilidade na E3:** cada teste cita o AC que prova (no nome do teste ou em comentário) e cada commit cita no corpo `Spec: <item>/AC-n`. `ez-ai workflow trace <item>` falha se um AC não tem plano, tarefa ou teste, e antes do G2 ele precisa passar.
-5. **Por modo:** `light` usa spec curta (objetivo e 1 a 3 AC, plano e tarefas podem ser poucas linhas no próprio `spec.md`; os AC e a nota continuam valendo); `medium` e `complex` usam os três arquivos.
+5. **Por modo:** `light` usa spec curta (objetivo, 1 a 3 AC e "Testes previstos" citando cada AC (sem essa seção a nota fica abaixo de 85), plano e tarefas podem ser poucas linhas no próprio `spec.md`; os AC e a nota continuam valendo); `medium` e `complex` usam os três arquivos.
 
 ## Commits coautorados pela LLM
 

@@ -205,7 +205,6 @@ Guardrails do [ADR-0017](../adr/0017-propriedade-de-pacotes-por-identidade-githu
 Spec v0: muda livremente até a F6, quando vira o schema do pacote de workflow.
 
 ## Em aberto
-- Nome e local do agente da E0 (definido: `analista-de-contexto`, ADR-0056).
 - Implementação da captura de tokens nos adapters (F3) e no Copilot coding agent na nuvem, sem forma documentada.
 - Formato da configuração de customização (F1/F6), incluindo modelo por etapa e caminhos do índice e do registro de encerramento.
 - Enforcement dos gates por hook e CI (F4).
