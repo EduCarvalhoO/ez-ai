@@ -202,7 +202,7 @@ export async function voltarVersao(ctx: Contexto, o: OpcoesDeRollback): Promise<
       code: 1,
       output: [],
       erros: [
-        `${e(o.nome)}: a vers?o ${e(alvo)} usa o nome antigo do comando (ez-ai) e trava o projeto. A menor vers?o aceita ? ${e(minima)}.`,
+        `${e(o.nome)}: a versão ${e(alvo)} usa o nome antigo do comando (ez-ai) e trava o projeto. A menor versão aceita é ${e(minima)}.`,
       ],
     };
   }

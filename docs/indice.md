@@ -114,3 +114,4 @@
 | [adr/0058-pacotes-fora-do-git-do-cliente-e-configuracao-em-yaml.md](adr/0058-pacotes-fora-do-git-do-cliente-e-configuracao-em-yaml.md) | ADR-0058: Pacotes fora do Git do cliente e configuração em YAML |
 | [guias/configuracao-em-yaml-e-pacotes-fora-do-git.md](guias/configuracao-em-yaml-e-pacotes-fora-do-git.md) | Quais arquivos do EZProof ficam no Git do cliente, como baixar pacotes (install, ensure), notas de versão, rollback, migrate e CI |
 | [adr/0059-nome-do-produto-ezproof.md](adr/0059-nome-do-produto-ezproof.md) | ADR-0059: o produto se chama EZProof; o que foi renomeado e o que ficou |
+| [adr/0060-aprovacao-de-pacote-so-por-pessoa.md](adr/0060-aprovacao-de-pacote-so-por-pessoa.md) | ADR-0060: `--approve` e `--accept-permissions` só com terminal real e frase de confirmação |

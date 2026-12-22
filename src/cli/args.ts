@@ -56,7 +56,7 @@ export const USO = [
   '  install [--force] [--accept-permissions]',
   '                                        baixa os pacotes que faltam, exatamente como o lockfile trava (commit e hash conferidos); pacote e arquivos projetados ficam fora do Git',
   '  ensure                                confere se os pacotes do lockfile estão baixados (sem rede); sai com erro e o passo a passo se faltar',
-  '  rollback <login/pacote> [--to <versão>] [--accept-permissions]',
+  '  rollback <login/pacote> [--to <versão>]',
   '                                        sem --to lista as versões publicadas; com --to volta o pacote àquela versão (fixa na configuração) mostrando as notas de versão',
   '  migrate                               passa o projeto para os arquivos novos (.harness/ezproof.yaml, ezproof.policy.yaml, ezproof.lock.json), cria o bloco do .gitignore e diz o que tirar do Git',
   '  hook session-start | session-end | ensure [--session]      chamado pelos hooks do ambiente (ensure = confere e baixa os pacotes antes do pedido, e bloqueia se não conseguir): envia o log ao hub, grava o consumo da sessão, atualiza os oficiais e lembra do login; nunca trava a sessão',

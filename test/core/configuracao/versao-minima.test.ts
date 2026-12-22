@@ -3,8 +3,8 @@ import { tagsPermitidas, versaoMinimaDe } from '../../../src/core/configuracao/o
 
 const OFICIAL = 'https://github.com/EduCarvalhoO/workflow-feature';
 
-describe('vers?o m?nima dos pacotes oficiais (ADR-0059)', () => {
-  it('o workflow-feature s? aceita tags a partir da 0.12.0, sem diferenciar caixa da URL', () => {
+describe('versão mínima dos pacotes oficiais (ADR-0059)', () => {
+  it('o workflow-feature só aceita tags a partir da 0.12.0, sem diferenciar caixa da URL', () => {
     expect(versaoMinimaDe(OFICIAL)).toBe('0.12.0');
     expect(tagsPermitidas(OFICIAL, ['v0.10.0', 'v0.11.0', 'v0.12.0', 'v0.13.1', 'v1.0.0'])).toEqual([
       'v0.12.0',
