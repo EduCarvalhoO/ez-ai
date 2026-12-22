@@ -11,6 +11,8 @@ O nome ez-ai foi escolhido em 2026-11-05 sem busca de marca. Em 2026-12-22 o Edu
 - Não renomeados neste PR (dependem da conta do Eduardo no GitHub): repositórios `ez-ai`, `ez-ai-catalogo`, `ez-ai-empresa` e URLs/identidades de assinatura (Sigstore) e ORIGENS_OFICIAIS que os citam. Passo a passo à parte.
 - Projetos que já usam os arquivos `ez-ai.*` precisam renomeá-los para `ezproof.*` (o produto não foi publicado; só o ambiente de teste do Eduardo é afetado).
 
+- **Vers?o m?nima dos pacotes oficiais:** o `workflow-feature` at? a 0.11.0 chama `ez-ai` nos hooks; o `ezproof` ignora tags abaixo de 0.12.0 desse pacote (`VERSAO_MINIMA_DOS_OFICIAIS`) e o `rollback --to` abaixo disso ? recusado com mensagem clara. Um lockfile que j? trava a 0.11.0 s? sai dela com `ezproof update`.
+
 ## Alternativas
 | Opção | Prós | Contras |
 |---|---|---|
