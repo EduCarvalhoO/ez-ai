@@ -1,6 +1,6 @@
 # workflow-feature
 
-Pacote oficial do [ez-ai](https://github.com/educarvalhoo/ez-ai): workflow de feature com gates (ficha, revisão da documentação, execução, revisão de código e entrega), quatro agentes (cartógrafo, arquiteto, implementador, revisor), a instrução do fluxo e sete skills: `registrar-etapa`, `revisao-de-pr` (com checklist em `references/`), `depuracao-estruturada`, `gotchas-do-projeto`, `linguagem-natural` (pedidos em português viram as ferramentas `ez_*` do servidor `ez-ai mcp serve`), `pacotes-da-empresa` (leva uma skill ou agente seu para os pacotes da empresa, conferindo o padrão) e `ajuda-ez-ai` (como configurar o ez-ai sem o manual).
+Pacote oficial do [ez-ai](https://github.com/educarvalhoo/ez-ai): workflow de feature com gates (ficha, revisão da documentação, execução, revisão de código e entrega), quatro agentes (analista de contexto, arquiteto, implementador, revisor), a instrução do fluxo e sete skills: `registrar-etapa`, `revisao-de-pr` (com checklist em `references/`), `depuracao-estruturada`, `gotchas-do-projeto`, `linguagem-natural` (pedidos em português viram as ferramentas `ez_*` do servidor `ez-ai mcp serve`), `pacotes-da-empresa` (leva uma skill ou agente seu para os pacotes da empresa, conferindo o padrão) e `ajuda-ez-ai` (como configurar o ez-ai sem o manual).
 
 ## Instalar
 

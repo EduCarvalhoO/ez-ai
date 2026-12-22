@@ -40,7 +40,7 @@ Abra `claude` na pasta `ez-ai-prova`. Marque cada linha:
 
 | Comando no Claude Code | Deve mostrar | Resultado |
 |---|---|---|
-| `/agents` | `educarvalhoo-workflow-feature-arquiteto-…`, `-cartografo-…`, `-implementador-…`, `-revisor-…` | ☐ |
+| `/agents` | `educarvalhoo-workflow-feature-arquiteto-…`, `-analista-de-contexto-…`, `-implementador-…`, `-revisor-…` | ☐ |
 | `/hooks` | evento `PreToolUse` com `node …/barrar.mjs` | ☐ |
 | `/mcp` | servidor `educarvalhoo-guardas-de-teste-base-…` (aprove-o quando o Claude Code pedir; deve ficar conectado) | ☐ |
 | `/memory` (ou pergunte "quais regras você carregou?") | a regra `educarvalhoo-workflow-feature-workflow-…` | ☐ |
@@ -55,7 +55,7 @@ Abra a mesma pasta no VS Code com o Copilot Chat ligado.
 
 | Onde | Deve mostrar | Resultado |
 |---|---|---|
-| Chat > seletor de agentes | os quatro agentes `…-arquiteto`, `-cartografo`, `-implementador`, `-revisor` | ☐ |
+| Chat > seletor de agentes | os quatro agentes `…-arquiteto`, `-analista-de-contexto`, `-implementador`, `-revisor` | ☐ |
 | Chat > Configurar > Instructions | `…-workflow-….instructions.md` com `applyTo: "**"` | ☐ |
 | Pergunte no chat "como registro uma etapa do workflow?" | resposta citando `ez-ai workflow step` | ☐ |
 

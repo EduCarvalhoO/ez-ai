@@ -33,11 +33,11 @@ Calibrada na Sprint 27 com pedidos propositalmente vagos (antes todos tiravam 10
 
 | Modo | Mínimo padrão | Artefatos |
 |---|---|---|
-| `light` | 60 | spec curta; plano e tarefas podem caber em poucas linhas da própria spec |
-| `medium` | 75 | spec, plano e tarefas |
+| `light` | 85 | spec curta; plano e tarefas podem caber em poucas linhas da própria spec |
+| `medium` | 85 | spec, plano e tarefas |
 | `complex` | 85 | spec, plano e tarefas, com revisão de documentação (E2) |
 
-Configuração em `.harness/workflow.json`: `"spec": { "minScore": { "light": 60, "medium": 75, "complex": 85 }, "maxRounds": 3, "required": false }`. Campo desconhecido é recusado.
+Configuração em `.harness/workflow.json`: `"spec": { "minScore": { "light": 85, "medium": 85, "complex": 85 }, "maxRounds": 3, "required": false }`. Campo desconhecido é recusado.
 
 ### Trava do G1
 Registrar `G1 verified` é recusado se `specs/<item>/spec.md` existe com nota abaixo do mínimo do modo, ou se `spec.required` é verdadeiro e a spec não existe. Sem spec e sem `required`, o G1 segue como antes (compatibilidade).
