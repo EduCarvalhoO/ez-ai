@@ -27,6 +27,7 @@ export const ORIGENS_OFICIAIS: readonly string[] = [
   'https://github.com/educarvalhoo/policy-soc2',
   // Regras de norma pagas: os repositórios são privados e a cópia vem do servidor de licenças (ADR-0061). Estar aqui
   // exige também o host em `trustedHosts` (o `setup` o declara) e a assinatura conferida contra o repositório original.
+  `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-owasp-agentic`,
   `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-iso27001`,
   `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-soc2`,
 ];

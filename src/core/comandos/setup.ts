@@ -22,7 +22,7 @@ export const PACOTE_PRINCIPAL = 'https://github.com/educarvalhoo/workflow-featur
 
 /** Pacotes de norma que o setup instala com `--with` (nome curto → origem oficial). */
 export const PACOTES_DE_NORMA: Readonly<Record<string, string>> = {
-  'policy-owasp-agentic': 'https://github.com/educarvalhoo/policy-owasp-agentic',
+  'policy-owasp-agentic': `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-owasp-agentic`,
   // ISO 27001 e SOC 2 são pagas: os repositórios são privados e a cópia vem do espelho do servidor de licenças (ADR-0061).
   'policy-iso27001': `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-iso27001`,
   'policy-soc2': `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-soc2`,

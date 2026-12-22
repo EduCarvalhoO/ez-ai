@@ -27,3 +27,7 @@ Os repositórios `policy-iso27001` e `policy-soc2` ficaram privados em 2026-12-2
 
 ## Verificação
 Cliente: `test/plataforma/git-licenca.test.ts` (licença só para o host do servidor; token malformado não vai), `test/cli/automacao.test.ts` (setup com espelho). Servidor (repositório privado): `test/servidor-de-licencas/espelho.test.ts`, com Git de verdade: lista tags, busca o commit, protocolo v2, 401 sem licença, 403 sem o recurso, 404 para escrita e para repositório fora da lista.
+
+## Atualização (2026-12-22, mesmo dia)
+
+O Eduardo decidiu fechar também policy-owasp-agentic: ele passa a ser entregue pelo mesmo espelho e exige licença, como o ISO 27001 e o SOC 2. O catálogo público deixa de listar os três; a instalação é por `ezproof setup --with`.
