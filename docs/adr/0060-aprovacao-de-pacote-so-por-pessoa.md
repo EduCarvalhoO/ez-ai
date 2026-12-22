@@ -17,3 +17,9 @@ No teste do pacote oficial (2026-12-22) o `apply --approve <id>` gravou a aprova
 
 ## Consequências
 Automação que usava `--approve` ou `--accept-permissions` sem terminal para de funcionar (era o risco que se queria fechar). O pacote `workflow-feature` oficial já vem liberado e o `autoUpdate` não usa as flags. Fora do escopo: `rollback` (a CLI não aceita `--accept-permissions` nele) e o MCP (não instala pacote).
+
+## Limites conhecidos (revisão Opus do PR #187)
+- É barreira, não prova: quem tem shell e Node pode importar a API interna ou editar o lockfile à mão (como no ADR-0048). A garantia final é a revisão do lockfile no CI.
+- `--accept-permissions` só checa aumento de permissão de pacote já travado; `remove` + `add` de origem não oficial contorna (anterior a este ADR, risco aceito por ora).
+- A pergunta mostra os itens e avisa das permissões, mas a versão é resolvida depois da resposta; confira com `ezproof plan --details` antes.
+- A auditoria ainda não grava o canal (terminal) nem os ids aprovados; fica como melhoria.

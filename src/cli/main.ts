@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { escaparInvisiveis } from '../core/seguranca/caminhos.js';
 import { fileURLToPath } from 'node:url';
 import { adapterAgentsMd } from '../adapters/agents-md/index.js';
 import { adapterGeminiCli } from '../adapters/gemini-cli/index.js';
@@ -308,7 +309,7 @@ export async function main(
       return resultado.code;
     }
     const ctx = await deps.criarContexto(lido.project);
-    const semPessoa = await exigirPessoaParaAprovar(lido, deps);
+    const semPessoa = await exigirPessoaParaAprovar(lido, ctx, deps);
     if (semPessoa !== undefined) {
       for (const l of semPessoa.erros) saidas.stderr(`${l}\n`);
       return semPessoa.code;
@@ -372,14 +373,18 @@ const USO_DO_WORKFLOW = [
 ];
 
 /** Pergunta no terminal real, só quando há um: stdin e stderr TTY. Senão `undefined` (agente, pipe, CI). */
-function perguntarNoTerminalReal(): PerguntarNoTerminal | undefined {
-  if (process.stdin.isTTY !== true || process.stderr.isTTY !== true) return undefined;
+export function perguntarNoTerminalReal(
+  entrada: NodeJS.ReadStream = process.stdin,
+  saida: NodeJS.WriteStream = process.stderr,
+): PerguntarNoTerminal | undefined {
+  if (entrada.isTTY !== true || saida.isTTY !== true) return undefined;
   return (pergunta) =>
     new Promise((resolver) => {
-      const rl = createInterface({ input: process.stdin, output: process.stderr, terminal: true });
+      const rl = createInterface({ input: entrada, output: saida, terminal: true });
       rl.question(pergunta, (linha) => {
-        rl.close();
+        // Resolve antes de fechar: o close() emite 'close' na hora e resolveria como "sem resposta".
         resolver(linha);
+        rl.close();
       });
       rl.once('close', () => resolver(undefined));
     });
@@ -387,32 +392,46 @@ function perguntarNoTerminalReal(): PerguntarNoTerminal | undefined {
 
 const COMANDOS_QUE_APROVAM: ReadonlySet<string> = new Set(['setup', 'apply', 'update', 'install']);
 
+/** Frase em minúsculas, sem acento e com espaços simples, para comparar a confirmação digitada. */
+function normalizarFrase(texto: string): string {
+  return texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
 /**
  * Aprovar item de aprovação própria (`--approve`) ou permissão nova (`--accept-permissions`) é decisão de pessoa
- * (ADR-0060): sem terminal real (agente, pipe, CI) recusa; com terminal, a pessoa digita a frase de confirmação.
- * `--dry-run` não grava nada e passa. Quem já tem a aprovação no lockfile (clone do colega) não usa as flags.
+ * (ADR-0060): sem terminal real (agente, pipe, CI) ou com ator agente/CI recusa; com terminal, a pessoa digita a frase
+ * de confirmação. `--dry-run` não grava nada e passa. Quem já tem a aprovação no lockfile (clone do colega) não usa as flags.
  */
-async function exigirPessoaParaAprovar(a: Argumentos, deps: Dependencias): Promise<ResultadoDoComando | undefined> {
+async function exigirPessoaParaAprovar(
+  a: Argumentos,
+  ctx: Contexto,
+  deps: Dependencias,
+): Promise<ResultadoDoComando | undefined> {
   if ((a.approve.length === 0 && !a.acceptPermissions) || a.dryRun || !COMANDOS_QUE_APROVAM.has(a.command))
     return undefined;
   const perguntar =
     deps.perguntarNoTerminal === undefined ? perguntarNoTerminalReal() : (deps.perguntarNoTerminal ?? undefined);
-  const frase = a.approve.length > 0 ? `aprovar ${a.approve.length}` : 'aprovar permissoes';
-  if (perguntar === undefined) {
+  if (perguntar === undefined || ctx.tipoDeAtor !== 'human') {
     return {
       code: 1,
       output: [],
       erros: [
         'ezproof: aprovar permissões ou itens de aprovação própria é decisão de pessoa e precisa de um terminal real (agente, pipe e CI não aprovam).',
-        'Abra o terminal, entre na pasta do projeto, rode o mesmo comando e digite a frase de confirmação. Nada foi gravado.',
+        'Abra o PowerShell ou o Windows Terminal, entre na pasta do projeto, rode o mesmo comando e digite a frase de confirmação. Nada foi gravado.',
       ],
     };
   }
-  const itens = a.approve.length > 0 ? a.approve.map((i) => `\n  - ${i}`).join('') : ' as permissões novas da versão';
+  const ids = [...new Set(a.approve)];
+  const partes = [...(ids.length > 0 ? [`${ids.length}`] : []), ...(a.acceptPermissions ? ['permissoes'] : [])];
+  const frase = `aprovar ${partes.join(' e ')}`;
+  const lista = [
+    ...ids.map((i) => `\n  - item de aprovação própria: ${escaparInvisiveis(i)}`),
+    ...(a.acceptPermissions ? ['\n  - as permissões novas da versão que for resolvida'] : []),
+  ].join('');
   const resposta = await perguntar(
-    `Você vai aprovar:${itens}\nConfira com \`ezproof plan --details\`. Para aprovar, digite "${frase}": `,
+    `Você vai aprovar:${lista}\nConfira com \`ezproof plan --details\`. Para aprovar, digite "${frase}": `,
   );
-  if (resposta?.trim() !== frase) {
+  if (resposta === undefined || normalizarFrase(resposta) !== frase) {
     return { code: 1, output: [], erros: ['ezproof: aprovação não confirmada. Nada foi gravado.'] };
   }
   return undefined;
