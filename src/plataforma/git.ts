@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { PADRAO_HOST } from '../core/configuracao/hosts.js';
+import { HOST_DO_ESPELHO_OFICIAL, PADRAO_HOST } from '../core/configuracao/hosts.js';
 import type { Git } from '../core/portas/index.js';
 import { escaparInvisiveis } from '../core/seguranca/caminhos.js';
 import { lerArquivoDaLicenca, pastaDoEzProof } from './licenca.js';
@@ -156,6 +156,34 @@ export function mensagemDeFalhaDoGit(stderr: string): string {
   return 'o git falhou ao acessar o repositório (rede, login, repositório ou versão inexistente); confira a origem e a tag.';
 }
 
+/**
+ * Texto do erro quando o pacote vem do espelho do servidor de licenças (ADR-0061). O git escreve coisas diferentes para
+ * cada resposta do servidor (401 vira "could not read Username"; 402, 403, 429 e 5xx viram "returned error: NNN"), então
+ * cada caso ganha o seu texto. `undefined` quando o erro não é do espelho.
+ */
+export function mensagemDoEspelho(
+  stderr: string,
+  { comLicenca, doEspelho }: { readonly comLicenca: boolean; readonly doEspelho: boolean },
+): string | undefined {
+  if (!doEspelho) return undefined;
+  const codigo = /returned error: (\d{3})/.exec(stderr)?.[1];
+  const semLogin = /could not read (?:Username|Password)|terminal prompts disabled|Authentication failed/i.test(stderr);
+  if (codigo === '402') {
+    return 'o servidor de licenças diz que a conta está suspensa ou sem pagamento em dia. Fale com o suporte.';
+  }
+  if (codigo === '429') return 'o servidor de licenças recebeu pedidos demais; espere um minuto e tente de novo.';
+  if (codigo?.startsWith('5')) {
+    return 'o servidor de licenças está com problema agora (erro do servidor); tente de novo em alguns minutos.';
+  }
+  if (!comLicenca && (semLogin || codigo === '401' || codigo === '403')) {
+    return 'este pacote vem do servidor de licenças e esta máquina não tem licença ativada para ele. Rode "ezproof license activate" (veja "ezproof license status").';
+  }
+  if (comLicenca && (semLogin || codigo === '401' || codigo === '403')) {
+    return 'o servidor de licenças recusou a licença desta máquina (vencida, desativada ou plano sem as regras de norma). Rode "ezproof license status" e, se preciso, "ezproof license renew".';
+  }
+  return undefined;
+}
+
 const TOKEN_DE_LICENCA = /^[A-Za-z0-9._~+/=-]{10,4096}$/;
 
 /**
@@ -217,14 +245,11 @@ export const executorDoSistema: ExecutorDeGit = async (argumentos, cwd, binario,
     const ausente = typeof erro === 'object' && erro !== null && 'code' in erro && erro.code === 'ENOENT';
     const stderr =
       typeof erro === 'object' && erro !== null && 'stderr' in erro ? String((erro as { stderr: unknown }).stderr) : '';
-    const recusada =
-      comLicenca && /Authentication failed|HTTP 40[13]|error: 40[13]|returned error: 40[13]/i.test(stderr);
+    const doEspelho = argumentos.some((a) => a.startsWith(`https://${HOST_DO_ESPELHO_OFICIAL}/`));
     throw new Error(
       ausente
         ? 'git não encontrado no PATH; instale o Git para resolver pacotes do GitHub.'
-        : recusada
-          ? 'o servidor de licenças recusou a licença desta máquina (vencida, desativada ou sem este recurso). Rode "ezproof license status" e, se preciso, "ezproof license renew".'
-          : mensagemDeFalhaDoGit(stderr),
+        : (mensagemDoEspelho(stderr, { comLicenca, doEspelho }) ?? mensagemDeFalhaDoGit(stderr)),
     );
   }
 };

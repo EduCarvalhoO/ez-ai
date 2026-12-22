@@ -101,43 +101,152 @@ describe('setup e pacotes oficiais (ADR-0052)', () => {
     ).toContain('desconhecido');
   });
 
-  it('setup --with policy-soc2 usa o espelho do servidor de licenças e declara o host (ADR-0061)', async () => {
+  describe('setup --with policy-soc2 pelo espelho do servidor de licenças (ADR-0061)', () => {
     const espelho = 'https://licencas.ezproof.com.br/educarvalhoo/policy-soc2';
     const original = 'https://github.com/educarvalhoo/policy-soc2';
-    const regra = JSON.stringify({
-      manifestVersion: 0,
-      name: 'educarvalhoo/policy-soc2',
-      version: '0.1.0',
-      description: 'Regras SOC 2',
-      license: 'MIT',
-      repository: original,
-      components: [{ id: 'soc2', type: 'instruction', file: 'instrucoes/s.md' }],
-    });
-    const c: Contexto = {
+    const assinatura = {
+      identity: `${original}/.github/workflows/release-assinada.yml@refs/tags/v0.1.0`,
+      issuer: 'https://token.actions.githubusercontent.com',
+    };
+    const manifestoDoEspelho = (extra: Record<string, unknown> = {}) =>
+      JSON.stringify({
+        manifestVersion: 0,
+        name: 'educarvalhoo/policy-soc2',
+        version: '0.1.0',
+        description: 'Regras SOC 2',
+        license: 'MIT',
+        repository: original,
+        components: [{ id: 'soc2', type: 'instruction', file: 'instrucoes/s.md' }],
+        ...extra,
+      });
+    const projeto = (
+      arquivos: Record<string, string>,
+      verificador: { verificar: () => Promise<{ ok: true } | { ok: false; reason: string }> } | null,
+    ): Contexto => ({
       ...contexto(),
       git: gitEmMemoria({
         ...repos,
-        [espelho]: {
-          tags: { 'v0.1.0': SHA },
-          commits: { [SHA]: { 'harness-package.json': regra, 'instrucoes/s.md': 's' } },
-        },
+        [espelho]: { tags: { 'v0.1.0': SHA }, commits: { [SHA]: { 'instrucoes/s.md': 's', ...arquivos } } },
       }),
-    };
-    const r = await configurarProjeto(c, { with: ['policy-soc2'], acceptPermissions: false, dryRun: false });
-    expect(r.code, r.erros.join('\n')).toBe(0);
-    expect(r.output.join('\n')).toContain('licencas.ezproof.com.br');
-    const cfg = validarConfiguracao(await c.arquivos.read('.harness/config.json'));
-    expect(cfg.ok && cfg.valor.trustedHosts).toEqual([
-      { host: 'licencas.ezproof.com.br', kind: 'mirror', mirrorOf: 'github.com' },
-    ]);
-    expect(cfg.ok && cfg.valor.packages.map((p) => p.name).sort()).toEqual([
-      'educarvalhoo/policy-soc2',
-      'educarvalhoo/workflow-feature',
-    ]);
-    // O pacote vindo do espelho oficial conta como oficial (a atualização automática o acompanha).
-    expect(cfg.ok && nomesOficiais(cfg.valor)).toContain('educarvalhoo/policy-soc2');
-  });
+      ...(verificador ? { verificador } : {}),
+    });
+    const aprovado = { verificar: async () => ({ ok: true as const }) };
 
+    it('com assinatura conferida contra o repositório original: instala, declara o host e conta como oficial', async () => {
+      const c = projeto(
+        {
+          'harness-package.json': manifestoDoEspelho({ signature: assinatura }),
+          'harness-package.sigstore.json': '{}',
+        },
+        aprovado,
+      );
+      const r = await configurarProjeto(c, { with: ['policy-soc2'], acceptPermissions: false, dryRun: false });
+      expect(r.code, r.erros.join('\n')).toBe(0);
+      expect(r.output.join('\n')).toContain('licencas.ezproof.com.br');
+      const cfg = validarConfiguracao(await c.arquivos.read('.harness/config.json'));
+      expect(cfg.ok && cfg.valor.trustedHosts).toEqual([
+        { host: 'licencas.ezproof.com.br', kind: 'mirror', mirrorOf: 'github.com' },
+      ]);
+      expect(cfg.ok && cfg.valor.packages.map((p) => p.name).sort()).toEqual([
+        'educarvalhoo/policy-soc2',
+        'educarvalhoo/workflow-feature',
+      ]);
+      expect(cfg.ok && nomesOficiais(cfg.valor)).toContain('educarvalhoo/policy-soc2');
+    });
+
+    it('espelho que serve o pacote SEM assinatura é recusado, mesmo sem minTrust', async () => {
+      const c = projeto({ 'harness-package.json': manifestoDoEspelho() }, aprovado);
+      const r = await configurarProjeto(c, { with: ['policy-soc2'], acceptPermissions: false, dryRun: false });
+      expect(r.code).toBe(1);
+      expect(r.erros.join('\n')).toContain('precisa de assinatura conferida contra o repositório original');
+    });
+
+    it('assinatura declarada mas sem o arquivo do bundle, ou recusada pelo verificador, é recusada', async () => {
+      const semBundle = projeto({ 'harness-package.json': manifestoDoEspelho({ signature: assinatura }) }, aprovado);
+      expect(
+        (await configurarProjeto(semBundle, { with: ['policy-soc2'], acceptPermissions: false, dryRun: false })).code,
+      ).toBe(1);
+      const recusada = projeto(
+        {
+          'harness-package.json': manifestoDoEspelho({ signature: assinatura }),
+          'harness-package.sigstore.json': '{}',
+        },
+        { verificar: async () => ({ ok: false as const, reason: 'identidade diferente' }) },
+      );
+      const r = await configurarProjeto(recusada, { with: ['policy-soc2'], acceptPermissions: false, dryRun: false });
+      expect(r.code).toBe(1);
+      expect(r.erros.join('\n')).toContain('assinatura recusada');
+    });
+
+    it('assinatura de OUTRO repositório é recusada (o espelho não vira assinante)', async () => {
+      const outra = {
+        ...assinatura,
+        identity: 'https://github.com/invasor/policy-soc2/.github/workflows/release-assinada.yml@refs/tags/v0.1.0',
+      };
+      const c = projeto(
+        { 'harness-package.json': manifestoDoEspelho({ signature: outra }), 'harness-package.sigstore.json': '{}' },
+        aprovado,
+      );
+      expect(
+        (await configurarProjeto(c, { with: ['policy-soc2'], acceptPermissions: false, dryRun: false })).code,
+      ).toBe(1);
+    });
+
+    it('quem instalou pela URL antiga do GitHub recebe o passo de migração e nada é gravado', async () => {
+      const c = projeto(
+        {
+          'harness-package.json': manifestoDoEspelho({ signature: assinatura }),
+          'harness-package.sigstore.json': '{}',
+        },
+        aprovado,
+      );
+      await init(c, { dryRun: false });
+      const cfg = validarConfiguracao(await c.arquivos.read('.harness/config.json'));
+      expect(cfg.ok).toBe(true);
+      if (!cfg.ok) return;
+      await c.arquivos.gravar(
+        '.harness/config.json',
+        serializarConfiguracao({
+          ...cfg.valor,
+          packages: [
+            ...cfg.valor.packages,
+            {
+              name: 'educarvalhoo/policy-soc2',
+              login: 'educarvalhoo',
+              package: 'policy-soc2',
+              source: { type: 'github', url: original, login: 'educarvalhoo' },
+              version: '>=0.1.0 <1.0.0',
+            },
+          ],
+        }),
+      );
+      const antes = await c.arquivos.read('.harness/config.json');
+      const r = await configurarProjeto(c, { with: ['policy-soc2'], acceptPermissions: false, dryRun: false });
+      expect(r.code).toBe(1);
+      expect(r.erros.join('\n')).toContain('ezproof remove educarvalhoo/policy-soc2');
+      expect(await c.arquivos.read('.harness/config.json')).toBe(antes);
+    });
+
+    it('host do espelho já declarado de outro jeito (GHES) é recusado', async () => {
+      const c = projeto(
+        {
+          'harness-package.json': manifestoDoEspelho({ signature: assinatura }),
+          'harness-package.sigstore.json': '{}',
+        },
+        aprovado,
+      );
+      await init(c, { dryRun: false });
+      const cfg = validarConfiguracao(await c.arquivos.read('.harness/config.json'));
+      if (!cfg.ok) throw new Error('config inválida');
+      await c.arquivos.gravar(
+        '.harness/config.json',
+        serializarConfiguracao({ ...cfg.valor, trustedHosts: [{ host: 'licencas.ezproof.com.br', kind: 'ghes' }] }),
+      );
+      const r = await configurarProjeto(c, { with: ['policy-soc2'], acceptPermissions: false, dryRun: false });
+      expect(r.code).toBe(1);
+      expect(r.erros.join('\n')).toContain('de outro jeito');
+    });
+  });
   it('atualização automática recusa pacote sem assinatura e só avisa', async () => {
     const c = contexto();
     await configurarProjeto(c, { with: [], acceptPermissions: false, dryRun: false });

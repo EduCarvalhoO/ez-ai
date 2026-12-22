@@ -55,9 +55,11 @@ Os comandos pagos param **antes** de tocar no projeto e dizem como ativar. O env
 
 ## Regras ISO 27001 e SOC 2 (espelho do servidor de licenças)
 
-Os repositórios policy-iso27001 e policy-soc2 são privados. Com a licença ativa (ezproof license status mostra álida), instale assim, na pasta do projeto:
+Os repositórios `policy-iso27001` e `policy-soc2` são privados. Com a licença ativa (`ezproof license status` mostra `válida`), instale assim, na pasta do projeto:
 
 1. `ezproof setup --with policy-iso27001,policy-soc2`
 2. Resultado esperado: a saída diz `declarado em trustedHosts: licencas.ezproof.com.br` e `ezproof list` mostra os dois pacotes com assinatura verificada.
 
 Se aparecer `o servidor de licenças recusou a licença desta máquina`, rode `ezproof license status` e depois `ezproof license renew`. Sem licença, o comando explica como obtê-la. A licença só é enviada ao servidor em que foi ativada, nunca ao GitHub (ADR-0061).
+
+Limites a conhecer: (1) clone novo e CI instalam os pacotes pelo mesmo espelho, então cada máquina (inclusive runner de CI) precisa de licença ativada; runner efêmero gasta uma vaga por execução, por isso use cache dos pacotes ou uma máquina fixa de CI; (2) pacote do espelho só instala com assinatura verificada, mesmo sem minTrust; (3) git 2.31 ou mais novo (o envio da licença usa GIT_CONFIG_COUNT).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ambienteDaLicenca } from '../../src/plataforma/git.js';
+import { ambienteDaLicenca, mensagemDoEspelho } from '../../src/plataforma/git.js';
 
 const licenca = { token: 'ezl1.abcdefghijklmnop', servidor: 'https://licencas.ezproof.com.br' };
 const busca = ['fetch', '--quiet', '--', 'https://licencas.ezproof.com.br/educarvalhoo/policy-soc2', 'a'.repeat(40)];
@@ -33,5 +33,30 @@ describe('ambienteDaLicenca (licença como senha do espelho, ADR-0061)', () => {
 
   it('comandos sem URL (init, rev-list, cat-file) não recebem a licença', () => {
     expect(ambienteDaLicenca(['init', '--quiet'], licenca)).toEqual({});
+  });
+});
+
+describe('mensagemDoEspelho: o texto certo para cada resposta do servidor (ADR-0061)', () => {
+  const tem = { comLicenca: true, doEspelho: true };
+  const sem = { comLicenca: false, doEspelho: true };
+  const git401 = "fatal: could not read Username for 'https://licencas.ezproof.com.br': terminal prompts disabled";
+
+  it('401 com licença: licença recusada; sem licença: pede para ativar', () => {
+    expect(mensagemDoEspelho(git401, tem)).toContain('recusou a licença');
+    expect(mensagemDoEspelho(git401, sem)).toContain('ezproof license activate');
+  });
+
+  it('402, 403, 429 e 5xx têm texto próprio', () => {
+    const erro = (n: number) => `fatal: unable to access 'https://x/': The requested URL returned error: ${n}`;
+    expect(mensagemDoEspelho(erro(402), tem)).toContain('suspensa ou sem pagamento');
+    expect(mensagemDoEspelho(erro(403), tem)).toContain('plano sem as regras');
+    expect(mensagemDoEspelho(erro(429), tem)).toContain('pedidos demais');
+    expect(mensagemDoEspelho(erro(500), tem)).toContain('erro do servidor');
+    expect(mensagemDoEspelho(erro(503), tem)).toContain('erro do servidor');
+  });
+
+  it('fora do espelho, ou erro de rede, cai na mensagem geral do git', () => {
+    expect(mensagemDoEspelho(git401, { comLicenca: true, doEspelho: false })).toBeUndefined();
+    expect(mensagemDoEspelho('fatal: Could not resolve host: licencas.ezproof.com.br', tem)).toBeUndefined();
   });
 });

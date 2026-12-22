@@ -110,6 +110,28 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
   const config = await carregarConfiguracao(ctx.arquivos);
   if (!config.ok) return falha(...config.erros);
   // Catálogo oficial e atualização automática só entram se a pessoa ainda não escolheu outra coisa.
+  // Quem instalou as regras pela URL antiga do GitHub (repositório privado agora) não migra sozinho: dizer o passo,
+  // antes de gravar qualquer coisa.
+  for (const n of o.with) {
+    const origem = PACOTES_DE_NORMA[n] ?? '';
+    if (!usaOEspelhoOficial(origem)) continue;
+    const nome = `educarvalhoo/${n}`;
+    const instalado = config.valor.packages.find((p) => p.name === nome);
+    if (instalado && !(instalado.source.type === 'github' && usaOEspelhoOficial(instalado.source.url))) {
+      return falha(
+        `${nome} já está instalado pela origem antiga (o repositório do GitHub agora é privado). Na pasta do projeto, rode "ezproof remove ${nome}" e depois "ezproof setup --with ${n}" de novo.`,
+      );
+    }
+  }
+  const hostJaDeclarado = config.valor.trustedHosts.find((h) => h.host === HOST_DO_ESPELHO_OFICIAL);
+  if (
+    hostJaDeclarado !== undefined &&
+    (hostJaDeclarado.kind !== ESPELHO_OFICIAL.kind || hostJaDeclarado.mirrorOf !== ESPELHO_OFICIAL.mirrorOf)
+  ) {
+    return falha(
+      `trustedHosts já declara ${HOST_DO_ESPELHO_OFICIAL} de outro jeito (kind "${hostJaDeclarado.kind}"); ele precisa ser um espelho de github.com. Corrija em .harness/ezproof.yaml e rode o setup de novo.`,
+    );
+  }
   const precisaDoEspelho =
     o.with.some((n) => usaOEspelhoOficial(PACOTES_DE_NORMA[n] ?? '')) &&
     !config.valor.trustedHosts.some((h) => h.host === HOST_DO_ESPELHO_OFICIAL);
@@ -124,9 +146,11 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
     const valido = validarConfiguracao(texto);
     if (!valido.ok) return falha(...formatarErros(CAMINHO_DA_CONFIGURACAO, valido.erros));
     if (!o.dryRun) await ctx.arquivos.gravar(CAMINHO_DA_CONFIGURACAO, texto);
-    saida.push(
-      `${o.dryRun ? 'gravaria' : 'gravado'}: catálogo oficial e aviso de atualização dos pacotes oficiais (autoUpdate: notify)`,
-    );
+    if (!config.valor.catalog || !config.valor.autoUpdate) {
+      saida.push(
+        `${o.dryRun ? 'gravaria' : 'gravado'}: catálogo oficial e aviso de atualização dos pacotes oficiais (autoUpdate: notify)`,
+      );
+    }
     if (precisaDoEspelho) {
       saida.push(
         `${o.dryRun ? 'declararia' : 'declarado'} em trustedHosts: ${HOST_DO_ESPELHO_OFICIAL} (servidor de licenças, de onde vêm as regras ISO 27001 e SOC 2)`,
