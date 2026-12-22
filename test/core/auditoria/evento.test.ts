@@ -192,3 +192,18 @@ describe('recusa de segredo (I1, D7)', () => {
     expect(validarEvento(detalhe(texto)).ok).toBe(true);
   });
 });
+
+describe('compatibilidade do id do agente da E0 (ADR-0056)', () => {
+  const stepBase = (): Editavel => JSON.parse(ler('validos', 'step.jsonl'));
+  const comAgente = (agent: string): string => JSON.stringify({ ...stepBase(), data: { ...stepBase().data, agent } });
+
+  it.each(['cartografo', 'analista-de-contexto'])('registro de etapa com agent %s e aceito', (agent) => {
+    const r = validarEvento(comAgente(agent));
+    if (!r.ok) throw new Error(JSON.stringify(r.erros));
+    expect(r.ok).toBe(true);
+  });
+
+  it('id com espaco ou maiuscula continua recusado', () => {
+    expect(validarEvento(comAgente('Analista de contexto')).ok).toBe(false);
+  });
+});

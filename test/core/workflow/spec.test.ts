@@ -65,16 +65,16 @@ describe('nota da spec (AC-1, AC-2)', () => {
 });
 
 describe('clarificação por modo (AC-3)', () => {
-  it('AC-3 o mínimo muda com o modo e esgotadas as rodadas escala ao humano', () => {
+  it('AC-3 o mínimo padrão é 85 em todos os modos e esgotadas as rodadas escala ao humano', () => {
     expect(clarificar(BOA, 'complex', SPEC_PADRAO, 1).veredicto).toBe('satisfatoria');
     expect(clarificar(RUIM, 'light', SPEC_PADRAO, 1).veredicto).toBe('perguntar');
     expect(clarificar(RUIM, 'light', SPEC_PADRAO, 3).veredicto).toBe('escalar');
-    expect(SPEC_PADRAO.minScore.light).toBeLessThan(SPEC_PADRAO.minScore.complex);
+    expect(SPEC_PADRAO.minScore).toEqual({ light: 85, medium: 85, complex: 85 });
   });
 
   it('AC-3 o mínimo é configurável em .harness/workflow.json e campo errado é recusado', () => {
     const ok = validarConfiguracaoDoWorkflow(JSON.stringify({ spec: { minScore: { light: 50 }, maxRounds: 2 } }));
-    expect(ok.ok && ok.valor.spec?.minScore).toEqual({ light: 50, medium: 75, complex: 85 });
+    expect(ok.ok && ok.valor.spec?.minScore).toEqual({ light: 50, medium: 85, complex: 85 });
     expect(validarConfiguracaoDoWorkflow(JSON.stringify({ spec: { minScore: { light: 150 } } })).ok).toBe(false);
     expect(validarConfiguracaoDoWorkflow(JSON.stringify({ spec: { x: 1 } })).ok).toBe(false);
   });

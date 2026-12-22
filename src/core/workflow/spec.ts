@@ -13,7 +13,7 @@ export interface ConfiguracaoDeSpec {
 }
 
 export const SPEC_PADRAO: ConfiguracaoDeSpec = {
-  minScore: { light: 60, medium: 75, complex: 85 },
+  minScore: { light: 85, medium: 85, complex: 85 },
   maxRounds: 3,
   required: false,
 };

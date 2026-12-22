@@ -29,7 +29,7 @@ describe('pacote workflow-feature ensina o SDD (AC-7)', () => {
     expect(ler('agentes/arquiteto.md')).toMatch(/specs\/<item>\/spec\.md/);
     expect(ler('agentes/implementador.md')).toMatch(/Co-Authored-By/);
     const m = JSON.parse(ler('harness-package.json')) as { version: string };
-    expect(m.version).toBe('0.11.0');
+    expect(m.version).toBe('0.12.0');
   });
 });
 
