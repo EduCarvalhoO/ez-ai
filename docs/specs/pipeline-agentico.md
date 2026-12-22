@@ -21,7 +21,7 @@ Requisitos do Eduardo (2026-10-24):
 ### Etapas
 | Etapa | Entrada | Saída (artefato) | Responsável |
 |---|---|---|---|
-| E0 Conhecer o projeto | Repositório | Base do projeto ([seção E0](#e0-base-do-projeto)) | Agente de base de conhecimento (nome provisório `cartografo`, `Em aberto`) |
+| E0 Conhecer o projeto | Repositório | Base do projeto ([seção E0](#e0-base-do-projeto)) | Agente de base de conhecimento (`analista-de-contexto`, ADR-0056) |
 | E1 Ficha e documentação | Item do roadmap ou pedido; base do projeto; feedback de G0, G1 ou G3 | Ficha com critérios de aceite; spec, plano e ADR quando há decisão | `arquiteto`, `doc-writer`; `pesquisador` quando há dúvida sobre ferramenta externa |
 | E2 Revisão da documentação | Ficha e documentos da E1 | Saída do `validar-docs`, relatório do `revisor` e, se a ficha for [sensível](../guias/time-de-agentes.md#2-fluxo-com-gates), do `seguranca` sobre o plano | Skill `validar-docs` primeiro; depois `revisor` em modo documentação; `seguranca` se sensível |
 | E3 Execução | Ficha aprovada no G1 (e feedback da rodada, se houver) | Código, testes e configuração; saída do `verificar` | `implementador`, testes primeiro |
@@ -205,7 +205,6 @@ Guardrails do [ADR-0017](../adr/0017-propriedade-de-pacotes-por-identidade-githu
 Spec v0: muda livremente até a F6, quando vira o schema do pacote de workflow.
 
 ## Em aberto
-- Nome e local do agente da E0 (provisório `cartografo`); implementação em ficha seguinte.
 - Implementação da captura de tokens nos adapters (F3) e no Copilot coding agent na nuvem, sem forma documentada.
 - Formato da configuração de customização (F1/F6), incluindo modelo por etapa e caminhos do índice e do registro de encerramento.
 - Enforcement dos gates por hook e CI (F4).

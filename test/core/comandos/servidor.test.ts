@@ -102,7 +102,7 @@ describe('validate --server', () => {
       '.harness/config.json': config(['dona']),
       '.harness/lock.json': LOCK,
       '.harness/workflow.json': JSON.stringify({
-        spec: { minScore: { light: 60, medium: 75, complex: 85 }, required: true },
+        spec: { minScore: { light: 85, medium: 85, complex: 85 }, required: true },
       }),
     };
     const afrouxado = { ...antes, '.harness/workflow.json': JSON.stringify({ disabledSteps: ['E2'] }) };
@@ -115,7 +115,7 @@ describe('validate --server', () => {
       ...antes,
       '.harness/workflow.json': JSON.stringify({
         cycleLimit: { documentation: 1, code: 1 },
-        spec: { minScore: { light: 70, medium: 80, complex: 90 }, required: true },
+        spec: { minScore: { light: 90, medium: 90, complex: 90 }, required: true },
       }),
     };
     const ok = await validarNoServidor(ctx(endurecido), { ...OPCOES, base: base(antes), pr: provedor(PR([])) });

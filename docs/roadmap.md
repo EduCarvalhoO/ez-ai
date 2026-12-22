@@ -298,7 +298,7 @@ Decisão do Eduardo (2026-12-19): uma sprint em sequência, num PR único para a
 Decisão: o ez-ai passa a conduzir todo desenvolvimento por SDD ([ADR-0046](adr/0046-spec-driven-development-com-clarificacao-por-nota.md), [spec](specs/sdd.md)). A spec da própria sprint está em `specs/sprint-26-sdd/`.
 
 1. **Spec versionada** em `specs/<item>/` (não mais em `.tmp`), em três artefatos ligados por critérios `AC-n`: `spec.md`, `plan.md` e `tasks.md`. **Entregue.**
-2. **Clarificação antes do G1.** Nota de 0 a 100 por rubrica objetiva e reproduzível (`ez-ai workflow clarify`, `ez_clarificar`); abaixo do mínimo do modo (leve 60, médio 75, complexo 85, configurável) o agente volta à pessoa com perguntas e repete até ficar satisfatória; depois de `maxRounds` rodadas escala ao humano. O G1 é recusado com nota baixa. **Entregue.**
+2. **Clarificação antes do G1.** Nota de 0 a 100 por rubrica objetiva e reproduzível (`ez-ai workflow clarify`, `ez_clarificar`); abaixo do mínimo do modo (85 em todos os modos desde o ADR-0056, configurável) o agente volta à pessoa com perguntas e repete até ficar satisfatória; depois de `maxRounds` rodadas escala ao humano. O G1 é recusado com nota baixa. **Entregue.**
 3. **Rastreabilidade:** `ez-ai workflow trace` (`ez_rastrear`) confere critério → plano → tarefa → teste; commits citam `Spec: <item>/AC-n`. **Entregue**; o bloqueio de commit sem referência é opt-in (`--exigir-spec`, Sprint 28).
 4. **Commits coautorados pela LLM** (`Co-Authored-By`), com aviso no hook e `--exigir-coautor` no validador. **Entregue.**
 5. **Pacote `workflow-feature` 0.9.0** (instrução, skill `linguagem-natural` e agentes) publicado assinado. **Os benchmarks seguem este modelo a partir daqui** (guia atualizado).
