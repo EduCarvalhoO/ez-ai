@@ -3,7 +3,7 @@
 // 2. Falha fechada: entrada ilegível, policy inválida ou erro interno também barram. Cada recusa vai para o log
 // encadeado (sem o valor do parâmetro: pode ser segredo).
 import { registrarEvento } from '../auditoria/registro.js';
-import { decidirFerramentaNativa, mensagemDeRecusa } from '../policy/guarda-de-ferramentas.js';
+import { campoPrincipalDe, decidirFerramentaNativa, mensagemDeRecusa } from '../policy/guarda-de-ferramentas.js';
 import {
   CAMINHO_DA_POLICY_DE_MCP,
   type EfeitoDeMcp,
@@ -90,12 +90,30 @@ export async function executarGuarda(ctx: Contexto, entrada: string): Promise<Re
   if (typeof ferramenta !== 'string' || ferramenta.length === 0) {
     return barra('ezproof guard: a chamada não diz qual ferramenta é; barrado (falha fechada).');
   }
+  // Falha fechada: a ferramenta precisa trazer o campo que a policy confere; entrada torta não passa por "não casou".
+  const bruta = corpo.tool_input;
+  const campo = campoPrincipalDe(ferramenta);
+  const ti = objeto(bruta);
+  const torta =
+    (campo !== undefined && typeof ti[campo] !== 'string') ||
+    (campo === undefined &&
+      bruta !== undefined &&
+      (typeof bruta !== 'object' || bruta === null || Array.isArray(bruta))) ||
+    ((ferramenta === 'Grep' || ferramenta === 'Glob') && ti.path !== undefined && typeof ti.path !== 'string');
+  if (torta) {
+    const aviso = await registrarRecusa(ctx, 'hook', ferramenta, 'deny', [{ id: 'entrada-invalida' }]);
+    return barra(
+      `ezproof guard: a chamada de ${escaparInvisiveis(ferramenta)} não traz a entrada esperada; barrado (falha fechada).`,
+      ...(aviso ? [aviso] : []),
+    );
+  }
   const lida = await lerPolicyDeFerramentas(ctx);
   if ('erro' in lida) {
     const aviso = await registrarRecusa(ctx, 'hook', ferramenta, 'deny', [{ id: 'policy-invalida' }]);
     return barra(...lida.erro, ...(aviso ? [aviso] : []));
   }
-  const d = decidirFerramentaNativa(lida.policy, ferramenta, objeto(corpo.tool_input), ctx.arquivos.raiz);
+  const cwd = typeof corpo.cwd === 'string' && corpo.cwd !== '' ? corpo.cwd : undefined;
+  const d = decidirFerramentaNativa(lida.policy, ferramenta, ti, ctx.arquivos.raiz, cwd);
   if (d.efeito === 'allow') return { code: 0, output: [], erros: [] };
   const msg = mensagemDeRecusa(ferramenta, d);
   if (d.efeito === 'warn') return { code: 0, output: [], erros: [`aviso: ${msg}`] };

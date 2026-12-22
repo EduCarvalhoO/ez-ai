@@ -158,7 +158,9 @@ export function decidirChamadaDeMcp(
   policy: PolicyDeMcp,
   ferramenta: string,
   args: Record<string, unknown>,
+  opcoes: { readonly limiteDoValor?: number } = {},
 ): DecisaoDeMcp {
+  const limite = opcoes.limiteDoValor ?? LIMITE_DO_VALOR;
   const casadas: RegraDeMcp[] = [];
   for (const regra of policy) {
     if (regra.tool !== '*' && regra.tool !== ferramenta) continue;
@@ -168,7 +170,7 @@ export function decidirChamadaDeMcp(
     if (!ausente && typeof bruto !== 'string' && typeof bruto !== 'number' && typeof bruto !== 'boolean') continue;
     const texto = ausente ? '' : String(bruto);
     // Valor enorme não é comparado (DoS): a regra que o alcança vale, mesmo que o valor não a casasse.
-    if (texto.length > LIMITE_DO_VALOR) {
+    if (texto.length > limite) {
       casadas.push(regra);
       continue;
     }

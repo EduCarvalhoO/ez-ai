@@ -160,7 +160,7 @@ describe('hook da guarda no settings.json', () => {
     if (!('texto' in r1)) throw new Error(r1.erro);
     const g = guardas(r1.texto);
     expect(g).toHaveLength(2);
-    expect(g[0]?.matcher).toBe('Bash|Edit|MultiEdit|Write|NotebookEdit|Read|Grep|Glob');
+    expect(g[0]?.matcher).toBe('Bash|PowerShell|Monitor|Edit|MultiEdit|Write|NotebookEdit|Read|Grep|Glob');
     expect(g[0]?.hooks[0]?.onFailure).toBe('block');
     expect(g[0]?.hooks[0]?.args?.[1]).toContain('ezproof-guarda');
     expect(g[0]?.hooks[0]?.args?.[1]).toContain("'hook','guard'");
@@ -218,6 +218,103 @@ describe('recusas do MCP no log encadeado', () => {
   });
 });
 
+describe('revisão Opus: desvios que a guarda precisa fechar', () => {
+  const c = () => ctx({ '.harness/config.json': '{}', '.harness/mcp-policy.json': POLICY });
+  const barrado = async (tool: string, input: unknown, extra: object = {}) =>
+    (await executarGuarda(c(), JSON.stringify({ tool_name: tool, tool_input: input, ...extra }))).code;
+
+  it('PowerShell e Monitor seguem as regras de Bash e as fixas', async () => {
+    expect(await barrado('PowerShell', { command: 'rm -rf x' })).toBe(1);
+    expect(await barrado('Monitor', { command: 'rm -rf x' })).toBe(1);
+    expect(await barrado('PowerShell', { command: 'Set-Content .claude/settings.json x' })).toBe(1);
+    expect(await barrado('PowerShell', { command: 'Get-Content .claude/settings.json' })).toBe(0);
+  });
+
+  it('shell no Windows e variações de grafia não escapam da governança', async () => {
+    for (const command of [
+      'echo x > ".claude\\settings.json"',
+      'cmd /c del .harness\\ezproof.yaml',
+      'rm -rf .harness',
+      'rm -rf .claude',
+      'cd .claude && echo {} > settings.json',
+      'echo x > .claude/./settings.json',
+      'echo x > .claude//settings.json',
+      'rm .claude/settings*',
+      'ln -sf /tmp/x .claude/settings.json',
+      "node -e \"require('fs').writeFileSync('.claude/settings.json','{}')\"",
+      'rm node_modules/ezproof/dist/cli/index.js',
+      'rm \\\n-rf x',
+      'rm "" -rf x',
+      'cd x && git push',
+      ' git push',
+    ]) {
+      expect(await barrado('Bash', { command }), command).toBe(1);
+    }
+    for (const command of [
+      'ezproof workflow step x E1 executado --agent a --document .harness/x.json',
+      'git status',
+      'ls .harness',
+    ]) {
+      expect(await barrado('Bash', { command }), command).toBe(0);
+    }
+  });
+
+  it('o executável da guarda e o layout antigo estão protegidos', async () => {
+    for (const file_path of [
+      'node_modules/ezproof/dist/cli/index.js',
+      '.harness/mcp-policy.json',
+      '.harness/config.json',
+      '.harness/approver-keys.json',
+      '.harness/roles.json',
+      '.harness/packages/x/AGENTS.md',
+    ]) {
+      expect(await barrado('Write', { file_path }), file_path).toBe(1);
+    }
+  });
+
+  it('entrada torta falha fechada', async () => {
+    expect(await barrado('Bash', undefined)).toBe(1);
+    expect(await barrado('Write', 'x')).toBe(1);
+    expect(await barrado('Write', { file_path: ['.claude/settings.json'] })).toBe(1);
+    expect(await barrado('Bash', { command: 42 })).toBe(1);
+    expect(await barrado('Grep', { path: ['.env'] })).toBe(1);
+  });
+
+  it('Grep e Glob seguem as regras de Read; caminho relativo vale contra o cwd; fluxo NTFS e nome 8.3 barram', async () => {
+    expect(await barrado('Grep', { pattern: 'x', path: '/memoria/.env' })).toBe(1);
+    expect(await barrado('Read', { file_path: 'settings.json' }, { cwd: '/memoria/.claude' })).toBe(0);
+    expect(await barrado('Edit', { file_path: 'settings.json' }, { cwd: '/memoria/.claude' })).toBe(1);
+    expect(await barrado('Edit', { file_path: '.claude\\settings.json::$DATA' })).toBe(1);
+    expect(await barrado('Read', { file_path: 'EZPROO~1.YAM' })).toBe(1);
+  });
+
+  it('comando acima de 4096 caracteres não é barrado só pelo tamanho', async () => {
+    expect(await barrado('Bash', { command: `echo ${'a'.repeat(10_000)}` })).toBe(0);
+  });
+
+  it('except salva o caminho excepcionado, com caminho absoluto e barra invertida', async () => {
+    const policy = JSON.stringify({
+      mcpPolicyVersion: 0,
+      rules: [
+        {
+          id: 'sem-env',
+          effect: 'deny',
+          tool: 'Read',
+          param: 'file_path',
+          patterns: ['*.env'],
+          except: ['exemplo/.env'],
+          reason: 'x',
+        },
+      ],
+    });
+    const cc = ctx({ '.harness/config.json': '{}', '.harness/mcp-policy.json': policy });
+    const r = (file_path: string) => executarGuarda(cc, chamada('Read', { file_path })).then((x) => x.code);
+    expect(await r('/memoria/exemplo/.env')).toBe(0);
+    expect(await r('/memoria\\exemplo\\.env')).toBe(0);
+    expect(await r('/memoria/outro/.env')).toBe(1);
+  });
+});
+
 describe('decisão e permissions.deny', () => {
   it('o efeito mais forte vence e a policy nunca afrouxa as regras fixas', () => {
     const v = validarPolicyDeMcp(POLICY);
@@ -233,8 +330,11 @@ describe('decisão e permissions.deny', () => {
     const p = permissoesParaNegar(v.policy);
     expect(p).toContain('Edit(/.claude/settings.json)');
     expect(p).toContain('Edit(/.harness/audit/**)');
-    expect(p).toContain('Read(**.env)');
+    expect(p).toContain('Read(**/*.env)');
     expect(p).toContain('Bash(*rm -rf*)');
+    expect(p).toContain('PowerShell(*rm -rf*)');
+    expect(p).toContain('Edit(/node_modules/ezproof/**)');
+    expect(p).toContain('Edit(/.harness/**/*.json)');
     expect(p.some((e) => e.includes('git push'))).toBe(false);
   });
 

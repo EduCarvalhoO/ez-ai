@@ -2,7 +2,7 @@
 // confere os pacotes antes de a IA trabalhar. Só vale no layout novo (`.harness/ezproof.yaml`); projeto com o JSON
 // antigo fica como está até o `ezproof migrate`.
 import { ARQUIVO_PRINCIPAL } from '../configuracao/yaml-virtual.js';
-import { FERRAMENTAS_DA_GUARDA, permissoesParaNegar } from '../policy/guarda-de-ferramentas.js';
+import { FERRAMENTAS_DA_GUARDA, permissoesParaNegar, regrasSoDoHook } from '../policy/guarda-de-ferramentas.js';
 import { lerPolicyDeFerramentas } from './guarda.js';
 import { caminhosProjetados, pacoteInstalado } from './projecao.js';
 import {
@@ -261,12 +261,21 @@ export async function manterArranque(ctx: Contexto, opcoes: { readonly dryRun?: 
     else {
       // Segunda trava do próprio ambiente (ADR-0062): permissions.deny a partir da policy; policy inválida = só os fixos.
       const lida = await lerPolicyDeFerramentas(ctx);
-      const p = comPermissoesDeNegar(r.texto, permissoesParaNegar('policy' in lida ? lida.policy : []));
+      const policy = 'policy' in lida ? lida.policy : [];
+      const p = comPermissoesDeNegar(r.texto, permissoesParaNegar(policy));
+      // O hook entra mesmo se o permissions.deny estiver malformado (aviso à parte).
+      const texto = 'erro' in p ? r.texto : p.texto;
       if ('erro' in p) saida.push(`aviso: ${p.erro}`);
-      else if (r.mudou || p.mudou) {
-        if (opcoes.dryRun !== true) await ctx.arquivos.gravar(SETTINGS_DO_CLAUDE, p.texto);
+      if (r.mudou || ('mudou' in p && p.mudou)) {
+        if (opcoes.dryRun !== true) await ctx.arquivos.gravar(SETTINGS_DO_CLAUDE, texto);
         saida.push(
           `${SETTINGS_DO_CLAUDE}: hooks que conferem os pacotes e as ferramentas (ezproof hook ensure e guard) e permissions.deny da policy`,
+        );
+      }
+      const soHook = regrasSoDoHook(policy);
+      if (soHook.length > 0) {
+        saida.push(
+          `aviso: regras ${soHook.join(', ')} não cabem no permissions.deny do Claude Code (exceção ou padrão que ele não diz); só o hook as aplica`,
         );
       }
     }
