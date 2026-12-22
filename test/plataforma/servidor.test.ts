@@ -12,7 +12,7 @@ describe('criarLeitorDaBase', () => {
       if (args[0] === 'rev-parse') return `${HEAD}\n`;
       if (args[0] === 'ls-tree') {
         const c = args.at(-1) ?? '';
-        return c === '.harness/policy.json' || c.startsWith('.harness/ez-ai.') ? '' : 'x\n';
+        return c === '.harness/policy.json' || c.startsWith('.harness/ezproof.') ? '' : 'x\n';
       }
       return 'content';
     });

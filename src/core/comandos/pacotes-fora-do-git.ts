@@ -34,7 +34,7 @@ export interface EstadoDosPacotes {
   readonly ausentes: readonly string[];
   /** Instalado, mas com conteúdo diferente do que o lockfile trava, ou com arquivo projetado faltando. */
   readonly divergentes: readonly string[];
-  /** Pacotes da configuração que o lockfile não trava (ou com origem trocada): falta `ez-ai apply`. */
+  /** Pacotes da configuração que o lockfile não trava (ou com origem trocada): falta `ezproof apply`. */
   readonly foraDoLock: readonly string[];
   readonly total: number;
   readonly erros: readonly string[];
@@ -95,7 +95,7 @@ export interface OpcoesDeInstall {
 }
 
 /**
- * `ez-ai ensure` (só confere) e `ez-ai install` (confere e baixa o que falta). Pacote ausente ou diferente do lockfile
+ * `ezproof ensure` (só confere) e `ezproof install` (confere e baixa o que falta). Pacote ausente ou diferente do lockfile
  * é erro: sem ele a IA trabalharia sem as regras. O texto do erro traz o passo a passo.
  */
 export async function garantirPacotes(
@@ -109,7 +109,7 @@ export async function garantirPacotes(
       code: 1,
       output: [],
       erros: [
-        `Este projeto ainda não usa o ez-ai.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai setup'], 'o arquivo .harness/ez-ai.yaml criado e os pacotes baixados')}`,
+        `Este projeto ainda não usa o ezproof.\n${passoAPasso(ctx.arquivos.raiz, ['ezproof setup'], 'o arquivo .harness/ezproof.yaml criado e os pacotes baixados')}`,
       ],
     };
   }
@@ -118,7 +118,7 @@ export async function garantirPacotes(
       code: 1,
       output: [],
       erros: [
-        `Pacote(s) na configuração que o lockfile ainda não trava: ${estado.foraDoLock.map(e).join(', ')}.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai plan (veja o que muda)', 'ez-ai apply'], 'a versão travada no lockfile e o pacote instalado; leve o lockfile novo num PR')}`,
+        `Pacote(s) na configuração que o lockfile ainda não trava: ${estado.foraDoLock.map(e).join(', ')}.\n${passoAPasso(ctx.arquivos.raiz, ['ezproof plan (veja o que muda)', 'ezproof apply'], 'a versão travada no lockfile e o pacote instalado; leve o lockfile novo num PR')}`,
       ],
     };
   }
@@ -131,7 +131,7 @@ export async function garantirPacotes(
       code: 1,
       output: [],
       erros: [
-        `Faltam pacotes ou eles diferem do lockfile: ${faltam.map(e).join(', ')}.\n${passoAPasso(ctx.arquivos.raiz, ['ez-ai install'], 'os pacotes baixados e conferidos pelo hash do lockfile; depois repita o que estava fazendo')}`,
+        `Faltam pacotes ou eles diferem do lockfile: ${faltam.map(e).join(', ')}.\n${passoAPasso(ctx.arquivos.raiz, ['ezproof install'], 'os pacotes baixados e conferidos pelo hash do lockfile; depois repita o que estava fazendo')}`,
       ],
     };
   }
@@ -148,7 +148,7 @@ export async function garantirPacotes(
       output: r.output,
       erros: [
         ...r.erros,
-        `Não consegui baixar: ${faltam.map(e).join(', ')}. Confira o acesso ao repositório do pacote (repositório privado pede o Git logado: "gh auth login" e "gh auth setup-git") e rode "ez-ai install" de novo.`,
+        `Não consegui baixar: ${faltam.map(e).join(', ')}. Confira o acesso ao repositório do pacote (repositório privado pede o Git logado: "gh auth login" e "gh auth setup-git") e rode "ezproof install" de novo.`,
       ],
     };
   }
@@ -161,7 +161,7 @@ export interface OpcoesDeRollback extends OpcoesDeInstall {
   readonly para?: string;
 }
 
-/** `ez-ai rollback <pacote> [--to <versão>]`: volta o pacote a uma versão anterior, com as mesmas conferências do `update`. */
+/** `ezproof rollback <pacote> [--to <versão>]`: volta o pacote a uma versão anterior, com as mesmas conferências do `update`. */
 export async function voltarVersao(ctx: Contexto, o: OpcoesDeRollback): Promise<ResultadoDoComando> {
   const c = await carregarConfigELock(ctx.arquivos);
   if (!c.ok) return { code: 1, output: [], erros: [...c.erros] };
@@ -172,7 +172,7 @@ export async function voltarVersao(ctx: Contexto, o: OpcoesDeRollback): Promise<
     return {
       code: 1,
       output: [],
-      erros: [`${e(o.nome)}: pacote local não tem versões para voltar; mude a pasta e rode "ez-ai update".`],
+      erros: [`${e(o.nome)}: pacote local não tem versões para voltar; mude a pasta e rode "ezproof update".`],
     };
   }
   const tags = (await ctx.git.listarTags(p.source.url))
@@ -186,7 +186,7 @@ export async function voltarVersao(ctx: Contexto, o: OpcoesDeRollback): Promise<
         `${e(o.nome)} está na versão ${e(travado.version)}. Versões publicadas: ${tags.length > 0 ? tags.map(e).join(', ') : '(nenhuma tag encontrada)'}.`,
         passoAPasso(
           ctx.arquivos.raiz,
-          [`ez-ai rollback ${e(o.nome)} --to <versão>`],
+          [`ezproof rollback ${e(o.nome)} --to <versão>`],
           'o pacote na versão pedida, as notas de versão e o lockfile novo para você revisar e commitar',
         ),
       ],
@@ -248,7 +248,7 @@ export async function voltarVersao(ctx: Contexto, o: OpcoesDeRollback): Promise<
 
 const ARQUIVOS_PARA_MIGRAR = [...Object.keys(MAPA_DOS_ARQUIVOS), LOCK_ANTIGO];
 
-/** `ez-ai migrate`: JSON antigo vira os YAML novos, o `.gitignore` e o hook de arranque entram, e diz o que sair do Git. */
+/** `ezproof migrate`: JSON antigo vira os YAML novos, o `.gitignore` e o hook de arranque entram, e diz o que sair do Git. */
 export async function migrar(ctx: Contexto, opcoes: { readonly dryRun: boolean }): Promise<ResultadoDoComando> {
   const port = ctx.arquivos;
   if (port.migrarParaYaml === undefined) {
@@ -287,7 +287,7 @@ export async function migrar(ctx: Contexto, opcoes: { readonly dryRun: boolean }
   const comandos = [
     `git rm -r --cached --ignore-unmatch -- ${fora.map((c) => `"${c}"`).join(' ')}`,
     `git add -A ${alvosDoAdd.join(' ')}`,
-    'git commit -m "chore: tira os pacotes do ez-ai do Git e passa a configuração para YAML"',
+    'git commit -m "chore: tira os pacotes do ezproof do Git e passa a configuração para YAML"',
   ];
   saida.push(
     passoAPasso(
@@ -295,7 +295,7 @@ export async function migrar(ctx: Contexto, opcoes: { readonly dryRun: boolean }
       comandos,
       'o Git deixa de acompanhar os pacotes e os arquivos projetados (os arquivos continuam no disco); a configuração nova entra no commit',
     ),
-    'CODEOWNERS: se ele protege .harness/config.json, policy.json, lock.json ou outro arquivo por nome, troque por "/.harness/" (inclui ez-ai.yaml, ez-ai.policy.yaml e ez-ai.lock.json); senão a proteção deixa de valer para os nomes novos.',
+    'CODEOWNERS: se ele protege .harness/config.json, policy.json, lock.json ou outro arquivo por nome, troque por "/.harness/" (inclui ezproof.yaml, ezproof.policy.yaml e ezproof.lock.json); senão a proteção deixa de valer para os nomes novos.',
     `Arquivos que ficam no Git: ${ARQUIVO_PRINCIPAL}, ${ARQUIVO_DE_POLICY} (se existir), ${ARQUIVO_DO_LOCK} e os arquivos compartilhados (.claude/settings.json, .mcp.json, AGENTS.md).`,
   );
   return { code: 0, output: saida, erros: [] };

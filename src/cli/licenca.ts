@@ -1,4 +1,4 @@
-// Comandos de licença (`ez-ai license ...`) e o portão dos recursos pagos (ADR-0053). Só compõe: formato e decisão
+// Comandos de licença (`ezproof license ...`) e o portão dos recursos pagos (ADR-0053). Só compõe: formato e decisão
 // ficam em src/core/licenca; arquivo, máquina e rede ficam em src/plataforma/licenca.ts.
 import { hostname } from 'node:os';
 import {
@@ -23,14 +23,14 @@ import {
   gravarArquivoDaLicenca,
   identificadorDaMaquina,
   lerArquivoDaLicenca,
-  pastaDoEzAi,
+  pastaDoEzProof,
 } from '../plataforma/licenca.js';
 import { canonizarRepositorio } from '../core/configuracao/origem.js';
 import { validarConfiguracao } from '../core/configuracao/configuracao.js';
 import { CATALOGO_OFICIAL } from '../core/comandos/setup.js';
 import type { Argumentos } from './args.js';
 
-/** Endereço do servidor de licenças de fábrica. Vazio até o domínio existir; `--server` ou EZ_AI_LICENSE_SERVER vencem. */
+/** Endereço do servidor de licenças de fábrica. Vazio até o domínio existir; `--server` ou EZPROOF_LICENSE_SERVER vencem. */
 export const SERVIDOR_DE_LICENCAS_PADRAO = '';
 /** Começa a tentar renovar quando faltam este tanto de dias (ou já está em tolerância). */
 export const RENOVAR_COM_ATE_DIAS = 10;
@@ -64,7 +64,7 @@ interface Resolvidas {
 
 function resolver(d: DependenciasDeLicenca = {}): Resolvidas {
   const env = d.env ?? process.env;
-  const pasta = d.pasta ?? pastaDoEzAi(env);
+  const pasta = d.pasta ?? pastaDoEzProof(env);
   return {
     pasta,
     agora: d.agora ?? (() => new Date()),
@@ -273,12 +273,13 @@ function dataLegivel(iso: string): string {
 
 async function ativar(a: Argumentos, r: Resolvidas): Promise<ResultadoDoComando> {
   const existente = await lerArquivoDaLicenca(r.pasta);
-  const servidor = a.licenseServer ?? r.env.EZ_AI_LICENSE_SERVER ?? existente?.servidor ?? SERVIDOR_DE_LICENCAS_PADRAO;
-  const codigo = a.code ?? r.env.EZ_AI_LICENSE_CODE;
+  const servidor =
+    a.licenseServer ?? r.env.EZPROOF_LICENSE_SERVER ?? existente?.servidor ?? SERVIDOR_DE_LICENCAS_PADRAO;
+  const codigo = a.code ?? r.env.EZPROOF_LICENSE_CODE;
   if (!servidor)
-    return falha('informe o servidor: ez-ai license activate --server https://<endereço-do-servidor-de-licenças>');
+    return falha('informe o servidor: ezproof license activate --server https://<endereço-do-servidor-de-licenças>');
   if (!codigo)
-    return falha('informe o código da conta na variável EZ_AI_LICENSE_CODE (evita ficar no histórico do terminal).');
+    return falha('informe o código da conta na variável EZPROOF_LICENSE_CODE (evita ficar no histórico do terminal).');
   const maquina = await r.maquina();
   let resposta: Awaited<ReturnType<ChamarServidorDeLicencas>>;
   try {
@@ -314,7 +315,7 @@ async function status(r: Resolvidas): Promise<ResultadoDoComando> {
     return {
       code: 0,
       output: [
-        'sem licença ativa: o núcleo do ez-ai segue grátis; os recursos de empresa estão parados.',
+        'sem licença ativa: o núcleo do ezproof segue grátis; os recursos de empresa estão parados.',
         ...(c.motivo ? [`motivo: ${c.motivo}`] : []),
       ],
       erros: [],
@@ -346,7 +347,7 @@ async function status(r: Resolvidas): Promise<ResultadoDoComando> {
 
 async function renovar(r: Resolvidas): Promise<ResultadoDoComando> {
   const c = await carregar(r);
-  if (!c.ok) return falha(c.motivo ?? 'sem licença ativa: rode "ez-ai license activate".');
+  if (!c.ok) return falha(c.motivo ?? 'sem licença ativa: rode "ezproof license activate".');
   const nova = await renovarComServidor(r, c);
   if (!nova.ok) return falha(nova.erro);
   return { code: 0, output: [`licença renovada: válida até ${dataLegivel(nova.dados.expiraEm)}.`], erros: [] };
@@ -383,8 +384,8 @@ async function desativar(a: Argumentos, r: Resolvidas): Promise<ResultadoDoComan
 }
 
 export const USO_DA_LICENCA = [
-  'uso: ez-ai license activate [--server <https://...>] [--code <código>]   (código também em EZ_AI_LICENSE_CODE)',
-  '     ez-ai license status | renew | deactivate [--force]',
+  'uso: ezproof license activate [--server <https://...>] [--code <código>]   (código também em EZPROOF_LICENSE_CODE)',
+  '     ezproof license status | renew | deactivate [--force]',
 ];
 
 export async function executarLicenca(a: Argumentos, deps: DependenciasDeLicenca = {}): Promise<ResultadoDoComando> {

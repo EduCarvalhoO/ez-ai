@@ -1,11 +1,11 @@
 ---
 name: pacotes-da-empresa
-description: Leva uma skill, agente ou instrução que a pessoa criou para os pacotes compartilhados da empresa, conferindo antes se está no padrão do ez-ai (manifesto, scan, qualidade, assinatura) e guiando a publicação. Use quando a pessoa disser "criei a skill X e quero adicionar aos pacotes da empresa", "quero publicar este agente para o time" ou "meu pacote está no padrão?". Não use para instalar pacotes de outros (isso é `ez-ai add` na CLI).
+description: Leva uma skill, agente ou instrução que a pessoa criou para os pacotes compartilhados da empresa, conferindo antes se está no padrão do EZProof (manifesto, scan, qualidade, assinatura) e guiando a publicação. Use quando a pessoa disser "criei a skill X e quero adicionar aos pacotes da empresa", "quero publicar este agente para o time" ou "meu pacote está no padrão?". Não use para instalar pacotes de outros (isso é `ezproof add` na CLI).
 ---
 
 # Pacotes da empresa
 
-Você faz o que dá para fazer no projeto (criar a pasta do pacote, copiar o componente, conferir) e mostra à pessoa os passos que só ela faz (criar o repositório, push da tag, segredo do CI). Ferramentas `ez_pacote_*` do servidor MCP do ez-ai; sem elas, use a CLI `npx ez-ai package ...` com o mesmo efeito.
+Você faz o que dá para fazer no projeto (criar a pasta do pacote, copiar o componente, conferir) e mostra à pessoa os passos que só ela faz (criar o repositório, push da tag, segredo do CI). Ferramentas `ez_pacote_*` do servidor MCP do EZProof; sem elas, use a CLI `npx ezproof package ...` com o mesmo efeito.
 
 ## Fluxo de "criei a skill X e quero pôr nos pacotes da empresa"
 1. Ache o componente: skills ficam em `.claude/skills/<nome>/` (pasta com `SKILL.md`), agentes em `.claude/agents/<nome>.md`. Se não achar, pergunte o caminho.
@@ -17,7 +17,7 @@ Você faz o que dá para fazer no projeto (criar a pasta do pacote, copiar o com
 
 ## Gotchas
 - Nunca publique sozinho: push, tag, merge e segredos são da pessoa. Você prepara e mostra os comandos.
-- Nunca leia, peça nem grave a chave privada da empresa; ela fica no segredo do CI (`EZ_AI_SIGNING_KEY`).
+- Nunca leia, peça nem grave a chave privada da empresa; ela fica no segredo do CI (`EZPROOF_SIGNING_KEY`).
 - `[aviso]` de `allowedSources` é normal no projeto onde o pacote nasce: quem instala é que libera a origem.
 - Hook e MCP pedem comando e permissões declarados à mão (`ez_pacote_guia` tópico `components`).
 - Conteúdo com achado do scan não sobe: remova o trecho apontado, não tente esconder.

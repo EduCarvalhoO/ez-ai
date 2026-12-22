@@ -1,4 +1,4 @@
-// Cola dos recursos de empresa (ADR-0054): decide quais comandos pertencem ao pacote privado `@ez-ai/empresa`, obtém a
+// Cola dos recursos de empresa (ADR-0054): decide quais comandos pertencem ao pacote privado `@ezproof/empresa`, obtém a
 // extensão (injetada nos testes ou carregada por import dinâmico) e explica o que fazer quando ela não está lá. Nada
 // aqui sabe o que o hub, o painel ou a chave externa fazem: isso vive no pacote.
 import { createHash } from 'node:crypto';
@@ -13,7 +13,7 @@ import {
 } from './extensao-de-empresa.js';
 
 export interface DependenciasDeExtensao extends DependenciasDaEmpresa {
-  /** Extensão pronta (teste). `null` = pacote ausente. Sem o campo: carrega `@ez-ai/empresa` de verdade. */
+  /** Extensão pronta (teste). `null` = pacote ausente. Sem o campo: carrega `@ezproof/empresa` de verdade. */
   readonly extensao?: ExtensaoDeEmpresa | null;
   /** `import()` falso (teste do carregador). */
   readonly importarExtensao?: (nome: string) => Promise<unknown>;
@@ -30,7 +30,7 @@ export async function obterExtensao(deps: DependenciasDeExtensao): Promise<Resul
     return {
       ok: false,
       motivo: 'ausente',
-      mensagem: `o pacote @ez-ai/empresa não está instalado junto do ez-ai (instale os dois do mesmo jeito). ${COMO_OBTER}`,
+      mensagem: `o pacote @ezproof/empresa não está instalado junto do ezproof (instale os dois do mesmo jeito). ${COMO_OBTER}`,
     };
   }
   if (deps.extensao !== undefined) return { ok: true, extensao: deps.extensao };

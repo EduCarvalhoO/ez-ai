@@ -1,5 +1,5 @@
 // Leitor somente leitura do lockfile do Microsoft APM (`apm.lock.yaml`, spec: microsoft.github.io/apm/reference/lockfile-spec).
-// O arquivo vem de fora do ez-ai e é entrada não confiável: tamanho limitado, sem alias YAML, sem tags customizadas,
+// O arquivo vem de fora do ezproof e é entrada não confiável: tamanho limitado, sem alias YAML, sem tags customizadas,
 // chave duplicada recusada, e só os campos conhecidos são copiados para um objeto novo. Nada é executado nem baixado.
 import { parse } from 'yaml';
 import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
@@ -44,7 +44,7 @@ function texto(v: unknown): string | undefined {
   return typeof v === 'string' && v.length > 0 && v.length <= LIMITES_DO_APM.texto ? v : undefined;
 }
 
-/** Uma entrada sem `repo_url` é recusada; campo com tipo errado é ignorado (o ez-ai só registra o que entende). */
+/** Uma entrada sem `repo_url` é recusada; campo com tipo errado é ignorado (o ezproof só registra o que entende). */
 function dependencia(e: unknown, i: number, erros: ErroDeContrato[]): DependenciaApm | undefined {
   if (!ehObjeto(e)) {
     erros.push({ caminho: `/dependencies/${i}`, rule: 'apm-entrada', mensagem: 'cada dependência é um objeto' });

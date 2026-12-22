@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Apaga dist/ antes do build: sobra de arquivo de um build antigo (código já movido para @ez-ai/empresa) iria no tarball
-// do npm e continuaria importável por ez-ai/interno/* (ADR-0054).
+// Apaga dist/ antes do build: sobra de arquivo de um build antigo (código já movido para @ezproof/empresa) iria no tarball
+// do npm e continuaria importável por ezproof/interno/* (ADR-0054).
 import { rmSync } from 'node:fs';
 
 if (process.argv.includes('--help')) {

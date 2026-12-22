@@ -182,7 +182,7 @@ export function projetarComModelo(modelo: ModeloDeAmbiente, entrada: EntradaDePr
     } else if (c.type === 'instruction' && modelo.blocoDeInstrucoes) {
       const corpo = corpoDoBloco(texto);
       if (!textoSeguroParaBloco(texto)) {
-        aviso(`instrução "${c.id}" contém o marcador reservado "<!-- ez-ai:"; não projetada.`);
+        aviso(`instrução "${c.id}" contém o marcador reservado "<!-- ezproof:"; não projetada.`);
         continue;
       }
       if (corpo === '') {

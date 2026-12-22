@@ -18,7 +18,7 @@
       "id": "base",
       "type": "mcp",
       "file": "mcp/base.json",
-      "command": { "program": "npx", "arguments": ["ez-ai@0.0.0", "knowledge", "serve"] },
+      "command": { "program": "npx", "arguments": ["ezproof@0.0.0", "knowledge", "serve"] },
       "permissions": { "configureEnvironment": [".mcp.json"] }
     }
   ]

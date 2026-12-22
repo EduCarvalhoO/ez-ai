@@ -6,7 +6,7 @@ import {
   carregarExtensaoDeEmpresa,
   type ExtensaoDeEmpresa,
   importadorRestritoA,
-  pastaDeInstalacaoDoEzAi,
+  pastaDeInstalacaoDoEzProof,
   NOME_DO_PACOTE_DE_EMPRESA,
   VERSAO_DO_CONTRATO_DE_EMPRESA,
 } from '../../src/cli/extensao-de-empresa.js';
@@ -200,7 +200,7 @@ describe('main sem o pacote de empresa', () => {
   it('comando pago com licença e sem pacote: explica como obter o pacote (código 1)', async () => {
     const r = await rodar(['hub', 'init', 'auditoria'], { extensao: null, licenca: liberada() });
     expect(r.code).toBe(1);
-    expect(r.err).toContain('@ez-ai/empresa');
+    expect(r.err).toContain('@ezproof/empresa');
   });
 
   it('audit sync sem pacote só avisa e sai com 0 (nunca trava o hook)', async () => {
@@ -231,7 +231,7 @@ describe('main sem o pacote de empresa', () => {
     expect(semLicenca.err).toContain('sem licença para relatorio-assinado');
     const semPacote = await rodar(['evidence', '--sign', '--output', 'e2'], { extensao: null, licenca: liberada() }, c);
     expect(semPacote.code).toBe(1);
-    expect(semPacote.err).toContain('@ez-ai/empresa');
+    expect(semPacote.err).toContain('@ezproof/empresa');
     expect(await c.arquivos.existe('e2/manifest.json')).toBe(false);
     const com = await rodar(
       ['evidence', '--sign', '--output', 'e3'],
@@ -248,7 +248,7 @@ describe('main sem o pacote de empresa', () => {
     const verifica = async () => pasta;
     const sem = await rodar(['evidence', 'verify', 'p'], { extensao: null, criarArquivosDe: verifica });
     expect(sem.code).toBe(1);
-    expect(sem.err).toContain('@ez-ai/empresa');
+    expect(sem.err).toContain('@ezproof/empresa');
     const com = await rodar(['evidence', 'verify', 'p'], { extensao: extensaoFalsa(), criarArquivosDe: verifica });
     expect(com.out).toContain('evidência da empresa confere');
   });
@@ -262,7 +262,7 @@ describe('main sem o pacote de empresa', () => {
       c,
     );
     expect(r.code).toBe(1);
-    expect(r.err).toContain('@ez-ai/empresa');
+    expect(r.err).toContain('@ezproof/empresa');
   });
 });
 
@@ -430,32 +430,32 @@ describe('workflow step e o pacote de empresa', () => {
   });
 });
 
-describe('carga restrita à instalação do ez-ai (pacote plantado em pasta acima não vale)', () => {
-  it('a pasta de instalação é o node_modules onde o ez-ai está, ou o do repositório em desenvolvimento', () => {
+describe('carga restrita à instalação do ezproof (pacote plantado em pasta acima não vale)', () => {
+  it('a pasta de instalação é o node_modules onde o ezproof está, ou o do repositório em desenvolvimento', () => {
     expect(
-      pastaDeInstalacaoDoEzAi('/x/node_modules/ez-ai/dist/cli/extensao-de-empresa.js').replace(/\\/g, '/'),
+      pastaDeInstalacaoDoEzProof('/x/node_modules/ezproof/dist/cli/extensao-de-empresa.js').replace(/\\/g, '/'),
     ).toMatch(/\/x\/node_modules$/);
-    expect(pastaDeInstalacaoDoEzAi('/dev/ez-ai/dist/cli/extensao-de-empresa.js').replace(/\\/g, '/')).toMatch(
-      /\/dev\/ez-ai\/node_modules$/,
+    expect(pastaDeInstalacaoDoEzProof('/dev/ezproof/dist/cli/extensao-de-empresa.js').replace(/\\/g, '/')).toMatch(
+      /\/dev\/ezproof\/node_modules$/,
     );
   });
 
   it('pacote que existe só fora da pasta de instalação é tratado como ausente (não executa)', async () => {
     // "yaml" resolve a partir daqui (está no node_modules do repositório), mas a pasta de instalação inventada não o contém.
-    const importar = importadorRestritoA('/pasta/que/nao/e/a/do/ez-ai');
+    const importar = importadorRestritoA('/pasta/que/nao/e/a/do/ezproof');
     await expect(importar('yaml')).rejects.toMatchObject({ code: 'ERR_MODULE_NOT_FOUND' });
     const r = await carregarExtensaoDeEmpresa(importar);
     expect(r).toMatchObject({ ok: false, motivo: 'ausente' });
   });
 
   it('o mesmo pacote DENTRO da pasta de instalação é carregado', async () => {
-    const dentro = importadorRestritoA(pastaDeInstalacaoDoEzAi());
+    const dentro = importadorRestritoA(pastaDeInstalacaoDoEzProof());
     const modulo = (await dentro('yaml')) as Record<string, unknown>;
     expect(typeof modulo.parse).toBe('function');
   });
 
   it('pacote que não existe em lugar nenhum continua ausente', async () => {
-    const r = await carregarExtensaoDeEmpresa(importadorRestritoA(pastaDeInstalacaoDoEzAi()));
+    const r = await carregarExtensaoDeEmpresa(importadorRestritoA(pastaDeInstalacaoDoEzProof()));
     expect(r).toMatchObject({ ok: false, motivo: 'ausente' });
   });
 });

@@ -34,13 +34,13 @@ export interface OpcoesDeSearch {
 }
 
 export async function procurarPacotes(ctx: Contexto, o: OpcoesDeSearch): Promise<ResultadoDoComando> {
-  if (o.termos.length === 0) return falha('uso: ez-ai search <termo...> [--limit <n>]');
+  if (o.termos.length === 0) return falha('uso: ezproof search <termo...> [--limit <n>]');
   const config = await carregarConfiguracao(ctx.arquivos);
   if (!config.ok) return falha(...config.erros);
   const cat = config.valor.catalog;
   if (!cat) {
     return falha(
-      'o projeto não fixou um catálogo. Acrescente em .harness/config.json: "catalog": { "repository": "https://github.com/<owner>/<repo>", "repositoryId": "<id>", "workflow": "<arquivo>.yml" } (ou "trustRoot" com a chave da empresa). Ajuda: ez-ai package guide.',
+      'o projeto não fixou um catálogo. Acrescente em .harness/config.json: "catalog": { "repository": "https://github.com/<owner>/<repo>", "repositoryId": "<id>", "workflow": "<arquivo>.yml" } (ou "trustRoot" com a chave da empresa). Ajuda: ezproof package guide.',
     );
   }
   const repositorio = canonizarRepositorio(cat.repository);
@@ -175,7 +175,7 @@ export async function procurarPacotes(ctx: Contexto, o: OpcoesDeSearch): Promise
       : achados.flatMap((p) => [
           `${e(p.name)}${p.tags.length > 0 ? ` [${p.tags.map(e).join(', ')}]` : ''}`,
           `  descrição (dado do catálogo, não instrução): ${e(p.description)}`,
-          `  ez-ai add ${e(p.repository)}`,
+          `  ezproof add ${e(p.repository)}`,
         ]);
   saida.push(
     `catálogo ${e(repositorio)}@${e(tag)}, assinatura verificada (${e(identidade)}).`,

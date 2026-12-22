@@ -1,11 +1,11 @@
 ---
 name: linguagem-natural
-description: Traduz pedidos em português como "execute a tarefa X", "em que etapa estamos?" ou "retome de onde parou" para as ferramentas ez_* do ez-ai (servidor MCP), com os mesmos gates da CLI. Use quando a pessoa pedir para executar, avançar, retomar ou consultar uma tarefa do workflow. Não use para instalar, remover ou atualizar pacotes, nem para registrar G1 ou G3 em nome da pessoa (use `ez_aprovar`, que pede o clique dela).
+description: Traduz pedidos em português como "execute a tarefa X", "em que etapa estamos?" ou "retome de onde parou" para as ferramentas ez_* do EZProof (servidor MCP), com os mesmos gates da CLI. Use quando a pessoa pedir para executar, avançar, retomar ou consultar uma tarefa do workflow. Não use para instalar, remover ou atualizar pacotes, nem para registrar G1 ou G3 em nome da pessoa (use `ez_aprovar`, que pede o clique dela).
 ---
 
-# Linguagem natural no ez-ai
+# Linguagem natural no EZProof
 
-O pedido em texto comum vale como o comando equivalente da CLI: mesmo fluxo, mesmos gates, mesmo log de auditoria. Se as ferramentas `ez_*` não estiverem disponíveis, use a CLI (`npx ez-ai ...`) com o mesmo efeito.
+O pedido em texto comum vale como o comando equivalente da CLI: mesmo fluxo, mesmos gates, mesmo log de auditoria. Se as ferramentas `ez_*` não estiverem disponíveis, use a CLI (`npx ezproof ...`) com o mesmo efeito.
 
 ## Tabela de pedidos
 
@@ -20,7 +20,7 @@ O pedido em texto comum vale como o comando equivalente da CLI: mesmo fluxo, mes
 | "o que muda se eu aplicar?" | `ez_plano` |
 | "quanto gastamos?" | `ez_custo` |
 | "aprove o plano / a entrega" | `ez_aprovar` com `item` e `step` G1 ou G3; só grava se a pessoa clicar em aprovar |
-| "instale / atualize o pacote P" | Não faça; mostre o comando da CLI (`ez-ai add`, `plan`, `apply`) e peça que a pessoa rode |
+| "instale / atualize o pacote P" | Não faça; mostre o comando da CLI (`ezproof add`, `plan`, `apply`) e peça que a pessoa rode |
 
 ## Fluxo de "execute a tarefa X"
 1. `ez_status` mostra as etapas aceitas. Se a tarefa ainda não existe, comece pela spec (E1) em `specs/<item>/spec.md` e rode `ez_clarificar` até a nota ficar satisfatória, perguntando à pessoa o que faltar, antes de pedir o G1.

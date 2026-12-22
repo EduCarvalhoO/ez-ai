@@ -16,7 +16,7 @@ describe('mensagens guiadas no resto da CLI', () => {
     const t = r.erros.join('\n');
     expect(r.code).toBe(1);
     expect(t).toMatch(/Passo a passo, no terminal, dentro da pasta do projeto \(\/memoria\)/);
-    expect(t).toMatch(/1\. Rode: ez-ai init/);
+    expect(t).toMatch(/1\. Rode: ezproof init/);
     expect(t).toMatch(/Esperado:/);
   });
 });
@@ -33,7 +33,7 @@ describe('mensagens guiadas: fichas e propostas', () => {
   it('profile check e verify sem ficha dizem o comando e o resultado esperado', async () => {
     for (const r of [await conferirFichaDoProjeto(c()), await verificarFicha(c(), undefined)]) {
       const t = r.erros.join('\n');
-      expect(t).toMatch(/1\. Rode: ez-ai profile/);
+      expect(t).toMatch(/1\. Rode: ezproof profile/);
       expect(t).toMatch(/Esperado:/);
     }
   });

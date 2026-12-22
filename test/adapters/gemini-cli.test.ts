@@ -40,7 +40,7 @@ describe('AC-4 Gemini CLI: GEMINI.md em blocos', () => {
     expect(r.erros).toEqual([]);
     const texto = await ctx.arquivos.read('GEMINI.md');
     expect(texto.startsWith('# Meu projeto\n\nRegra minha.\n')).toBe(true);
-    expect(texto).toContain(`<!-- ez-ai:inicio ${BLOCO} -->`);
+    expect(texto).toContain(`<!-- ezproof:inicio ${BLOCO} -->`);
     expect(texto).toContain('Conventional Commits');
     expect(r.output.join('\n')).toMatch(/agent "revisor" não se aplica a gemini-cli/u);
     expect(await ctx.arquivos.existe('AGENTS.md')).toBe(false);
@@ -70,18 +70,18 @@ describe('AC-4 Gemini CLI: GEMINI.md em blocos', () => {
     expect(r.code).toBe(1);
     expect(r.erros.join('\n')).toMatch(/editad/u);
     const torto = await projeto(['gemini-cli']);
-    await torto.arquivos.gravar('GEMINI.md', '<!-- ez-ai:inicio x -->\nsem fim\n');
+    await torto.arquivos.gravar('GEMINI.md', '<!-- ezproof:inicio x -->\nsem fim\n');
     expect((await aplicar(torto, SEM_OPCOES)).erros.join('\n')).toContain('não foi fechado');
   });
 
   it('AC-4 com os dois ambientes, cada arquivo recebe o seu bloco', async () => {
     const ctx = await projeto(['agents-md', 'gemini-cli']);
     expect((await aplicar(ctx, SEM_OPCOES)).erros).toEqual([]);
-    expect(await ctx.arquivos.read('AGENTS.md')).toContain(`<!-- ez-ai:inicio ${BLOCO} -->`);
-    expect(await ctx.arquivos.read('GEMINI.md')).toContain(`<!-- ez-ai:inicio ${BLOCO} -->`);
+    expect(await ctx.arquivos.read('AGENTS.md')).toContain(`<!-- ezproof:inicio ${BLOCO} -->`);
+    expect(await ctx.arquivos.read('GEMINI.md')).toContain(`<!-- ezproof:inicio ${BLOCO} -->`);
   });
 
-  it('AC-4 import lê o GEMINI.md sem trazer de volta os blocos do próprio ez-ai', async () => {
+  it('AC-4 import lê o GEMINI.md sem trazer de volta os blocos do próprio ezproof', async () => {
     const ctx = await projeto(['gemini-cli']);
     await ctx.arquivos.gravar('GEMINI.md', '# Regras\n\nUse tabs.\n');
     await aplicar(ctx, SEM_OPCOES);
@@ -89,7 +89,7 @@ describe('AC-4 Gemini CLI: GEMINI.md em blocos', () => {
     expect(r.erros).toEqual([]);
     const importado = await ctx.arquivos.read('saida/meu/instrucoes/gemini-md.md');
     expect(importado).toContain('Use tabs.');
-    expect(importado).not.toContain('ez-ai:inicio');
+    expect(importado).not.toContain('ezproof:inicio');
   });
 });
 

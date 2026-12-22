@@ -98,7 +98,7 @@ describe('comandos novos da Sprint 39', () => {
     expect(s.out).toContain('só baixou o que o lockfile trava');
   });
 
-  it('hook ensure fora de um projeto do ez-ai não faz nada', async () => {
+  it('hook ensure fora de um projeto do ezproof não faz nada', async () => {
     const r = await rodar(['hook', 'ensure'], projeto().ctx);
     expect(r.c).toBe(0);
     expect(r.out + r.err).toBe('');

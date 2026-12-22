@@ -48,7 +48,8 @@ export async function gravarConsumoDoTranscript(
   saida: string | undefined,
   dryRun: boolean,
 ): Promise<ResultadoDoComando> {
-  if (!transcript) return { code: 1, output: [], erros: ['uso: ez-ai usage <transcript.jsonl> [--output <arquivo>]'] };
+  if (!transcript)
+    return { code: 1, output: [], erros: ['uso: ezproof usage <transcript.jsonl> [--output <arquivo>]'] };
   const nome =
     basename(transcript)
       .replace(/\.jsonl?$/i, '')
@@ -81,7 +82,7 @@ export async function gravarConsumoDoTranscript(
     output: [
       dryRun ? 'dry-run: nada foi gravado.' : `consumo gravado em ${destino}`,
       `entrada ${consumo.inputTokens}, saída ${consumo.outputTokens}, cache lido ${consumo.cacheReadTokens}, cache gravado ${consumo.cacheWriteTokens}${consumo.model ? `, modelo ${consumo.model}` : ''}`,
-      `use em: ez-ai workflow step <item> <etapa> <resultado> --agent <id> --usage ${destino}`,
+      `use em: ezproof workflow step <item> <etapa> <resultado> --agent <id> --usage ${destino}`,
     ],
     erros: [],
   };

@@ -1,4 +1,4 @@
-// Licença do ez-ai (ADR-0053): formato, assinatura e conferência offline. Sem I/O: só `node:crypto`.
+// Licença do ezproof (ADR-0053): formato, assinatura e conferência offline. Sem I/O: só `node:crypto`.
 //
 // A licença é um texto `ezl1.<dados>.<assinatura>`: os dados em JSON (base64url) e a assinatura Ed25519 do servidor de
 // licenças sobre os dados, com separação de domínio. A CLI confere com a chave pública embutida, sem internet, e
@@ -18,7 +18,7 @@ export const RECURSOS = [
 export type Recurso = (typeof RECURSOS)[number];
 
 export const PREFIXO_DA_LICENCA = 'ezl1';
-const DOMINIO = 'ez-ai-license-v1\n';
+const DOMINIO = 'ezproof-license-v1\n';
 const UM_DIA = 86_400_000;
 /** Tolerância do relógio: licença emitida "no futuro" até 1 dia ainda vale (relógio de outra máquina). */
 const FOLGA_DO_RELOGIO = UM_DIA;
@@ -62,7 +62,7 @@ function emBase64Url(buffer: Buffer): string {
 
 /** Impressão estável da máquina a partir do identificador do sistema. O identificador bruto nunca sai da máquina. */
 export function impressaoDaMaquina(identificador: string): string {
-  return createHash('sha256').update(`ez-ai-machine-v1:${identificador}`).digest('hex');
+  return createHash('sha256').update(`ezproof-machine-v1:${identificador}`).digest('hex');
 }
 
 /** Assina os dados (lado do servidor de licenças). A chave privada é um PEM Ed25519. */
@@ -199,7 +199,7 @@ export type DecisaoDoPortao =
   | { readonly ok: false; readonly mensagem: string };
 
 const COMO_ATIVAR =
-  'Ative com: ez-ai license activate --server <endereço> (código da conta em EZ_AI_LICENSE_CODE). Detalhes: docs/guias/licenca.md.';
+  'Ative com: ezproof license activate --server <endereço> (código da conta em EZPROOF_LICENSE_CODE). Detalhes: docs/guias/licenca.md.';
 const SEM_PERDA = 'Seus logs e o trabalho já feito continuam intactos.';
 
 /** Decide se um recurso pago pode rodar, dada a licença lida (ou a falta dela). Falha fechada. */
@@ -219,7 +219,7 @@ export function decidirPortao(
   if (avaliacao.estado === 'invalida' || avaliacao.estado === 'expirada') {
     return {
       ok: false,
-      mensagem: `Licença sem efeito: ${avaliacao.motivo ?? 'inválida'}. Renove com: ez-ai license renew (ou ative de novo). ${SEM_PERDA}`,
+      mensagem: `Licença sem efeito: ${avaliacao.motivo ?? 'inválida'}. Renove com: ezproof license renew (ou ative de novo). ${SEM_PERDA}`,
     };
   }
   if (!dados.recursos.includes(recurso)) {
@@ -231,7 +231,7 @@ export function decidirPortao(
   if (avaliacao.estado === 'tolerancia') {
     return {
       ok: true,
-      aviso: `aviso: licença vencida, em tolerância por mais ${avaliacao.diasRestantes} dia(s). Renove com: ez-ai license renew.`,
+      aviso: `aviso: licença vencida, em tolerância por mais ${avaliacao.diasRestantes} dia(s). Renove com: ezproof license renew.`,
     };
   }
   return { ok: true };

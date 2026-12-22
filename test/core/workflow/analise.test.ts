@@ -10,7 +10,7 @@ const SPEC = `# Spec
 ## Objetivo
 Exportar o relatório em CSV.
 ## Critérios de aceite
-- AC-1: \`ez-ai report --csv\` grava \`relatorio.csv\` com cabeçalho.
+- AC-1: \`ezproof report --csv\` grava \`relatorio.csv\` com cabeçalho.
 - AC-2: sem itens, o comando recusa com código 1.
 ## Fora de escopo
 Mexer em \`src/legado/\` ou exportar em outros formatos.

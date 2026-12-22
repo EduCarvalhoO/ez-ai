@@ -74,7 +74,7 @@ describe('arquivo de estado (derivado do log)', () => {
     expect(r.code).toBe(0);
     const md = await c.arquivos.read('.harness/state/STATE.md');
     expect(md).toContain('## x: em-andamento');
-    expect(md).toContain('ez-ai workflow status x');
+    expect(md).toContain('ezproof workflow status x');
     const json = JSON.parse(await c.arquivos.read('.harness/state/state.json'));
     expect(json.items[0]).toMatchObject({ item: 'x', status: 'em-andamento' });
   });
@@ -163,7 +163,7 @@ describe('instrução guiada na recusa e classe de modelo (passos 10 e 11)', () 
     expect(r.code).toBe(1);
     const t = r.erros.join('\n');
     expect(t).toContain('falta registrar E0 ou E1 antes de G1');
-    expect(t).toContain('ez-ai workflow step x E0');
+    expect(t).toContain('ezproof workflow step x E0');
     expect(t).toContain('dentro da pasta do projeto');
   });
 

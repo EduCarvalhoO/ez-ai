@@ -3,16 +3,16 @@
 > Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [protocolo](../guias/benchmark-ab.md), [roadmap](../roadmap.md#evolução-pós-feedback-decisões-do-eduardo-em-2026-12-19), [tarefas de referência](../../benchmark/tasks.json)
 
 ## Resumo da rodada 1
-Uma tarefa, uma execução por grupo (n=1): **os dois grupos atenderam os 4 critérios e entregaram código equivalente; o grupo A (com ez-ai) gastou cerca de 4 vezes mais tokens e deu mais passos, em troca de rastro de auditoria e dois portões humanos.** Uma execução só é indício, não prova.
+Uma tarefa, uma execução por grupo (n=1): **os dois grupos atenderam os 4 critérios e entregaram código equivalente; o grupo A (com EZProof) gastou cerca de 4 vezes mais tokens e deu mais passos, em troca de rastro de auditoria e dois portões humanos.** Uma execução só é indício, não prova.
 
 ## Como foi feito
 - Tarefa `adicionar-flag-versao-curta` (`benchmark/tasks.json`): `cost --json` com teste e uso documentado. Mesmo commit de partida (`b260134`), duas cópias novas, mesmo texto de pedido.
-- Grupo A: `ez-ai init` e `workflow-feature` 0.6.0 instalado (`confiança: verified`); o Eduardo registrou G1 e G3.
+- Grupo A: `ezproof init` e `workflow-feature` 0.6.0 instalado (`confiança: verified`); o Eduardo registrou G1 e G3.
 - Grupo B: sem `.harness/` e sem o pacote, em texto comum.
 - Modelo nos dois: o mesmo (`claude-opus-5-5`), herdado da sessão.
 
 ## Resultado
-| Medida | A (com ez-ai) | B (sem ez-ai) |
+| Medida | A (com EZProof) | B (sem EZProof) |
 |---|---|---|
 | Critérios 1 a 3 (JSON por agente, testes, uso) | atendidos | atendidos |
 | `typecheck` e `biome lint` | passam | passam |
@@ -27,10 +27,10 @@ Uma tarefa, uma execução por grupo (n=1): **os dois grupos atenderam os 4 crit
 | Rastro de auditoria | etapas E1 a E5, G0 a G3 no log encadeado | nenhum |
 
 ## Notas e limites
-1. **Falha do teste no grupo A:** `componentes-do-repositorio.test.ts` falha porque o pacote foi instalado dentro do próprio repositório do ez-ai (os arquivos instalados têm nome diferente do `name`). Não é defeito da tarefa; é o achado já registrado "init no próprio repo". O código entregue passa no resto da suíte.
-2. **Tokens:** `ez-ai usage` lê só a sessão principal; somei à mão os transcripts dos subagentes do grupo A. Em B não houve subagente.
+1. **Falha do teste no grupo A:** `componentes-do-repositorio.test.ts` falha porque o pacote foi instalado dentro do próprio repositório do EZProof (os arquivos instalados têm nome diferente do `name`). Não é defeito da tarefa; é o achado já registrado "init no próprio repo". O código entregue passa no resto da suíte.
+2. **Tokens:** `ezproof usage` lê só a sessão principal; somei à mão os transcripts dos subagentes do grupo A. Em B não houve subagente.
 3. **Diferenças de código:** os dois tratam "desconhecido" como `null`, nunca zero. A imprime um array JSON em uma linha; B imprime JSON Lines (um objeto por linha). B escapa caracteres invisíveis no nome do agente e cria `changeset`. A cobre também os testes de argumentos e do `main`.
-4. **Não é "zero ez-ai" total:** o repositório já traz `.claude/` com agentes e regras próprias; o grupo B foi instruído a não usá-los.
+4. **Não é "zero EZProof" total:** o repositório já traz `.claude/` com agentes e regras próprias; o grupo B foi instruído a não usá-los.
 5. **Não medido:** achados de revisão (`/code-review`) nos dois resultados e repetição da execução. Sem eles não dá para dizer se o rastro e os portões do grupo A pagam o custo extra.
 
 ## Leitura
@@ -39,12 +39,12 @@ Em uma tarefa pequena, o workflow custou mais e não melhorou o resultado visív
 # Rodadas 2 e 3 (Sprint 24 e SDD da Sprint 26)
 
 ## Resumo
-Com tarefas maiores e duas versões do workflow, **o ez-ai gastou de 1,2 a 2,9 vezes os tokens de saída e de 0,8 a 3,3 vezes o tempo ativo do grupo B (o custo cresce com o tamanho da tarefa), sem entregar mais critérios nem menos achados de revisão**: todas as 9 execuções atenderam todos os critérios, e a revisão independente achou 0 problemas altos em todas. O que o ez-ai deu a mais foi rastro (spec, plano, tarefas, log de etapas e gates). O modelo SDD (spec antes do código, com nota) não mudou o resultado: todas as specs tiraram 100 de 100 na primeira rodada e a clarificação nunca perguntou nada. n=1 por célula: é indício de proporção, não prova.
+Com tarefas maiores e duas versões do workflow, **o EZProof gastou de 1,2 a 2,9 vezes os tokens de saída e de 0,8 a 3,3 vezes o tempo ativo do grupo B (o custo cresce com o tamanho da tarefa), sem entregar mais critérios nem menos achados de revisão**: todas as 9 execuções atenderam todos os critérios, e a revisão independente achou 0 problemas altos em todas. O que o EZProof deu a mais foi rastro (spec, plano, tarefas, log de etapas e gates). O modelo SDD (spec antes do código, com nota) não mudou o resultado: todas as specs tiraram 100 de 100 na primeira rodada e a clarificação nunca perguntou nada. n=1 por célula: é indício de proporção, não prova.
 
 ## Como foi feito
 - **Base:** pré-SDD no commit `f1a884b`, grupo A com `workflow-feature` 0.7.0; SDD em `origin/develop` (`d5e8179`), `workflow-feature` 0.9.0. As duas tarefas (`cost-por-item` e `workflow-history`) não existem em nenhuma das bases, então o código pedido é o mesmo.
 - **Quem executou:** subagentes do Claude (um por pasta, modelo `claude-opus-5-5` em todos), por decisão do Eduardo. Exceção: `A-leve-cost-por-item-1` pré-SDD foi uma sessão manual no Claude Desktop (mesmo modelo).
-- **Tokens:** `ez-ai usage` sobre o transcript do subagente (todas as respostas depois do pedido, inclusive as retomadas após cada gate). Tempo ativo: soma da duração das chamadas do subagente, sem a espera do Eduardo nos gates.
+- **Tokens:** `ezproof usage` sobre o transcript do subagente (todas as respostas depois do pedido, inclusive as retomadas após cada gate). Tempo ativo: soma da duração das chamadas do subagente, sem a espera do Eduardo nos gates.
 - **Gates:** `G1` e `G3` do Eduardo só na primeira execução SDD (`G1`); nas demais, aprovação antecipada por escrito do Eduardo (2026-12-20 00:18Z), registrada com o agente `previa-eduardo` (no log o ator é `agent`, não `human`). `E1` foi registrada por mim (agente `benchmark`) com o modo do grupo.
 - **Revisão independente:** 9 sessões novas (modelo Sonnet), cegas ao grupo, mesma instrução: critérios, `vitest` nos arquivos alterados, `tsc` e lista de problemas reais com severidade.
 - **Tarefa descartada:** `corrigir-mensagem-de-erro` já estava atendida no código (a mensagem do `add` cita os dois formatos desde a Sprint 16); o agente só acrescentou um teste. Não serve de referência e foi trocada na Sprint 27 por `list-sem-pacote-orienta` em `benchmark/tasks.json`.
@@ -71,7 +71,7 @@ Com tarefas maiores e duas versões do workflow, **o ez-ai gastou de 1,2 a 2,9 v
 
 Todos atenderam 100% dos critérios (5 de 5 em `cost-por-item`, 4 de 4 em `workflow-history`) na revisão independente.
 
-## Proporção, ez-ai contra B
+## Proporção, EZProof contra B
 | Medida | `cost-por-item` | `workflow-history` |
 |---|---|---|
 | Tokens de saída | 1,2× (leve manual) a 1,9× (médio SDD) | 2,1× (leve SDD) a 2,9× (médio SDD); 2,3× no leve pré-SDD |

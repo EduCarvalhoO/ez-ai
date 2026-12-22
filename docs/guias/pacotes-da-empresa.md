@@ -2,15 +2,15 @@
 
 > Status: Vivo · Atualizado: 2026-12-20 · Relacionados: [ADR-0050](../adr/0050-pacotes-da-empresa-hosts-e-raizes-de-confianca.md), [runbook de assinatura](runbook-assinatura.md), [spec de configuração](../specs/configuracao-e-lockfile.md)
 
-O dev pode fazer tudo pela IA: as skills `pacotes-da-empresa` e `ajuda-ez-ai` (pacote `workflow-feature` v0.10.0) chamam as ferramentas `ez_pacote_*` do `ez-ai mcp serve`. Pela CLI, o mesmo fluxo é `ez-ai package`. O texto completo de cada tópico sai de `ez-ai package guide <tópico>` (`overview`, `publish`, `sources`, `signing`, `trust-roots`, `hosts`, `catalog`, `components`).
+O dev pode fazer tudo pela IA: as skills `pacotes-da-empresa` e `ajuda-ezproof` (pacote `workflow-feature` v0.10.0) chamam as ferramentas `ez_pacote_*` do `ezproof mcp serve`. Pela CLI, o mesmo fluxo é `ezproof package`. O texto completo de cada tópico sai de `ezproof package guide <tópico>` (`overview`, `publish`, `sources`, `signing`, `trust-roots`, `hosts`, `catalog`, `components`).
 >
 > Criar, validar e usar pacote localmente é grátis. Compartilhar na empresa (`package sign` com a chave da empresa e catálogo próprio no `search`) exige licença, recurso `pacotes-da-empresa` ([guia da licença](licenca.md), ADR-0054).
 
 ## 1. Criar e completar
 ```bash
-npx ez-ai package new pacotes/padroes --name acme/padroes --repository https://github.com/acme/padroes
-npx ez-ai package add pacotes/padroes .claude/skills/relatorio-mensal
-npx ez-ai package check pacotes/padroes
+npx ezproof package new pacotes/padroes --name acme/padroes --repository https://github.com/acme/padroes
+npx ezproof package add pacotes/padroes .claude/skills/relatorio-mensal
+npx ezproof package check pacotes/padroes
 ```
 Esperado: o `check` termina em `PRONTO`. Cada `[erro]` traz o conserto. Com chave da empresa, acrescente `--trust-root acme-chave` no `new`.
 
@@ -18,25 +18,25 @@ Esperado: o `check` termina em `PRONTO`. Cada `[erro]` traz o conserto. Com chav
 | Caso | Manifesto (`signature`) | Projeto (`.harness/config.json`) |
 |---|---|---|
 | Repositório público no github.com | `identity` do workflow + `issuer` do GitHub Actions | nada (Sigstore público é o padrão) |
-| Repositório privado, sem expor o nome | `{ "trustRoot": "acme-chave" }` e o CI roda `ez-ai package sign .` com o segredo `EZ_AI_SIGNING_KEY` | `trustRoots` com a raiz `key` e `owners`; opcional `publicSigstore: false` |
+| Repositório privado, sem expor o nome | `{ "trustRoot": "acme-chave" }` e o CI roda `ezproof package sign .` com o segredo `EZPROOF_SIGNING_KEY` | `trustRoots` com a raiz `key` e `owners`; opcional `publicSigstore: false` |
 | Sigstore da empresa (inclusive GHES) | `identity` + `issuer` do host + `trustRoot` | `trustRoots` com a raiz `sigstore` (`trusted_root.json`) |
 
 Chave: EC P-256 ou RSA (Ed25519 não). Gere fora do repositório, guarde a privada como segredo do CI (o ideal é um KMS) e versione só a pública em `.harness/trust/`.
 
 ## 3. Publicar
-Repositório próprio com o conteúdo da pasta na raiz, `git tag vX.Y.Z` e push da tag; a action `release-assinada` (gerada pelo `new`) grava `harness-package.sigstore.json` e move a tag. Passo a passo: `ez-ai package guide publish`.
+Repositório próprio com o conteúdo da pasta na raiz, `git tag vX.Y.Z` e push da tag; a action `release-assinada` (gerada pelo `new`) grava `harness-package.sigstore.json` e move a tag. Passo a passo: `ezproof package guide publish`.
 
 ## 4. Instalar nos projetos
-Libere a origem em `allowedSources` (URL exata) e rode `ez-ai add <url> --range "^X.Y.0"`, `ez-ai plan` e `ez-ai apply`. Com `minTrust: "verified"`, só entra pacote com assinatura conferida.
+Libere a origem em `allowedSources` (URL exata) e rode `ezproof add <url> --range "^X.Y.0"`, `ezproof plan` e `ezproof apply`. Com `minTrust: "verified"`, só entra pacote com assinatura conferida.
 
 ## 5. GitHub Enterprise e espelho interno
 Declare o host em `trustedHosts` (`ghes` ou `mirror` com `mirrorOf`). No espelho, o manifesto e a assinatura continuam os do original. No job de servidor do GHES, `GITHUB_API_URL` só vale se o host `ghes` está na configuração da branch base.
 
 ## 6. Catálogo da empresa
-Repositório com `catalogo.json` e o bundle, assinado como um pacote. Nos projetos: `catalog` com `repositoryId` e `workflow` (Sigstore público) ou com `trustRoot` (chave). Depois, `ez-ai search <termo>`.
+Repositório com `catalogo.json` e o bundle, assinado como um pacote. Nos projetos: `catalog` com `repositoryId` e `workflow` (Sigstore público) ou com `trustRoot` (chave). Depois, `ezproof search <termo>`.
 
 ## 7. Relatório de evidência assinado
-`EZ_AI_SIGNING_KEY=... ez-ai evidence --sign` grava `manifest.sigstore.json`; o auditor confere com `ez-ai evidence verify <pasta> --key empresa.pub`.
+`EZPROOF_SIGNING_KEY=... ezproof evidence --sign` grava `manifest.sigstore.json`; o auditor confere com `ezproof evidence verify <pasta> --key empresa.pub`.
 
 ## Gotchas
 - Acrescentar origem, host ou raiz, religar o Sigstore público ou mudar o catálogo exige review de aprovador no PR (`validate --server`).

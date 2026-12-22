@@ -15,7 +15,7 @@ export const adapterGeminiCli: Adapter = criarAdapter({
     policy: { suporte: 'ausente', projeta: false, interno: true },
   },
   avisosGerais: [
-    'GEMINI.md: recebe só as instruções do pacote, em blocos delimitados por "<!-- ez-ai:inicio ... -->"; agentes, skills, hooks e MCP não têm equivalente neste adapter. Instrução só "pede" ao modelo, não bloqueia (ADR-0016).',
+    'GEMINI.md: recebe só as instruções do pacote, em blocos delimitados por "<!-- ezproof:inicio ... -->"; agentes, skills, hooks e MCP não têm equivalente neste adapter. Instrução só "pede" ao modelo, não bloqueia (ADR-0016).',
   ],
   caminhoDaInstrucao: () => 'GEMINI.md',
   caminhoDoAgente: () => 'GEMINI.md',

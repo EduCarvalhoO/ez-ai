@@ -1,4 +1,4 @@
-# Criar um pacote para o ez-ai
+# Criar um pacote para o EZProof
 
 > Status: Estável · Atualizado: 2026-11-05 · Relacionados: [spec do manifesto](../specs/manifesto-de-pacote.md), [runbook de assinatura](runbook-assinatura.md), [padrão de agentes e skills](padrao-de-agentes-e-skills.md)
 
@@ -31,7 +31,7 @@ Exemplo de manifesto (modelo completo em `packages/workflow-feature/`, que já e
 ## Passos
 1. Escreva os componentes e liste cada um em `components` (tipos: instrucao, agente, skill, hook, mcp, policy).
 2. Declare as **permissões** que o pacote precisa (campos em `permissions`, veja a spec do manifesto). Quem instala vê e aprova; o que não está declarado é recusado.
-3. Valide: `npx ez-ai validate` apontando para um projeto de teste com o pacote em origem `local`.
+3. Valide: `npx ezproof validate` apontando para um projeto de teste com o pacote em origem `local`.
 4. Versione com semver (veja [versionamento](versionamento-e-compatibilidade.md)) e marque a tag `v<versao>`.
 5. Para o nível `verified`, assine o pacote pelo [runbook de assinatura](runbook-assinatura.md): o hash do conteúdo é assinado por um workflow do próprio repositório, sem guardar chave.
 

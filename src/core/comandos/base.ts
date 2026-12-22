@@ -90,7 +90,7 @@ export async function carregarConfiguracao(arquivos: SistemaDeArquivos): Promise
     return {
       ok: false,
       erros: [
-        `${CAMINHO_DA_CONFIGURACAO} não existe; rode "ez-ai init" no projeto.\n${passoAPasso(arquivos.raiz, ['ez-ai init'], 'a mensagem de projeto iniciado e o arquivo .harness/config.json criado; depois repita o comando anterior')}`,
+        `${CAMINHO_DA_CONFIGURACAO} não existe; rode "ezproof init" no projeto.\n${passoAPasso(arquivos.raiz, ['ezproof init'], 'a mensagem de projeto iniciado e o arquivo .harness/config.json criado; depois repita o comando anterior')}`,
       ],
     };
   }

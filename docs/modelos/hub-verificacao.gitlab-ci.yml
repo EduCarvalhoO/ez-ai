@@ -1,25 +1,25 @@
 # MODELO para o repositório do HUB de auditoria no GitLab (ADR-0049): copie para .gitlab-ci.yml no hub. Confere todos
 # os pacotes a cada push, em merge request e no agendamento (CI/CD > Schedules, uma vez por dia).
-# Ajuste EZ_AI_VERSAO. Proteja a branch principal: "Allowed to force push" desligado.
+# Ajuste EZPROOF_VERSAO. Proteja a branch principal: "Allowed to force push" desligado.
 # Desde a Sprint 34 (ADR-0052), grava o painel e, no dia 1 de cada mês, a evidência do mês anterior como artefatos.
 verificar-hub:
   image: node:24
   variables:
-    EZ_AI_VERSAO: '0.0.0' # troque pela versão publicada do ez-ai
+    EZPROOF_VERSAO: '0.0.0' # troque pela versão publicada do ezproof
   rules:
     - if: $CI_PIPELINE_SOURCE == "push"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_PIPELINE_SOURCE == "schedule"
   script:
-    - npm install --ignore-scripts --no-save --prefix /tmp/h "ez-ai@${EZ_AI_VERSAO}"
-    - /tmp/h/node_modules/.bin/ez-ai hub verify
+    - npm install --ignore-scripts --no-save --prefix /tmp/h "ezproof@${EZPROOF_VERSAO}"
+    - /tmp/h/node_modules/.bin/ezproof hub verify
     # O painel (`hub dashboard`) é recurso licenciado (ADR-0053): sem licença no runner, tire a linha do painel; `hub verify` e `hub evidence` são grátis.
-    - /tmp/h/node_modules/.bin/ez-ai hub dashboard --output saida/painel.html
+    - /tmp/h/node_modules/.bin/ezproof hub dashboard --output saida/painel.html
     - |
       if [ "$(date -u +%d)" = "01" ]; then
         DE="$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m-%d)"
         ATE="$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m-%d)"
-        /tmp/h/node_modules/.bin/ez-ai hub evidence --from "$DE" --to "$ATE" --output "saida/evidencia-$DE"
+        /tmp/h/node_modules/.bin/ezproof hub evidence --from "$DE" --to "$ATE" --output "saida/evidencia-$DE"
       fi
   artifacts:
     paths: [saida/]

@@ -1,14 +1,14 @@
 // Camada de compatibilidade YAML (ADR-0058): o núcleo continua pedindo os nomes canônicos de sempre
 // (`.harness/config.json`, `policy.json`, `lock.json`...) e recebe o JSON equivalente; em disco o cliente tem só
-// `ez-ai.yaml`, `ez-ai.policy.yaml` e `ez-ai.lock.json`. Projeto que ainda tem os JSON antigos segue funcionando
+// `ezproof.yaml`, `ezproof.policy.yaml` e `ezproof.lock.json`. Projeto que ainda tem os JSON antigos segue funcionando
 // (o YAML, quando existe e traz a seção, vence; senão vale o arquivo antigo).
 import { Document, parseDocument } from 'yaml';
 import type { SistemaDeArquivos } from '../portas/index.js';
 import { ErroDeYaml, lerYaml } from './yaml.js';
 
-export const ARQUIVO_PRINCIPAL = '.harness/ez-ai.yaml';
-export const ARQUIVO_DE_POLICY = '.harness/ez-ai.policy.yaml';
-export const ARQUIVO_DO_LOCK = '.harness/ez-ai.lock.json';
+export const ARQUIVO_PRINCIPAL = '.harness/ezproof.yaml';
+export const ARQUIVO_DE_POLICY = '.harness/ezproof.policy.yaml';
+export const ARQUIVO_DO_LOCK = '.harness/ezproof.lock.json';
 export const LOCK_ANTIGO = '.harness/lock.json';
 
 interface Mapa {
@@ -43,9 +43,9 @@ const SECOES_DA_POLICY = new Set(
 
 const CABECALHO: Readonly<Record<string, string>> = {
   [ARQUIVO_PRINCIPAL]:
-    '# ez-ai: configuração do projeto (pacotes, origens permitidas, ambientes). Guia: docs/guias/configuracao-yaml.md\n',
+    '# ezproof: configuração do projeto (pacotes, origens permitidas, ambientes). Guia: docs/guias/configuracao-yaml.md\n',
   [ARQUIVO_DE_POLICY]:
-    '# ez-ai: governança do projeto (policy, MCP, papéis, aprovadores). Mudanças aqui pedem review do dono da governança.\n',
+    '# ezproof: governança do projeto (policy, MCP, papéis, aprovadores). Mudanças aqui pedem review do dono da governança.\n',
 };
 
 function codigoDe(erro: unknown): string | undefined {

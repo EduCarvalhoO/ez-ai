@@ -86,7 +86,7 @@
 | `doc-writer-limites` | Hook | `.claude/hooks/doc-writer-limites.mjs`, registrado em `.claude/settings.json`. Só age quando `agent_type` é `doc-writer`: Bash só para os três scripts das skills, Edit e Write só em `docs/`. `Em aberto`: sem `agent_type` no input o hook libera tudo; no Copilot não há equivalente | [regra 8 da seção 3](#3-regras-comuns) |
 
 ## 8. Qualidade medida (Sprint 19, ADR-0039)
-Rode `npx ez-ai quality <pasta ou pacote>` antes do PR (`--strict` trata aviso como erro). O mesmo checklist roda no CI sobre o pacote oficial e o `.claude/`.
+Rode `npx ezproof quality <pasta ou pacote>` antes do PR (`--strict` trata aviso como erro). O mesmo checklist roda no CI sobre o pacote oficial e o `.claude/`.
 
 | Componente | O que o checklist cobra |
 |---|---|
@@ -94,4 +94,4 @@ Rode `npx ez-ai quality <pasta ou pacote>` antes do PR (`--strict` trata aviso c
 | Agente | descrição curta com gatilho; `tools` mínimas (nunca `*`); `model` pelo papel (haiku para busca, sonnet padrão, opus só decisão); `maxTurns`; corpo até 120 linhas; formato da saída dito |
 | Script | `--help` com uso e códigos de saída; `process.exitCode` explícito (0 ok, 1 falha do conteúdo, 2 uso incorreto); saída legível e mensagem que diz como corrigir; sem rede, salvo `// qualidade: rede (motivo)` |
 
-Frontmatter de agente do Claude Code (`tools`, `model`, `maxTurns`) não vale para o Copilot; nos espelhos de `.github/agents/` o corpo continua idêntico (ADR-0008). Para medir o antes e o depois, guarde a saída de `ez-ai quality <alvo> --json` no PR.
+Frontmatter de agente do Claude Code (`tools`, `model`, `maxTurns`) não vale para o Copilot; nos espelhos de `.github/agents/` o corpo continua idêntico (ADR-0008). Para medir o antes e o depois, guarde a saída de `ezproof quality <alvo> --json` no PR.

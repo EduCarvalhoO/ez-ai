@@ -1,9 +1,9 @@
-# Segurança do ez-ai para quem usa
+# Segurança do EZProof para quem usa
 
 > Status: Estável · Atualizado: 2026-12-20 · Relacionados: [modelo de ameaças](../arquitetura/modelo-de-ameacas.md), [ADR-0018](../adr/0018-invariantes-de-seguranca-da-instalacao.md), [ADR-0035](../adr/0035-assinatura-sigstore-papeis-sbom-e-confianca-verificada.md), [SECURITY.md](../../SECURITY.md)
 
 ## Quando usar
-Para saber o que o ez-ai garante, o que não garante e como reduzir risco ao instalar pacotes de terceiros.
+Para saber o que o EZProof garante, o que não garante e como reduzir risco ao instalar pacotes de terceiros.
 
 ## O que ele garante
 - **Pacote fixo:** o lockfile guarda a origem e o hash do conteúdo; conteúdo diferente do hash é recusado.
@@ -28,18 +28,18 @@ Para saber o que o ez-ai garante, o que não garante e como reduzir risco ao ins
 1. Use `minTrust: "verificado"` em projetos sérios.
 2. Leia a lista de permissões antes de `--accept-permissions`.
 3. Mantenha `approvers` com mais de uma pessoa e o ruleset de `docs/modelos/ruleset.json`.
-4. Rode `ez-ai validate --ci` no CI.
+4. Rode `ezproof validate --ci` no CI.
 5. Relate vulnerabilidades pelo canal privado do [SECURITY.md](../../SECURITY.md); não abra issue pública.
 
-## Varredura de conteúdo (`ez-ai scan`)
+## Varredura de conteúdo (`ezproof scan`)
 
 O manifesto e a policy dizem o que um pacote *declara*; o `scan` olha o que os arquivos *dizem*. Ele procura, sem rede e sem executar nada, Unicode invisível, comando remoto (`curl | bash`), seção de pré-requisitos que manda rodar comando, imagem remota que vaza dados, hosts de captura, frontmatter que tenta se autoaprovar e frases de injeção de instrução ([ADR-0038](../adr/0038-scan-de-conteudo-agents-md-e-import.md)).
 
-- `ez-ai scan` varre todos os pacotes instalados; `ez-ai scan <login/pacote>` ou `ez-ai scan <pasta>` varre um só.
+- `ezproof scan` varre todos os pacotes instalados; `ezproof scan <login/pacote>` ou `ezproof scan <pasta>` varre um só.
 - `plan`, `apply` e `update` mostram um resumo dos achados. Por padrão só avisam.
-- Para bloquear: `"scan": { "blockFrom": "alta" }` em `.harness/config.json` (vale também no `validate --ci`) ou `ez-ai scan --block alta` no CI. Níveis: `low`, `medium`, `high`.
+- Para bloquear: `"scan": { "blockFrom": "alta" }` em `.harness/config.json` (vale também no `validate --ci`) ou `ezproof scan --block alta` no CI. Níveis: `low`, `medium`, `high`.
 - **Não é prova de segurança.** Ajuda a revisão humana; texto malicioso novo ou ofuscado de outro jeito passa. Proteja `.harness/config.json` com CODEOWNERS para ninguém afrouxar o bloqueio sem revisão.
 
-## Trazer regras que você já tem (`ez-ai import`) e AGENTS.md
+## Trazer regras que você já tem (`ezproof import`) e AGENTS.md
 
-`ez-ai import` lê `CLAUDE.md`, `.cursorrules`, `.github/copilot-instructions.md`, `AGENTS.md` e `GEMINI.md` e grava uma proposta de pacote local em `local-packages/<nome>` (nunca sobrescreve e não mexe nos originais). Revise, rode `ez-ai add local:local-packages/<nome>` e `ez-ai plan`. Para projetar as instruções num `AGENTS.md`, acrescente `agents-md` em `environments` da configuração: cada instrução vira um bloco `<!-- ez-ai:inicio ... -->` e o resto do arquivo continua seu. O Codex e o Cursor leem esse `AGENTS.md` (`--environments codex` e `--environments cursor` ligam `agents-md`); para o Gemini CLI use `gemini-cli`, que faz o mesmo no `GEMINI.md` ([ADR-0055](../adr/0055-sdd-com-principios-analise-e-mais-ambientes.md)).
+`ezproof import` lê `CLAUDE.md`, `.cursorrules`, `.github/copilot-instructions.md`, `AGENTS.md` e `GEMINI.md` e grava uma proposta de pacote local em `local-packages/<nome>` (nunca sobrescreve e não mexe nos originais). Revise, rode `ezproof add local:local-packages/<nome>` e `ezproof plan`. Para projetar as instruções num `AGENTS.md`, acrescente `agents-md` em `environments` da configuração: cada instrução vira um bloco `<!-- ezproof:inicio ... -->` e o resto do arquivo continua seu. O Codex e o Cursor leem esse `AGENTS.md` (`--environments codex` e `--environments cursor` ligam `agents-md`); para o Gemini CLI use `gemini-cli`, que faz o mesmo no `GEMINI.md` ([ADR-0055](../adr/0055-sdd-com-principios-analise-e-mais-ambientes.md)).

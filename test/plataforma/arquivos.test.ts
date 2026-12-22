@@ -9,7 +9,7 @@ let projeto: string;
 let fora: string;
 
 beforeEach(() => {
-  base = mkdtempSync(join(tmpdir(), 'ez-ai-arq-'));
+  base = mkdtempSync(join(tmpdir(), 'ezproof-arq-'));
   projeto = join(base, 'project');
   fora = join(base, 'fora');
   mkdirSync(projeto);
@@ -37,7 +37,7 @@ describe('criarArquivos', () => {
     expect(await f.read('a/b/c.md')).toBe('oi');
     expect(await f.existe('a/b/c.md')).toBe(true);
     expect(await f.existe('nada.md')).toBe(false);
-    expect(await f.listar('')).toEqual(['.harness/ez-ai.yaml', 'a/b/c.md']);
+    expect(await f.listar('')).toEqual(['.harness/ezproof.yaml', 'a/b/c.md']);
     expect(await f.listar('a')).toEqual(['a/b/c.md']);
     expect(await f.listar('inexistente')).toEqual([]);
   });
