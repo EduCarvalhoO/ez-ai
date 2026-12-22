@@ -16,7 +16,7 @@ Em teste real no Claude Code, o EZProof barrou a sessão com pacote adulterado e
 | D6. Registro | **Novo tipo de evento `tool-denied` (origem `hook` ou `mcp`, ferramenta, efeito, ids das regras), sem o valor dos parâmetros, que pode ser segredo.** | Reusar `policy-decision`: recusada, é por pacote. Gravar o comando: recusada, vazaria segredo no log. |
 
 ## Decisão
-Aplicar D1 a D6. O `setup` e o `apply` (via `manterArranque`) instalam o hook com `matcher` `Bash|Edit|MultiEdit|Write|NotebookEdit|Read|Grep|Glob` e acrescentam ao `permissions.deny` (só acrescentam, nunca apagam) os arquivos protegidos e cada regra `deny` sem `except` que o Claude Code sabe expressar. `require-approval` também barra e manda a pessoa rodar no terminal.
+Aplicar D1 a D6. O `setup` e o `apply` (via `manterArranque`) instalam o hook com `matcher` `Bash|PowerShell|Monitor|Edit|MultiEdit|Write|NotebookEdit|Read|Grep|Glob` e acrescentam ao `permissions.deny` (só acrescentam, nunca apagam) os arquivos protegidos e cada regra `deny` sem `except` que o Claude Code sabe expressar. `require-approval` também barra e manda a pessoa rodar no terminal.
 
 ## Consequências
 - Positivas: o que a policy proíbe vale para as ferramentas do Claude Code, e toda recusa (hook e MCP) fica no log encadeado, visível em `audit` e na evidência.
