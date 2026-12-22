@@ -64,6 +64,11 @@ function projetar(
   return { arquivos, fragmentos, avisos };
 }
 
+/** Caminhos dos arquivos próprios que o pacote projeta nos ambientes pedidos (sem os arquivos compartilhados). */
+export function caminhosProjetados(adapters: readonly Adapter[], pacote: PacoteParaProjetar): string[] {
+  return [...projetar(adapters, pacote).arquivos.keys()];
+}
+
 export interface PedidoDeProjecao {
   readonly name: string;
   /** Ambientes pedidos na configuração. */

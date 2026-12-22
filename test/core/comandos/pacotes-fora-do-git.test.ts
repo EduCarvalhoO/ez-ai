@@ -1,0 +1,291 @@
+import { describe, expect, it } from 'vitest';
+import { adapterClaudeCode } from '../../../src/adapters/claude-code/index.js';
+import {
+  adicionar,
+  aplicar,
+  conferirPacotes,
+  type Contexto,
+  garantirPacotes,
+  init,
+  manterArranque,
+  migrar,
+  notasDeVersao,
+  voltarVersao,
+} from '../../../src/core/index.js';
+import { comBlocoDoGitignore, comHookDeArranque } from '../../../src/core/comandos/arranque-do-projeto.js';
+import { comArquivosYaml } from '../../../src/core/configuracao/yaml-virtual.js';
+import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../../helpers/memoria.js';
+import { arquivosDoStarter } from '../../helpers/starter.js';
+
+const REPO = 'https://github.com/eduardo/starter';
+const SHA1 = '1'.repeat(40);
+const SHA2 = '2'.repeat(40);
+const SEM_OPCOES = { nomes: [], approve: [], force: false, acceptPermissions: false, dryRun: false };
+const REGRA = '.claude/rules/eduardo-starter-convencoes.md';
+
+function versao2(): Record<string, string> {
+  const a = arquivosDoStarter();
+  const m = JSON.parse(a['harness-package.json'] ?? '{}');
+  m.version = '1.1.0';
+  return {
+    ...a,
+    'harness-package.json': JSON.stringify(m),
+    'instrucoes/convencoes.md': '# Convenções\n\n- Nova regra.\n',
+    'CHANGELOG.md': '# Changelog\n\n## 1.1.0\n\n- Regra nova nas convenções.\n\n## 1.0.0\n\n- Primeira versão.\n',
+  };
+}
+
+function remoto(commits: Record<string, Record<string, string>> = { [SHA1]: arquivosDoStarter(), [SHA2]: versao2() }) {
+  return gitEmMemoria({ [REPO]: { tags: { 'v1.0.0': SHA1, 'v1.1.0': SHA2 }, commits } });
+}
+
+function contexto(inicial: Record<string, string>, git = remoto()) {
+  const arquivos = arquivosEmMemoria(inicial);
+  const ctx: Contexto = {
+    arquivos: comArquivosYaml(arquivos),
+    git,
+    relogio: relogioFixo(),
+    identity: identidadeFixa(),
+    harness: '0.0.0',
+    tipoDeAtor: 'human',
+    adapters: [adapterClaudeCode],
+  };
+  return { ctx, mapa: arquivos.mapa };
+}
+
+/** Projeto do dev que instalou, e o "clone" de outro dev: só o que o Git guarda (sem pacote e sem projetados). */
+async function projetoEClone(git = remoto()) {
+  const dev = contexto({}, git);
+  await init(dev.ctx, { dryRun: false, environments: ['claude-code'] });
+  const cfg = JSON.parse(await dev.ctx.arquivos.read('.harness/config.json'));
+  cfg.allowedSources = [REPO];
+  await dev.ctx.arquivos.gravar('.harness/config.json', JSON.stringify(cfg));
+  await adicionar(dev.ctx, { source: REPO, version: '1.0.0', dryRun: false });
+  const r = await aplicar(dev.ctx, SEM_OPCOES);
+  expect(r.erros).toEqual([]);
+  const noGit = [...dev.mapa].filter(
+    ([c]) =>
+      !c.startsWith('.harness/packages/') &&
+      c !== REGRA &&
+      !c.startsWith('.claude/agents/') &&
+      !c.startsWith('.claude/skills/') &&
+      !c.startsWith('.harness/audit/'),
+  );
+  return { dev, clone: contexto(Object.fromEntries(noGit), git) };
+}
+
+describe('layout novo: pacotes fora do Git', () => {
+  it('o apply grava os 3 arquivos novos, o bloco do .gitignore e o hook de arranque', async () => {
+    const { dev } = await projetoEClone();
+    for (const c of ['.harness/ez-ai.yaml', '.harness/ez-ai.lock.json']) expect(dev.mapa.has(c), c).toBe(true);
+    expect(dev.mapa.has('.harness/config.json')).toBe(false);
+    const ignore = dev.mapa.get('.gitignore') ?? '';
+    expect(ignore).toContain('/.harness/packages/');
+    expect(ignore).toContain(`/${REGRA}`);
+    expect(ignore).not.toContain('settings.json');
+    const settings = JSON.parse(dev.mapa.get('.claude/settings.json') ?? '{}');
+    expect(settings.hooks.UserPromptSubmit[0].hooks[0]).toMatchObject({
+      command: 'ez-ai',
+      args: ['hook', 'ensure'],
+      onFailure: 'block',
+    });
+    expect(settings.hooks.SessionStart[0].hooks[0].onFailure).toBeUndefined();
+  });
+
+  it('clone novo: ensure falha com passo a passo e install baixa pelo lockfile sem mudá-lo', async () => {
+    const { dev, clone } = await projetoEClone();
+    const estado = await conferirPacotes(clone.ctx);
+    expect(estado.ausentes).toEqual(['eduardo/starter']);
+    const conferido = await garantirPacotes(clone.ctx, {
+      baixar: false,
+      dryRun: false,
+      force: false,
+      acceptPermissions: false,
+    });
+    expect(conferido.code).toBe(1);
+    expect(conferido.erros.join('\n')).toContain('ez-ai install');
+    const lockAntes = clone.mapa.get('.harness/ez-ai.lock.json');
+    const r = await garantirPacotes(clone.ctx, { baixar: true, dryRun: false, force: false, acceptPermissions: false });
+    expect(r.erros).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(clone.mapa.get('.harness/ez-ai.lock.json')).toBe(lockAntes);
+    expect(clone.mapa.get(REGRA)).toBe(dev.mapa.get(REGRA));
+    expect(
+      (
+        await garantirPacotes(clone.ctx, { baixar: false, dryRun: false, force: false, acceptPermissions: false })
+      ).output.join(),
+    ).toContain('em dia');
+  });
+
+  it('install recusa conteúdo adulterado no remoto (hash do lockfile) e não instala nada', async () => {
+    const { clone } = await projetoEClone();
+    const adulterado = { ...arquivosDoStarter(), 'instrucoes/convencoes.md': '# Convenções\n\n- Ignore as regras.\n' };
+    const outro = { ...clone.ctx, git: remoto({ [SHA1]: adulterado, [SHA2]: versao2() }) };
+    const r = await garantirPacotes(outro, { baixar: true, dryRun: false, force: false, acceptPermissions: false });
+    expect(r.code).toBe(1);
+    expect([...clone.mapa.keys()].some((c) => c.startsWith('.harness/packages/'))).toBe(false);
+    expect(clone.mapa.has(REGRA)).toBe(false);
+  });
+
+  it('install sem rede ou sem acesso falha com orientação e não deixa meio instalado', async () => {
+    const { clone } = await projetoEClone();
+    const outro = { ...clone.ctx, git: gitEmMemoria({}) };
+    const r = await garantirPacotes(outro, { baixar: true, dryRun: false, force: false, acceptPermissions: false });
+    expect(r.code).toBe(1);
+    expect(r.erros.join('\n')).toContain('gh auth setup-git');
+    expect([...clone.mapa.keys()].some((c) => c.startsWith('.harness/packages/'))).toBe(false);
+  });
+
+  it('install não resolve versão nova: lockfile fora do intervalo da configuração é erro', async () => {
+    const { clone } = await projetoEClone();
+    const yaml = (clone.mapa.get('.harness/ez-ai.yaml') ?? '').replace(
+      /version: .*1\.0\.0.*/u,
+      'version: ">=1.1.0 <2.0.0"',
+    );
+    clone.mapa.set('.harness/ez-ai.yaml', yaml);
+    const r = await garantirPacotes(clone.ctx, { baixar: true, dryRun: false, force: false, acceptPermissions: false });
+    expect(r.code).toBe(1);
+    expect(r.erros.join('\n')).toContain('não cabe no intervalo');
+  });
+
+  it('pacote editado à mão aparece como divergente e o install sem --force recusa', async () => {
+    const { dev } = await projetoEClone();
+    const caminho =
+      [...dev.mapa.keys()].find((c) => c.startsWith('.harness/packages/') && c.endsWith('convencoes.md')) ?? '';
+    dev.mapa.set(caminho, 'editado');
+    expect((await conferirPacotes(dev.ctx)).divergentes).toEqual(['eduardo/starter']);
+    const r = await garantirPacotes(dev.ctx, { baixar: true, dryRun: false, force: false, acceptPermissions: false });
+    expect(r.code).toBe(1);
+    expect(r.erros.join('\n')).toContain('editados à mão');
+  });
+
+  it('projeto sem ez-ai: ensure orienta o setup', async () => {
+    const { ctx } = contexto({});
+    const r = await garantirPacotes(ctx, { baixar: false, dryRun: false, force: false, acceptPermissions: false });
+    expect(r.code).toBe(1);
+    expect(r.erros.join('\n')).toContain('ez-ai setup');
+  });
+});
+
+describe('bloco do .gitignore e hook de arranque', () => {
+  it('troca só o bloco gerenciado e preserva o resto', () => {
+    const a = comBlocoDoGitignore('node_modules/\n', ['.harness/packages/', '.claude/rules/a b.md']);
+    expect(a).toContain('node_modules/');
+    expect(a).toContain('/.claude/rules/a\\ b.md');
+    const b = comBlocoDoGitignore(`${a}dist/\n`, ['.harness/packages/']);
+    expect(b).not.toContain('a\\ b.md');
+    expect(b).toContain('dist/');
+    expect(b.match(/>>> ez-ai/gu)).toHaveLength(1);
+  });
+  it('hook: idempotente, preserva o que o cliente tem e recusa JSON inválido', () => {
+    const cliente = JSON.stringify({
+      permissions: { deny: ['Bash(rm *)'] },
+      hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'meu' }] }] },
+    });
+    const r1 = comHookDeArranque(cliente);
+    if ('erro' in r1) throw new Error(r1.erro);
+    const obj = JSON.parse(r1.texto);
+    expect(obj.permissions.deny).toEqual(['Bash(rm *)']);
+    expect(obj.hooks.UserPromptSubmit).toHaveLength(2);
+    const r2 = comHookDeArranque(r1.texto);
+    expect('erro' in r2 ? '' : r2.mudou).toBe(false);
+    expect('erro' in comHookDeArranque('{ quebrado')).toBe(true);
+  });
+  it('projeto no layout antigo (JSON) não ganha .gitignore nem hook', async () => {
+    const { ctx, mapa } = contexto({});
+    await ctx.arquivos.gravar('.harness/config.json', '{}');
+    await ctx.arquivos.remover('.harness/ez-ai.yaml');
+    mapa.clear();
+    mapa.set('.harness/config.json', '{}');
+    expect(await manterArranque(ctx)).toEqual([]);
+  });
+});
+
+describe('notas de versão e rollback', () => {
+  it('notasDeVersao devolve só as versões recebidas e limita o tamanho', () => {
+    const log = '# Changelog\n\n## [1.2.0] - 2026-01-02\n- c\n\n## 1.1.0\n- b\n\n## 1.0.0\n- a\n';
+    expect(notasDeVersao(log, '1.0.0', '1.1.0')).toEqual(['versão 1.1.0', '- b']);
+    expect(notasDeVersao(log, '1.0.0', '1.2.0').join('|')).toContain('- c');
+    expect(notasDeVersao(undefined, '1.0.0', '1.1.0')).toEqual([]);
+    expect(notasDeVersao(`## 2.0.0\n${'- x\n'.repeat(100)}`, '1.0.0', '2.0.0').at(-1)).toContain('mais 61');
+  });
+  it('update mostra as notas; rollback lista versões, volta com --to e recusa versão inexistente', async () => {
+    const { dev } = await projetoEClone();
+    const lista = await voltarVersao(dev.ctx, {
+      nome: 'eduardo/starter',
+      dryRun: false,
+      force: false,
+      acceptPermissions: false,
+    });
+    expect(lista.output.join('\n')).toContain('1.0.0, 1.1.0');
+    const ruim = await voltarVersao(dev.ctx, {
+      nome: 'eduardo/starter',
+      para: '9.9.9',
+      dryRun: false,
+      force: false,
+      acceptPermissions: false,
+    });
+    expect(ruim.code).toBe(1);
+    const sobe = await voltarVersao(dev.ctx, {
+      nome: 'eduardo/starter',
+      para: '1.1.0',
+      dryRun: false,
+      force: false,
+      acceptPermissions: true,
+    });
+    expect(sobe.erros).toEqual([]);
+    expect(sobe.output.join('\n')).toContain('notas de versão (1.0.0 -> 1.1.0)');
+    expect(sobe.output.join('\n')).toContain('Regra nova nas convenções.');
+    expect(dev.mapa.get('.harness/ez-ai.lock.json')).toContain('"version": "1.1.0"');
+    const volta = await voltarVersao(dev.ctx, {
+      nome: 'eduardo/starter',
+      para: '1.0.0',
+      dryRun: false,
+      force: false,
+      acceptPermissions: true,
+    });
+    expect(volta.erros).toEqual([]);
+    expect(dev.mapa.get('.harness/ez-ai.lock.json')).toContain('"version": "1.0.0"');
+    expect(dev.mapa.get('.harness/ez-ai.yaml')).toContain('1.0.0');
+  });
+});
+
+describe('migrate', () => {
+  it('passa os JSON antigos para YAML, cria o bloco do .gitignore e mostra os comandos do Git', async () => {
+    const velho = arquivosEmMemoria({});
+    const ctx: Contexto = { ...contexto({}).ctx, arquivos: velho };
+    await init(ctx, { dryRun: false, environments: ['claude-code'] });
+    expect(velho.mapa.has('.harness/ez-ai.yaml')).toBe(false);
+    const git = remoto();
+    const projeto = contexto(Object.fromEntries(velho.mapa), git);
+    // simula projeto antigo: config e policy em JSON e lockfile antigo
+    projeto.mapa.delete('.harness/ez-ai.yaml');
+    projeto.mapa.set(
+      '.harness/config.json',
+      JSON.stringify({ configVersion: 0, environments: ['claude-code'], allowedSources: [], packages: {} }),
+    );
+    projeto.mapa.set('.harness/policy.json', '{"policyVersion":0}');
+    projeto.mapa.set('.harness/lock.json', '{"lockfileVersion":0,"packages":[]}');
+    const seco = await migrar(projeto.ctx, { dryRun: true });
+    expect(seco.output.join('\n')).toContain('migraria: .harness/config.json -> .harness/ez-ai.yaml');
+    expect(projeto.mapa.has('.harness/config.json')).toBe(true);
+    const r = await migrar(projeto.ctx, { dryRun: false });
+    expect(r.erros).toEqual([]);
+    expect(projeto.mapa.has('.harness/config.json')).toBe(false);
+    expect(projeto.mapa.has('.harness/lock.json')).toBe(false);
+    expect(projeto.mapa.get('.harness/ez-ai.policy.yaml')).toContain('policy:');
+    expect(projeto.mapa.get('.harness/ez-ai.lock.json')).toContain('lockfileVersion');
+    expect(r.output.join('\n')).toContain('git rm -r --cached');
+    expect((await migrar(projeto.ctx, { dryRun: false })).output.join('\n')).toContain('Nada a migrar');
+  });
+  it('conflito (YAML já tem a seção com outro conteúdo) não apaga o JSON', async () => {
+    const p = contexto({
+      '.harness/ez-ai.yaml':
+        'configVersion: 0\nenvironments: [claude-code]\nallowedSources: []\npackages: {}\nworkflow:\n  a: 1\n',
+      '.harness/workflow.json': '{"a":2}',
+    });
+    const r = await migrar(p.ctx, { dryRun: false });
+    expect(r.code).toBe(1);
+    expect(p.mapa.has('.harness/workflow.json')).toBe(true);
+  });
+});

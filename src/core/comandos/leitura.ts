@@ -17,6 +17,8 @@ import {
 import type { Lockfile, PacoteTravado } from '../lockfile/lockfile.js';
 import { diferencaDePermissoes } from '../manifesto/permissoes.js';
 import { diffDoPacote } from '../plano/diff.js';
+import { ARQUIVO_PRINCIPAL } from '../configuracao/yaml-virtual.js';
+import { conferirPacotes } from './pacotes-fora-do-git.js';
 import { avaliarPacote } from '../policy/avaliar.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { decidirAssinatura } from './assinatura.js';
@@ -326,6 +328,20 @@ export function diagnosticar(ctx: Contexto): Promise<ResultadoDoComando> {
       const soltos = diferencaDeConfiguracao(config.valor, lock.valor).filter((d) => d.estado !== 'em-dia');
       if (soltos.length > 0) {
         saida.push(`aviso  ${soltos.length} pacote(s) fora do lockfile ou diferentes dele; rode "ez-ai plan".`);
+      }
+    }
+    if (config.ok) {
+      // ADR-0058: layout novo (YAML, pacotes fora do Git) e pacotes baixados.
+      if (await ctx.arquivos.existe(ARQUIVO_PRINCIPAL)) {
+        const estado = await conferirPacotes(ctx);
+        const faltam = [...estado.ausentes, ...estado.divergentes];
+        saida.push(
+          faltam.length === 0
+            ? 'ok     pacotes baixados e iguais ao lockfile'
+            : `aviso  pacotes ausentes ou diferentes do lockfile: ${faltam.map(e).join(', ')}; rode "ez-ai install" (a IA não deve trabalhar sem eles).`,
+        );
+      } else {
+        saida.push('aviso  layout antigo (JSON e pacotes no Git); rode "ez-ai migrate" para o layout novo (ADR-0058).');
       }
     }
     if (config.ok && config.valor.packages.length > 0 && config.valor.approvers.length === 0) {

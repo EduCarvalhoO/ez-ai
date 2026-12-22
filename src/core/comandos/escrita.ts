@@ -11,6 +11,8 @@ import type { Lockfile, PacoteTravado } from '../lockfile/lockfile.js';
 import { validarLockfile } from '../lockfile/lockfile.js';
 import { diferencaDePermissoes } from '../manifesto/permissoes.js';
 import { diffDoPacote } from '../plano/diff.js';
+import { manterArranque } from './arranque-do-projeto.js';
+import { notasDeVersao } from './notas-de-versao.js';
 import { avaliarPacote } from '../policy/avaliar.js';
 import { resolverVersao } from '../resolucao/semver.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
@@ -294,6 +296,11 @@ export interface OpcoesDeInstalacao {
   readonly details?: boolean;
   /** Recusa pacote sem assinatura conferida (atualização automática dos oficiais, ADR-0052). */
   readonly exigirAssinatura?: boolean;
+  /**
+   * Restaura só o que o lockfile já trava (ADR-0058, `ez-ai install`): nada de resolver versão nova, nada de gravar o
+   * lockfile. Pacote fora do lockfile, versão travada que não cabe no intervalo ou hash diferente é erro.
+   */
+  readonly soLockfile?: boolean;
 }
 
 interface Acao {
@@ -384,6 +391,17 @@ async function preparar(
       // `apply` reproduz o lockfile (commit exato) enquanto a versão travada ainda cabe no intervalo; `update` e
       // pacote novo ou fora do intervalo resolvem de novo.
       const cabe = !!t?.tag && !!p.version && resolverVersao(p.version, [t.tag]) !== undefined;
+      if (opcoes.soLockfile === true) {
+        const motivo = !t
+          ? 'não está no lockfile; rode "ez-ai apply" para travar a versão'
+          : p.source.type === 'github' && (!cabe || !t.commit)
+            ? 'a versão travada não cabe no intervalo da configuração (ou falta o commit); rode "ez-ai update" e revise'
+            : undefined;
+        if (motivo !== undefined) {
+          erros.push(`${e(p.name)}: ${motivo}.`);
+          continue;
+        }
+      }
       let lido: PacoteLido;
       let reproduzindo = false;
       if (t && p.source.type === 'github' && !atualizar && cabe) {
@@ -399,6 +417,10 @@ async function preparar(
         reproduzindo = true;
       } else {
         lido = await obterPacote(ctx, p.source, p.name, { ...(p.version ? { intervalo: p.version } : {}) });
+      }
+      if (opcoes.soLockfile === true && t && p.source.type === 'local' && lido.hash !== t.hash) {
+        erros.push(`${e(p.name)}: o pacote local mudou desde o lockfile; rode "ez-ai update" e revise.`);
+        continue;
       }
       const desvios = conferirManifesto(p, lido.manifesto, config.trustedHosts);
       if (desvios.length > 0) {
@@ -511,6 +533,15 @@ async function preparar(
       const locais = await contarLocal(ctx, p.name);
       if (locais > 0) linhas.push(`    customização local preservada: ${locais} arquivo(s)`);
       // Diff das instruções (ADR-0018): a pessoa vê o texto que muda antes de aceitar.
+      if (mudou && t && t.version !== travado.version) {
+        const notas = notasDeVersao(lido.arquivos.get('CHANGELOG.md'), t.version, travado.version);
+        linhas.push(
+          notas.length > 0
+            ? `    notas de versão (${e(t.version)} -> ${e(travado.version)}):`
+            : '    sem notas de versão: o pacote não traz CHANGELOG.md para essas versões',
+          ...notas.map((l) => `      ${l}`),
+        );
+      }
       if (mudou)
         linhas.push(...diffDoPacote(instalado.arquivos, lido.arquivos, lido.manifesto, 30, opcoes.details === true));
       const antigo = pacoteInstalado(p.name, instalado.arquivos);
@@ -607,6 +638,19 @@ function instalar(ctx: Contexto, comando: 'apply' | 'update', opcoes: OpcoesDeIn
     const texto = serializarLockfile(proximo);
     const conferido = validarLockfile(texto);
     if (!conferido.ok) return falha(formatarErros(CAMINHO_DO_LOCKFILE, conferido.erros));
+    // `install` (soLockfile) nunca muda o que o lockfile trava; se a montagem divergir, algo não bate: recusa.
+    const diverge = (a: Acao): boolean => {
+      const antes = lock.packages.find((p) => p.name === a.travado.name);
+      return (
+        !antes ||
+        antes.hash !== a.travado.hash ||
+        antes.commit !== a.travado.commit ||
+        antes.version !== a.travado.version
+      );
+    };
+    if (opcoes.soLockfile === true && acoes.some(diverge)) {
+      return falha(['o lockfile não bate com o pacote baixado; nada foi instalado. Rode "ez-ai update" e revise.']);
+    }
 
     // Troca por pasta inteira (ADR-0042): cada pacote novo é escrito numa pasta ao lado, e só depois de tudo
     // preparado as pastas entram no lugar. Uma falha ao escrever deixa o instalado como estava.
@@ -630,7 +674,8 @@ function instalar(ctx: Contexto, comando: 'apply' | 'update', opcoes: OpcoesDeIn
       await aplicarProjecao(ctx, r.travado.name, r.projecao);
       await apagarInstalado(ctx, r.travado.name);
     }
-    await ctx.arquivos.gravar(CAMINHO_DO_LOCKFILE, texto);
+    if (opcoes.soLockfile !== true) await ctx.arquivos.gravar(CAMINHO_DO_LOCKFILE, texto);
+    saida.push(...(await manterArranque(ctx)));
     return { code: 0, output: saida, erros: [], packages: pacotes };
   });
 }
@@ -638,6 +683,11 @@ function instalar(ctx: Contexto, comando: 'apply' | 'update', opcoes: OpcoesDeIn
 /** `apply`: instala o que a configuração pede, reproduzindo o commit do lockfile quando ele ainda vale. */
 export function aplicar(ctx: Contexto, opcoes: OpcoesDeInstalacao): Promise<ResultadoDoComando> {
   return instalar(ctx, 'apply', opcoes);
+}
+
+/** `install` (ADR-0058): restaura pacotes ausentes ou diferentes do que o lockfile trava, sem mudar o lockfile. */
+export function restaurar(ctx: Contexto, opcoes: OpcoesDeInstalacao): Promise<ResultadoDoComando> {
+  return instalar(ctx, 'apply', { ...opcoes, soLockfile: true });
 }
 
 /** `update`: resolve de novo dentro do intervalo pedido, mostra permissões novas e nunca pisa em edição à mão. */

@@ -88,14 +88,14 @@ describe('setup e pacotes oficiais (ADR-0052)', () => {
     expect(r.code, r.erros.join('\n')).toBe(0);
     const cfg = validarConfiguracao(await c.arquivos.read('.harness/config.json'));
     expect(cfg.ok && cfg.valor).toMatchObject({
-      autoUpdate: 'official',
+      autoUpdate: 'notify',
       catalog: { repository: 'https://github.com/educarvalhoo/ez-ai-catalogo' },
       packages: [{ name: 'educarvalhoo/workflow-feature', version: '>=0.1.0 <1.0.0' }],
     });
     expect(await c.arquivos.read('.harness/lock.json')).toContain('"version": "0.11.0"');
     expect(cfg.ok && nomesOficiais(cfg.valor)).toEqual(['educarvalhoo/workflow-feature']);
     const de_novo = await configurarProjeto(c, { with: [], acceptPermissions: false, dryRun: false });
-    expect(de_novo.output.join('\n')).toContain('já registrado');
+    expect(de_novo.output.join('\n')).toContain('Pacotes em dia (1)');
     expect(
       (await configurarProjeto(c, { with: ['policy-xyz'], acceptPermissions: false, dryRun: false })).erros[0],
     ).toContain('desconhecido');

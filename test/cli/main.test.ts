@@ -94,7 +94,7 @@ describe('main com comandos', () => {
     expect(existsSync(join(pasta, '.harness'))).toBe(false);
     const real = capturar();
     expect(await main(['init', '--project', pasta, '--environments', 'claude-code'], real.outputs)).toBe(0);
-    expect(existsSync(join(pasta, '.harness', 'config.json'))).toBe(true);
+    expect(existsSync(join(pasta, '.harness', 'ez-ai.yaml'))).toBe(true);
     const lista = capturar();
     expect(await main(['list', '--project', pasta], lista.outputs)).toBe(0);
     expect(lista.stdout.join('')).toMatch(/Nenhum pacote/);

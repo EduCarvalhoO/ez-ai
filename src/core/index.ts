@@ -101,12 +101,21 @@ export {
   pastaDoPacote,
   pastaLocalDoPacote,
   remover,
+  restaurar,
   serializarConfiguracao,
   serializarLockfile,
 } from './comandos/escrita.js';
 export type { OpcoesDeImport } from './comandos/importar.js';
 export { importar } from './comandos/importar.js';
 export { init } from './comandos/init.js';
+export {
+  conferirPacotes,
+  garantirPacotes,
+  migrar,
+  voltarVersao,
+} from './comandos/pacotes-fora-do-git.js';
+export { manterArranque } from './comandos/arranque-do-projeto.js';
+export { notasDeVersao } from './comandos/notas-de-versao.js';
 export {
   atualizarOficiais,
   CATALOGO_OFICIAL,

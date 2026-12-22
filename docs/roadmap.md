@@ -401,3 +401,8 @@ Pedido do Eduardo em 2026-12-21, para fechar as lacunas frente ao Spec Kit antes
 1. **Entregue:** `specs/principios.md` (`P-n`) validado por `ez-ai workflow principles`, com o G1 recusado se o arquivo for inválido; `ez-ai workflow analyze <item>` (spec, plano e tarefas contra o código alterado no git); `workflow clarify --domain` (perguntas de negócio opcionais, fora da nota); adapter `gemini-cli` (`GEMINI.md`) e apelidos `codex` e `cursor` para `agents-md`.
 2. **Preparado, não executado:** rodada 4 do benchmark ([passo a passo](guias/benchmark-ab.md), respostas prontas em `benchmark/rodada-4-respostas.md`); precisa dos cliques de G1 e G3 do Eduardo.
 3. **Pendente:** adapters nativos de Cursor e Gemini CLI com prova manual, princípio com verificação automática, instruções novas no pacote `workflow-feature` (publicação assinada), specs vivas em projetos antigos.
+
+### Sprint 39: pacotes fora do Git e configuração em YAML (ADR-0058)
+Pedido do Eduardo em 2026-12-22. Detalhes e guia em [configuração em YAML e pacotes fora do Git](guias/configuracao-em-yaml-e-pacotes-fora-do-git.md).
+1. **Entregue:** `.harness/ez-ai.yaml` e `ez-ai.policy.yaml` (lockfile `ez-ai.lock.json`); `ez-ai install`, `ensure`, `rollback`, `migrate`; hook `ez-ai hook ensure` que barra o pedido no Claude Code sem pacote baixado; bloco gerenciado do `.gitignore`; notas de versão no `update`; `autoUpdate: notify`.
+2. **Pendente:** cache local de pacotes (repositório de pacotes fora do ar), bloqueio nos demais ambientes se algum passar a oferecer hook, passar o `ez-ai-empresa` e os pacotes oficiais a manter `CHANGELOG.md` por versão.

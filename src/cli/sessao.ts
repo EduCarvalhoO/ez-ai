@@ -6,6 +6,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute } from 'node:path';
 import {
   atualizarOficiais,
+  conferirPacotes,
+  garantirPacotes,
   type Contexto,
   PASTA_DO_CONSUMO_DAS_SESSOES,
   type ResultadoDoComando,
@@ -87,6 +89,32 @@ function controleEmArquivo(raiz: string): {
       await writeFile(caminho, `${iso}\n`, { mode: 0o600 });
     },
   };
+}
+
+/**
+ * `ez-ai hook ensure [--session]` (ADR-0058): antes de cada pedido (Claude Code, `UserPromptSubmit`) confere se os
+ * pacotes do lockfile estão baixados. Se faltam, tenta baixar; se não consegue, falha (a CLI sai com 2 e o pedido não
+ * roda). Na abertura da sessão (`--session`) só tenta baixar e avisa: nunca impede a sessão de abrir. Fora de um
+ * projeto do ez-ai não faz nada.
+ */
+export async function executarHookDePacotes(ctx: Contexto, naSessao: boolean): Promise<ResultadoDoComando> {
+  const estado = await conferirPacotes(ctx);
+  if (estado.semProjeto || (estado.erros.length === 0 && estado.ausentes.length + estado.divergentes.length === 0)) {
+    return { code: 0, output: [], erros: [] };
+  }
+  const r = await garantirPacotes(ctx, { baixar: true, dryRun: false, force: false, acceptPermissions: false });
+  if (r.code === 0) {
+    return {
+      code: 0,
+      output: ['ez-ai: pacotes baixados pelo lockfile; as regras e os agentes já estão disponíveis.'],
+      erros: [],
+    };
+  }
+  const aviso = [
+    'ez-ai: os pacotes deste projeto não estão baixados e a IA não deve trabalhar sem as regras.',
+    ...r.erros,
+  ];
+  return naSessao ? { code: 0, output: [], erros: aviso } : { code: 1, output: [], erros: aviso };
 }
 
 export async function executarHookDeSessao(
