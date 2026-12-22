@@ -1,7 +1,7 @@
-// Camada de compatibilidade YAML (ADR-0058): o núcleo continua pedindo os nomes canônicos de sempre
-// (`.harness/config.json`, `policy.json`, `lock.json`...) e recebe o JSON equivalente; em disco o cliente tem só
+// Camada de compatibilidade YAML (ADR-0058): o nÃºcleo continua pedindo os nomes canÃ´nicos de sempre
+// (`.harness/config.json`, `policy.json`, `lock.json`...) e recebe o JSON equivalente; em disco o cliente tem sÃ³
 // `ezproof.yaml`, `ezproof.policy.yaml` e `ezproof.lock.json`. Projeto que ainda tem os JSON antigos segue funcionando
-// (o YAML, quando existe e traz a seção, vence; senão vale o arquivo antigo).
+// (o YAML, quando existe e traz a seÃ§Ã£o, vence; senÃ£o vale o arquivo antigo).
 import { Document, parseDocument } from 'yaml';
 import type { SistemaDeArquivos } from '../portas/index.js';
 import { ErroDeYaml, lerYaml } from './yaml.js';
@@ -13,7 +13,7 @@ export const LOCK_ANTIGO = '.harness/lock.json';
 
 interface Mapa {
   readonly arquivo: string;
-  /** `undefined` = o arquivo canônico é o próprio documento (menos as seções). */
+  /** `undefined` = o arquivo canÃ´nico Ã© o prÃ³prio documento (menos as seÃ§Ãµes). */
   readonly secao?: string;
 }
 
@@ -43,9 +43,9 @@ const SECOES_DA_POLICY = new Set(
 
 const CABECALHO: Readonly<Record<string, string>> = {
   [ARQUIVO_PRINCIPAL]:
-    '# ezproof: configuração do projeto (pacotes, origens permitidas, ambientes). Guia: docs/guias/configuracao-yaml.md\n',
+    '# ezproof: configuraÃ§Ã£o do projeto (pacotes, origens permitidas, ambientes). Guia: docs/guias/configuracao-em-yaml-e-pacotes-fora-do-git.md\n',
   [ARQUIVO_DE_POLICY]:
-    '# ezproof: governança do projeto (policy, MCP, papéis, aprovadores). Mudanças aqui pedem review do dono da governança.\n',
+    '# ezproof: governanÃ§a do projeto (policy, MCP, papÃ©is, aprovadores). MudanÃ§as aqui pedem review do dono da governanÃ§a.\n',
 };
 
 function codigoDe(erro: unknown): string | undefined {
@@ -61,13 +61,13 @@ async function lerOuNada(base: SistemaDeArquivos, caminho: string): Promise<stri
   }
 }
 
-/** Valor que o nome canônico teria, a partir do texto YAML; `undefined` = a seção não está lá. */
+/** Valor que o nome canÃ´nico teria, a partir do texto YAML; `undefined` = a seÃ§Ã£o nÃ£o estÃ¡ lÃ¡. */
 export function valorDoYaml(canonico: string, textoYaml: string): unknown {
   const m = MAPA_DOS_ARQUIVOS[canonico];
   if (!m) return undefined;
   const obj = lerYaml(textoYaml, m.arquivo);
   if (m.arquivo === ARQUIVO_DE_POLICY) {
-    // Chave de topo desconhecida (`polices:`) deixaria a governança desligada sem ninguém ver.
+    // Chave de topo desconhecida (`polices:`) deixaria a governanÃ§a desligada sem ninguÃ©m ver.
     const desconhecida = Object.keys(obj).find((k) => !SECOES_DA_POLICY.has(k));
     if (desconhecida !== undefined) {
       throw new ErroDeYaml(
@@ -77,12 +77,12 @@ export function valorDoYaml(canonico: string, textoYaml: string): unknown {
   }
   if (m.secao !== undefined) return obj[m.secao];
   const principal = Object.fromEntries(Object.entries(obj).filter(([k]) => !SECOES_DO_PRINCIPAL.has(k)));
-  // YAML só com seções (ex.: criado por `profile` num projeto antigo) não esconde o config.json antigo.
+  // YAML sÃ³ com seÃ§Ãµes (ex.: criado por `profile` num projeto antigo) nÃ£o esconde o config.json antigo.
   return Object.keys(principal).length === 0 ? undefined : principal;
 }
 
 /**
- * Texto canônico (JSON) de um arquivo, dado o que existe em disco. Serve a quem lê de outro lugar que a porta (a base
+ * Texto canÃ´nico (JSON) de um arquivo, dado o que existe em disco. Serve a quem lÃª de outro lugar que a porta (a base
  * do PR no job de servidor). `lerCru` devolve o texto de um caminho ou `undefined`.
  */
 export async function textoCanonico(
@@ -103,7 +103,7 @@ export async function textoCanonico(
 
 function gravarNoDocumento(texto: string | undefined, arquivo: string, canonico: string, valor: unknown): string {
   const doc = texto === undefined ? new Document({}) : parseDocument(texto, { schema: 'core', version: '1.2' });
-  if (doc.errors.length > 0) throw new ErroDeYaml(`${arquivo}: YAML inválido; corrija à mão antes de continuar`);
+  if (doc.errors.length > 0) throw new ErroDeYaml(`${arquivo}: YAML invÃ¡lido; corrija Ã  mÃ£o antes de continuar`);
   const m = MAPA_DOS_ARQUIVOS[canonico] as Mapa;
   const trocar = (chave: string, v: unknown): void => {
     const velho = doc.has(chave) ? (doc.toJS() as Record<string, unknown>)[chave] : undefined;
@@ -121,7 +121,7 @@ function gravarNoDocumento(texto: string | undefined, arquivo: string, canonico:
   return texto === undefined ? `${CABECALHO[arquivo] ?? ''}${corpo}` : corpo;
 }
 
-/** Envolve a porta de arquivos: os nomes canônicos passam a ser servidos do YAML quando ele existe. */
+/** Envolve a porta de arquivos: os nomes canÃ´nicos passam a ser servidos do YAML quando ele existe. */
 export function comArquivosYaml(base: SistemaDeArquivos): SistemaDeArquivos {
   async function ler(caminho: string): Promise<string> {
     if (caminho === LOCK_ANTIGO) {
@@ -164,7 +164,7 @@ export function comArquivosYaml(base: SistemaDeArquivos): SistemaDeArquivos {
       const y = await lerOuNada(base, m.arquivo);
       const antigo = await lerOuNada(base, caminho);
       if (y === undefined && antigo !== undefined) return base.gravar(caminho, conteudo);
-      // Projeto no layout antigo (tem config.json em JSON, sem YAML): seção nova também vai para o JSON antigo.
+      // Projeto no layout antigo (tem config.json em JSON, sem YAML): seÃ§Ã£o nova tambÃ©m vai para o JSON antigo.
       if (y === undefined && (await lerOuNada(base, '.harness/config.json')) !== undefined) {
         return base.gravar(caminho, conteudo);
       }
@@ -172,7 +172,7 @@ export function comArquivosYaml(base: SistemaDeArquivos): SistemaDeArquivos {
       try {
         valor = JSON.parse(conteudo);
       } catch {
-        throw new Error(`${caminho}: conteúdo não é JSON válido`);
+        throw new Error(`${caminho}: conteÃºdo nÃ£o Ã© JSON vÃ¡lido`);
       }
       return base.gravar(m.arquivo, gravarNoDocumento(y, m.arquivo, caminho, valor));
     },
