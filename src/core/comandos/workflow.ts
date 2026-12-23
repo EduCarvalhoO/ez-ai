@@ -114,10 +114,25 @@ async function lerConsumo(ctx: Contexto, caminho: string | undefined): Promise<C
   return lido.valor as Consumo; // o contrato do evento confere os campos ao gravar
 }
 
-export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<ResultadoDoComando> {
-  if (!(ETAPAS as readonly string[]).includes(o.step)) return falha(`etapa desconhecida: ${escaparInvisiveis(o.step)}`);
+/** Apelidos em português que a ajuda mostra; o log guarda sempre o valor em inglês. */
+const APELIDOS_DE_RESULTADO: Readonly<Record<string, ResultadoDaEtapa>> = {
+  solicitado: 'requested',
+  executado: 'executed',
+  verificado: 'verified',
+  falhou: 'failed',
+  ignorado: 'skipped',
+};
+
+export async function registrarEtapa(ctx: Contexto, entrada: OpcoesDeEtapa): Promise<ResultadoDoComando> {
+  const o: OpcoesDeEtapa = { ...entrada, result: APELIDOS_DE_RESULTADO[entrada.result] ?? entrada.result };
+  if (!(ETAPAS as readonly string[]).includes(o.step)) {
+    return falha(`etapa desconhecida: ${escaparInvisiveis(o.step)}`, `Etapas válidas: ${ETAPAS.join(', ')}.`);
+  }
   if (!(RESULTADOS as readonly string[]).includes(o.result)) {
-    return falha(`resultado desconhecido: ${escaparInvisiveis(o.result)}`);
+    return falha(
+      `resultado desconhecido: ${escaparInvisiveis(o.result)}`,
+      `Resultados válidos: ${RESULTADOS.join(', ')} (também aceitos em português: ${Object.keys(APELIDOS_DE_RESULTADO).join(', ')}).`,
+    );
   }
   const etapa = o.step as Etapa;
   const resultado = o.result as ResultadoDaEtapa;

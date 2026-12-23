@@ -95,6 +95,13 @@ describe('comandos de workflow', () => {
   it('nome de etapa ou resultado desconhecido é recusado', async () => {
     const c = ctx();
     expect((await etapa(c, 'E9', 'executed')).code).toBe(1);
-    expect((await etapa(c, 'E1', 'aprovado')).code).toBe(1);
+    const r = await etapa(c, 'E1', 'aprovado');
+    expect(r.code).toBe(1);
+    expect(r.erros.join('\n')).toContain('Resultados válidos: requested, executed');
+  });
+
+  it('aceita o resultado em português e grava o valor em inglês', async () => {
+    const c = ctx();
+    expect((await etapa(c, 'E1', 'solicitado')).code).toBe(0);
   });
 });

@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { lerVersao, main } from '../../src/cli/main.js';
+import { faltouNoWorkflow, lerVersao, main } from '../../src/cli/main.js';
 
 interface SaidasCapturadas {
   readonly stdout: string[];
@@ -189,5 +189,20 @@ describe('validate --server (argumentos)', () => {
   it('a flag é só do validate', async () => {
     const a = capturar();
     expect(await main(['plan', '--server'], a.outputs)).toBe(2);
+  });
+});
+
+describe('faltouNoWorkflow', () => {
+  it.each([
+    [[], undefined, /informe o que fazer/],
+    [['foo'], undefined, /não existe/],
+    [['status'], undefined, /faltou o item/],
+    [['suggest'], undefined, /faltou o pedido/],
+    [['step', 'x'], 'dev', /faltou a etapa/],
+    [['step', 'x', 'E1'], 'dev', /faltou o resultado/],
+    [['step', 'x', 'E1', 'executed'], undefined, /faltou --agent/],
+    [['resume', 'sobra'], undefined, /sobrando/],
+  ])('%j', (pos, agente, esperado) => {
+    expect(faltouNoWorkflow(pos, agente).join('\n')).toMatch(esperado);
   });
 });
