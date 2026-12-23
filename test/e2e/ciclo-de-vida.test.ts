@@ -83,6 +83,8 @@ describe('ciclo de vida de um pacote pela CLI', () => {
     expect(remove.code).toBe(0);
     expect(remove.output).toContain('Customização local preservada');
     expect((await cli('list')).output).toContain('Nenhum pacote');
-    expect((await cli('doctor')).code).toBe(0);
+    const doctor = await cli('doctor');
+    expect(doctor.code).toBe(0);
+    expect(doctor.output).toContain('Resumo:');
   });
 });
