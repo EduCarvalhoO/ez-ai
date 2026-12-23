@@ -48,8 +48,13 @@ const NUMERO_DO_PR = /\/(?:pull|pullrequest|pull-requests|merge_requests)\/(\d{1
 export async function fichaAutomaticaAtiva(ctx: Contexto): Promise<boolean> {
   if (ctx.leitorDeGit === undefined) return false;
   if (await ctx.arquivos.existe(CAMINHO_DO_DESTINO_DO_HUB)) return true;
-  const config = await carregarConfiguracao(ctx.arquivos);
-  return config.ok && config.valor.changeRecord === 'auto';
+  try {
+    const config = await carregarConfiguracao(ctx.arquivos);
+    return config.ok && config.valor.changeRecord === 'auto';
+  } catch {
+    // Configuração ilegível não pode impedir o gate de ser registrado; só não há ficha automática.
+    return false;
+  }
 }
 
 export function lerPr(pr: string): { ok: true; valor: { url: string; number?: number } } | { ok: false; erro: string } {

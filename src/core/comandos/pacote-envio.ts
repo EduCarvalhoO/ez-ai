@@ -2,6 +2,7 @@
 // do pacote (ou a configuração do projeto) e o que está publicado na tag; a rede do hub fica no pacote de empresa
 // (`@ezproof/empresa`), que recebe o corpo pronto. O que vai para aprovação é o conteúdo da TAG publicada (o mesmo que o
 // `apply` baixa), nunca a pasta local.
+import { diferencaDePermissoes } from '../manifesto/permissoes.js';
 import { canonizarRepositorio, problemaNaPastaLocal } from '../configuracao/origem.js';
 import { hashDoConteudo } from '../lockfile/hash.js';
 import { arquivosParaHash } from '../lockfile/integridade.js';
@@ -43,7 +44,7 @@ export interface OpcoesDoEnvio {
    * diz o que mudou desde o que a empresa já aceitou: regras novas, regras afrouxadas e permissões novas. Sem ela
    * (primeiro envio), tudo aparece como novo.
    */
-  readonly base?: { readonly version: string; readonly commit?: string };
+  readonly base?: { readonly version: string; readonly commit: string };
 }
 
 /** Lista para a fila dentro dos tetos do contrato; passou, a última linha avisa quantas ficaram de fora. */
@@ -120,7 +121,8 @@ function mudancasDeRegras(
     for (const id of antes.ilegiveis)
       afrouxadas.push(`${id}: a policy da versão aprovada não valida mais; não deu para comparar`);
   }
-  return { novas: dentroDoTeto(novas, 'as regras'), afrouxadas: dentroDoTeto(afrouxadas, 'as regras') };
+  // Sem teto aqui: quem monta o item conta o total antes de cortar.
+  return { novas, afrouxadas };
 }
 
 /** Permissões declaradas por cada componente, uma por linha; passou do teto, a última linha avisa quantas ficaram de fora. */
@@ -213,30 +215,44 @@ export async function montarEnvioDePacote(
         'aviso: a pasta local é diferente do que está publicado na tag; o que vai para aprovação é o publicado. Se mudou algo, publique uma versão nova.',
       );
   }
-  // Comparação com o que a empresa já aprovou (a base vem do hub). Base que não dá para ler, ou cujo commit não é o
-  // aprovado, não é usada: tudo aparece como novo, e o terminal diz o porquê.
+  // Comparação com o que a empresa já aprovou (a base vem do hub). A base é lida pelo COMMIT aprovado, não pela tag:
+  // mover ou apagar a tag antiga não esconde o que afrouxou. Se mesmo assim não der para ler, o gestor fica sabendo
+  // pela própria lista de regras afrouxadas (o aviso não fica só no terminal de quem envia).
   let base: Awaited<ReturnType<typeof obterPacote>> | undefined;
+  let semComparacao: string | undefined;
   if (o.base !== undefined && o.base.version !== manifesto.version) {
     try {
       const lida = await obterPacote(
         ctx,
         { type: 'github', url: canonizarRepositorio(manifesto.repository) },
         manifesto.name,
-        { intervalo: o.base.version },
+        { commit: o.base.commit },
       );
-      if (lida.manifesto.version !== o.base.version) throw new Error('a tag publicada tem outra versão');
-      if (o.base.commit !== undefined && lida.commit !== o.base.commit)
-        throw new Error('a tag hoje aponta para outro commit, diferente do aprovado');
+      if (lida.manifesto.name !== manifesto.name || lida.manifesto.version !== o.base.version)
+        throw new Error('o commit aprovado tem outro manifesto');
       base = lida;
     } catch (erro: unknown) {
+      semComparacao = `não foi possível comparar com a versão aprovada ${o.base.version}: confira regras e permissões na origem antes de aprovar`;
       linhas.push(
-        `aviso: não consegui comparar com a versão aprovada ${e(o.base.version)} (${e(erro instanceof Error ? erro.message : String(erro))}); regras e permissões vão como novas.`,
+        `aviso: não consegui comparar com a versão aprovada ${e(o.base.version)} (${e(erro instanceof Error ? erro.message : String(erro)).replace(/[\r\n]+/g, ' ')}); o gestor será avisado de que não houve comparação.`,
       );
     }
   }
-  const regras = mudancasDeRegras(lido, base);
+  const comparadas = mudancasDeRegras(lido, base);
+  const regras = {
+    novas: comparadas.novas,
+    afrouxadas: semComparacao === undefined ? comparadas.afrouxadas : [semComparacao, ...comparadas.afrouxadas],
+  };
   const permissoesDaBase = new Set(base ? permissoesDeclaradas(base.manifesto) : []);
   const permissoesNovas = permissoesDeclaradas(lido.manifesto).filter((x) => !permissoesDaBase.has(x));
+  // Com base, entra também o que o `update` já trata como aumento (ADR-0027): componente novo e troca do que um
+  // componente executa (comando de hook ou de servidor MCP), mesmo com as permissões declaradas iguais.
+  if (base !== undefined)
+    for (const a of diferencaDePermissoes(base.manifesto, lido.manifesto)) {
+      if (a.type === 'componente-novo') permissoesNovas.unshift(`${a.componente}: componente novo`);
+      else if (a.type === 'execucao-alterada')
+        permissoesNovas.unshift(`${a.componente} · ${a.campo} mudou: de "${a.antes}" para "${a.depois}"`);
+    }
   const achados = resumirScan(lido.arquivos, 'never');
   const trancaria = resumirScan(lido.arquivos, 'high').bloqueios.length > 0;
   const status = achados.total === 0 ? 'ok' : trancaria ? 'falha' : 'atencao';
@@ -255,18 +271,18 @@ export async function montarEnvioDePacote(
     draft: false,
     // Calculado nesta máquina, a partir da tag publicada: a tela diz ao gestor que foi informado por quem enviou.
     review: {
-      rulesAdded: regras.novas,
-      rulesLoosened: regras.afrouxadas,
+      rulesAdded: dentroDoTeto(regras.novas, 'as regras'),
+      rulesLoosened: dentroDoTeto(regras.afrouxadas, 'as regras'),
       permissionsAdded: dentroDoTeto(permissoesNovas, 'o manifesto'),
       scan: { status, findings: achados.total },
     },
   };
   linhas.push(
     base
-      ? `comparado com a versão aprovada ${e(base.manifesto.version)}: ${regras.novas.length} regra(s) nova(s), ${regras.afrouxadas.length} afrouxada(s), ${permissoesNovas.length} permissão(ões) nova(s).`
+      ? `comparado com a versão aprovada ${e(base.manifesto.version)}: ${regras.novas.length} regra(s) nova(s), ${comparadas.afrouxadas.length} afrouxada(s), ${permissoesNovas.length} permissão(ões) nova(s).`
       : `sem versão aprovada para comparar: ${regras.novas.length} regra(s) e ${permissoesNovas.length} permissão(ões) vão como novas.`,
   );
-  for (const a of regras.afrouxadas) linhas.push(`  regra afrouxada: ${e(a)}`);
+  for (const a of comparadas.afrouxadas.slice(0, MAXIMO_DE_LINHAS)) linhas.push(`  regra afrouxada: ${e(a)}`);
   linhas.unshift(
     `${e(manifesto.name)} ${e(manifesto.version)}  commit ${lido.commit.slice(0, 12)}  hash ${lido.hash.slice(0, 19)}…  scan: ${status} (${achados.total} achado(s))`,
   );

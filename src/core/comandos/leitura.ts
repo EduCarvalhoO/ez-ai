@@ -257,7 +257,10 @@ export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } =
         saida.push(
           `${estado === 'inalterado' ? '=' : '~'} ${e(p.name)}@${e(versao)}  ${estado}${lido.commit ? `  commit ${lido.commit.slice(0, 12)}` : ''}`,
         );
-        if (estado !== 'inalterado' && p.source.type === 'github')
+        // Mesmo critério do `apply`: confere o que mudou e o que não está em disco com o conteúdo certo (clone novo,
+        // `git pull` que trouxe o lockfile atualizado).
+        const emDiscoIgual = hashInstalado?.ok === true && hashInstalado.valor === lido.hash;
+        if ((estado !== 'inalterado' || !emDiscoIgual) && p.source.type === 'github')
           aConferirNoHub.push({
             name: p.name,
             version: versao,
@@ -331,7 +334,8 @@ export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } =
     if (ctx.conferirPacotesDaEmpresa !== undefined && aConferirNoHub.length > 0) {
       let recusas: readonly string[];
       try {
-        recusas = await ctx.conferirPacotesDaEmpresa(aConferirNoHub);
+        const r: unknown = await ctx.conferirPacotesDaEmpresa(aConferirNoHub);
+        recusas = Array.isArray(r) ? r.map(String) : ['a conferência com o hub respondeu fora do formato'];
       } catch (erro: unknown) {
         recusas = [
           `não foi possível conferir a aprovação no hub: ${erro instanceof Error ? erro.message : String(erro)}`,
@@ -340,7 +344,8 @@ export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } =
       const motivos = recusas.filter((m) => m.trim() !== 'Nada foi instalado.');
       if (motivos.length === 0) saida.push('aprovação da empresa: os pacotes a instalar estão aprovados no painel.');
       else {
-        saida.push(...motivos.map((m) => `aviso  aprovação da empresa: ${e(m)}`));
+        // Uma linha por motivo: texto vindo do hub ou do Git não consegue forjar outra linha do plano.
+        saida.push(...motivos.map((m) => `aviso  aprovação da empresa: ${e(m.replace(/[\r\n]+/g, ' '))}`));
         saida.push('aviso  enquanto isso não for resolvido, o apply será recusado.');
       }
     }

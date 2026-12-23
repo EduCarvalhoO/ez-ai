@@ -125,7 +125,15 @@ export async function comConferenciaDaEmpresa(
   deps: DependenciasDeExtensao,
 ): Promise<Contexto> {
   if (!podeInstalarPacote(a)) return ctx;
-  if (!(await exigeAprovacaoDePacotes(ctx))) return ctx;
+  let exige: boolean;
+  try {
+    exige = await exigeAprovacaoDePacotes(ctx);
+  } catch (erro: unknown) {
+    // No `plan` a conferência é só aviso: arquivo do hub ilegível não pode impedir de ver o plano. Nos outros, recusa.
+    if (a.command !== 'plan') throw erro;
+    return ctx;
+  }
+  if (!exige) return ctx;
   const recusa = (motivo: string): readonly string[] => [
     `ezproof: esta empresa exige conferir os pacotes aprovados no hub, mas ${motivo}`,
     'Nada foi instalado. Instale ou atualize o pacote @ezproof/empresa junto do ezproof e rode de novo.',

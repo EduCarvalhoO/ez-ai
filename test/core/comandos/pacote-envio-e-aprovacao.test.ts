@@ -163,7 +163,7 @@ describe('package submit: regras novas e afrouxadas em relação à versão apro
   });
   const git = () =>
     gitEmMemoria({ [REPO]: { tags: { 'v1.0.0': SHA1, 'v1.1.0': SHA3 }, commits: { [SHA1]: v1, [SHA3]: v2 } } });
-  const enviar = async (base?: { version: string; commit?: string }) => {
+  const enviar = async (base?: { version: string; commit: string }) => {
     const ctx = await projeto({ git: git() }, Object.fromEntries(Object.entries(v2).map(([k, v]) => [`pk/${k}`, v])));
     const r = await montarEnvioDePacote(ctx, 'pk', base ? { base } : {});
     if (!r.ok) throw new Error(r.erros.join('\n'));
@@ -182,6 +182,50 @@ describe('package submit: regras novas e afrouxadas em relação à versão apro
     expect(linhas).toContain('regra afrouxada: regras · sem-hook: regra removida');
   });
 
+  it('tag antiga movida ou apagada não esconde o afrouxamento: a base é lida pelo commit aprovado', async () => {
+    const ctx = await projeto(
+      { git: gitEmMemoria({ [REPO]: { tags: { 'v1.1.0': SHA3 }, commits: { [SHA1]: v1, [SHA3]: v2 } } }) },
+      Object.fromEntries(Object.entries(v2).map(([k, v]) => [`pk/${k}`, v])),
+    );
+    const r = await montarEnvioDePacote(ctx, 'pk', { base: { version: '1.0.0', commit: SHA1 } });
+    if (!r.ok) throw new Error(r.erros.join('\n'));
+    expect(JSON.parse(r.envio.corpo).review.rulesLoosened).toContain('regras · sem-hook: regra removida');
+  });
+
+  it('troca do comando de um hook aparece para o gestor', async () => {
+    const comHook = (versao: string, argumentos: string[]) => {
+      const base = comPolicy(versao, []);
+      const m = JSON.parse(base['harness-package.json']);
+      m.components.push({
+        id: 'gancho',
+        type: 'hook',
+        file: 'hooks/h.json',
+        event: 'before-tool',
+        command: { program: 'node', arguments: argumentos },
+        permissions: {
+          read: [],
+          write: [],
+          execute: [{ program: 'node', arguments: argumentos }],
+          network: [],
+          secrets: [],
+          configureEnvironment: ['.claude/settings.json'],
+        },
+      });
+      return { ...base, 'harness-package.json': JSON.stringify(m), 'hooks/h.json': '{}' };
+    };
+    const antes = comHook('1.0.0', ['h.mjs']);
+    const depois = comHook('1.1.0', ['h.mjs', '--outro']);
+    const ctx = await projeto(
+      { git: gitEmMemoria({ [REPO]: { tags: { 'v1.1.0': SHA3 }, commits: { [SHA1]: antes, [SHA3]: depois } } }) },
+      Object.fromEntries(Object.entries(depois).map(([k, v]) => [`pk/${k}`, v])),
+    );
+    const r = await montarEnvioDePacote(ctx, 'pk', { base: { version: '1.0.0', commit: SHA1 } });
+    if (!r.ok) throw new Error(r.erros.join('\n'));
+    const novas: string[] = JSON.parse(r.envio.corpo).review.permissionsAdded;
+    expect(novas.join('\n')).toContain('gancho');
+    expect(novas.join('\n')).toContain('--outro');
+  });
+
   it('primeiro envio (sem versão aprovada): tudo aparece como novo e nada como afrouxado', async () => {
     const { review, linhas } = await enviar();
     expect(review.rulesAdded).toEqual(['regras · sem-agente: warn em type', 'regras · nova: deny em type']);
@@ -190,14 +234,14 @@ describe('package submit: regras novas e afrouxadas em relação à versão apro
     expect(linhas).toContain('sem versão aprovada para comparar');
   });
 
-  it('base que não é a aprovada (tag movida) ou que não existe não é usada, e o terminal avisa', async () => {
-    const movida = await enviar({ version: '1.0.0', commit: SHA2 });
-    expect(movida.linhas).toContain('aponta para outro commit');
-    expect(movida.review.rulesLoosened).toEqual([]);
-    expect(movida.review.rulesAdded).toHaveLength(2);
-    const semTag = await enviar({ version: '0.9.0' });
-    expect(semTag.linhas).toContain('não consegui comparar com a versão aprovada 0.9.0');
-    expect(semTag.review.rulesAdded).toHaveLength(2);
+  it('base lida pelo commit aprovado: tag movida não esconde afrouxamento; base ilegível avisa o gestor', async () => {
+    // O commit informado como aprovado é de outra versão: não serve de base, e a fila leva o aviso em destaque.
+    const outra = await enviar({ version: '1.0.0', commit: SHA2 });
+    expect(outra.review.rulesLoosened[0]).toContain('não foi possível comparar com a versão aprovada 1.0.0');
+    expect(outra.linhas).toContain('o gestor será avisado');
+    const semCommit = await enviar({ version: '0.9.0', commit: 'c'.repeat(40) });
+    expect(semCommit.review.rulesLoosened[0]).toContain('não foi possível comparar com a versão aprovada 0.9.0');
+    expect(semCommit.review.rulesAdded).toHaveLength(2);
   });
 
   it('policy inteira retirada do pacote conta como afrouxamento de cada regra dela', async () => {
@@ -385,6 +429,19 @@ describe('revisão: pontos corrigidos', () => {
     chamadas = 0;
     await planejar(ctx);
     expect(chamadas).toBe(0);
+    // Lockfile igual, mas o pacote sumiu do disco (clone novo, pacote fora do Git): o apply vai conferir, o plan avisa.
+    const arquivos = ctx.arquivos as unknown as { mapa: Map<string, string> };
+    for (const k of [...arquivos.mapa.keys()]) if (k.startsWith('.harness/packages/')) arquivos.mapa.delete(k);
+    await planejar(ctx);
+    expect(chamadas).toBe(1);
+  });
+
+  it('plan não quebra se a extensão responder fora do formato, e texto do hub não forja linha', async () => {
+    const torto = await planejar(await comPacote((async () => 'texto') as never));
+    expect(torto.code).toBe(0);
+    expect(torto.output.join('\n')).toContain('respondeu fora do formato');
+    const forjado = await planejar(await comPacote(async () => ['recusado\n+ pacote/falso@9.9.9  novo']));
+    expect(forjado.output.filter((l) => l.startsWith('+ pacote/falso'))).toEqual([]);
   });
 
   it('--dry-run mostra a recusa como aviso e não falha', async () => {
