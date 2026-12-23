@@ -317,6 +317,7 @@ export function diagnosticar(ctx: Contexto): Promise<ResultadoDoComando> {
   return executarComAuditoria(ctx, 'doctor', false, async () => {
     const saida: string[] = [];
     const erros: string[] = [];
+    let pedemAcao = 0;
     const novo = await ctx.arquivos.existe(ARQUIVO_PRINCIPAL);
     const nomeDaConfig = novo ? ARQUIVO_PRINCIPAL : CAMINHO_DA_CONFIGURACAO;
     const nomeDoLock = novo ? '.harness/ezproof.lock.json' : CAMINHO_DO_LOCKFILE;
@@ -329,6 +330,7 @@ export function diagnosticar(ctx: Contexto): Promise<ResultadoDoComando> {
     if (config.ok && lock.ok) {
       const soltos = diferencaDeConfiguracao(config.valor, lock.valor).filter((d) => d.estado !== 'em-dia');
       if (soltos.length > 0) {
+        pedemAcao++;
         saida.push(`aviso  ${soltos.length} pacote(s) fora do lockfile ou diferentes dele; rode "ezproof plan".`);
       }
     }
@@ -337,24 +339,26 @@ export function diagnosticar(ctx: Contexto): Promise<ResultadoDoComando> {
       if (await ctx.arquivos.existe(ARQUIVO_PRINCIPAL)) {
         const estado = await conferirPacotes(ctx);
         const faltam = [...estado.ausentes, ...estado.divergentes];
+        if (faltam.length > 0) pedemAcao++;
         saida.push(
           faltam.length === 0
             ? 'ok     pacotes baixados e iguais ao lockfile'
             : `aviso  pacotes ausentes ou diferentes do lockfile: ${faltam.map(e).join(', ')}; rode "ezproof install" (a IA não deve trabalhar sem eles).`,
         );
       } else {
-        saida.push(
-          'aviso  layout antigo (JSON e pacotes no Git); rode "ezproof migrate" para o layout novo (ADR-0058).',
-        );
+        pedemAcao++;
+        saida.push('aviso  layout antigo (JSON e pacotes no Git); rode "ezproof migrate" para o layout novo.');
       }
     }
     if (config.ok && config.valor.packages.length > 0 && config.valor.approvers.length === 0) {
+      pedemAcao++;
       saida.push(
-        'aviso  aprovação própria não imposta: `aprovadores` vazio; defina-os e ligue o job de servidor (ADR-0028).',
+        'aviso  ninguém está cadastrado para aprovar pacotes (`approvers` vazio em ${nomeDaConfig}); cadastre quem pode aprovar e ligue o job de servidor (`ezproof validate --server`) para a aprovação valer.',
       );
-    } else if (config.ok && config.valor.approvers.length === 1) {
+    } else if (config.ok && config.valor.packages.length > 0 && config.valor.approvers.length === 1) {
+      pedemAcao++;
       saida.push(
-        'aviso  só um aprovador: itens com executável ou arquivo de ambiente não têm segundo aprovador (S-aud1).',
+        'aviso  só um aprovador cadastrado: itens que executam código ou mexem em arquivo do ambiente precisam de um segundo aprovador; cadastre mais um em `approvers`.',
       );
     }
     if (config.ok && config.valor.packages.length > 0) {
@@ -366,9 +370,17 @@ export function diagnosticar(ctx: Contexto): Promise<ResultadoDoComando> {
     if (await ctx.arquivos.existe(`${PASTA_DA_AUDITORIA}/.gitignore`)) {
       saida.push('ok     o log de auditoria não é versionado (.gitignore na pasta)');
     } else if (await ctx.arquivos.existe(CAMINHO_DA_CONFIGURACAO)) {
-      saida.push(`aviso  falta ${PASTA_DA_AUDITORIA}/.gitignore; ele é criado na primeira operação auditada`);
+      saida.push(`nota   falta ${PASTA_DA_AUDITORIA}/.gitignore; ele é criado na primeira operação auditada`);
     }
-    saida.push('aviso  a corrente detecta edição no meio do log, não truncar o fim; fecha na F7 (assinatura).');
+    saida.push(
+      'nota   o log detecta edição no meio, mas não a remoção das últimas linhas (a assinatura do log vem em versão futura).',
+    );
+    if (erros.length > 0) {
+      saida.push(
+        `Resumo: ${erros.length} problema(s) a corrigir (linhas "erro", logo abaixo)${pedemAcao > 0 ? ` e ${pedemAcao} ponto(s) que pedem ação` : ''}.`,
+      );
+    } else if (pedemAcao > 0) saida.push(`Resumo: ${pedemAcao} ponto(s) pedem ação (linhas "aviso" sobre o projeto).`);
+    else saida.push('Resumo: tudo certo. Avisos de ambiente e notas acima são limites conhecidos e não pedem ação.');
     return { code: erros.length > 0 ? 1 : 0, output: saida, erros };
   });
 }

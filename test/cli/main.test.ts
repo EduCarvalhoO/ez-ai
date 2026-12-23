@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { faltouNoWorkflow, lerVersao, main } from '../../src/cli/main.js';
+import { faltouNoWorkflow, juntarLembretes, lerVersao, main } from '../../src/cli/main.js';
 import { COMANDOS } from '../../src/cli/args.js';
 
 interface SaidasCapturadas {
@@ -257,5 +257,17 @@ describe('ajuda: robustez', () => {
     const { stdout, outputs } = capturar();
     await main(['workflow', 'suggest', '-h', 'texto'], outputs);
     expect(stdout.join('')).not.toContain('Uso do comando');
+  });
+});
+
+describe('juntarLembretes', () => {
+  it('põe os lembretes antes do Resumo, que continua a última linha', () => {
+    const r = juntarLembretes(['ok x', 'Resumo: tudo certo. Notas não pedem ação.'], ['lembrete: login vencido']);
+    expect(r.at(-1)).toMatch(/^Resumo: o projeto está certo, mas 1 lembrete\(s\)/);
+    expect(r.indexOf('lembrete: login vencido')).toBeLessThan(r.length - 1);
+  });
+  it('com pontos pendentes, soma o aviso dos lembretes; sem Resumo, só acrescenta', () => {
+    expect(juntarLembretes(['Resumo: 2 ponto(s) pedem ação.'], ['l']).at(-1)).toContain('além disso, 1 lembrete');
+    expect(juntarLembretes(['ok'], ['l'])).toEqual(['ok', 'l', '1 lembrete(s) acima pedem atenção.']);
   });
 });

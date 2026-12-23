@@ -340,7 +340,9 @@ describe('doctor', () => {
     expect(texto).toMatch(/ok .*config.json válido/);
     expect(texto).toMatch(/corrente íntegra/);
     expect(texto).toMatch(/não é versionado/);
-    expect(texto).toMatch(/truncar o fim/);
+    expect(texto).toMatch(/remoção das últimas linhas/);
+    expect(texto).not.toMatch(/F7|ADR-/);
+    expect(texto).toMatch(/Resumo: (tudo certo|\d+ ponto)/);
   });
 
   it('acusa log adulterado', async () => {
@@ -357,8 +359,10 @@ describe('doctor', () => {
     const solto = contexto({ '.harness/config.json': configuracao(PEDIDO) });
     const r = await diagnosticar(solto);
     expect(r.output.join('\n')).toMatch(/aviso .*fora do lockfile/);
+    expect(r.output.join('\n')).toMatch(/Resumo: \d+ ponto\(s\) pedem ação/);
     const semConfig = await diagnosticar(contexto({}));
     expect(semConfig.code).toBe(1);
+    expect(semConfig.output.join('\n')).toMatch(/Resumo: 1 problema/);
   });
 
   it('acusa lockfile inválido e avisa falta de .gitignore antes do primeiro evento', async () => {
