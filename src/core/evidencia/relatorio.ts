@@ -260,7 +260,9 @@ export function montarRelatorio(e: EntradaDoRelatorio): {
     installed: e.lockfile.packages.length,
     approvals: aprovacoes.length + portoes.length,
     policy: e.regras.length,
-    blocked: bloqueios.length,
+    // Comando barrado (`tool-*`) entra na lista, mas não conta para o mapa de controles: barrar um `git push --force`
+    // não é evidência de proteção contra código malicioso nem de varredura de pacote. O mapa segue pelos pacotes.
+    blocked: bloqueios.filter((b) => !b.kind.startsWith('tool-')).length,
     verifications: verificacoes.length,
     'audit-log': noPeriodo.length,
     apm: apm.present && 'dependencies' in apm ? apm.dependencies : 0,

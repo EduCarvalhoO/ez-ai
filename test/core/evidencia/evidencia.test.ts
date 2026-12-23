@@ -131,6 +131,22 @@ describe('evidence: relatório para auditor', () => {
     ]);
     const md = p.arquivos.mapa.get('ev/evidence-report.md') ?? '';
     expect(md).toContain('| tool-deny | Bash: no-force-push |');
+    // O mapa de controles não muda por causa de comando barrado: quem evidencia "blocked" continua sendo o pacote.
+    const soComando = projeto();
+    await init(soComando.ctx, { dryRun: false });
+    await registrarEvento(soComando.ctx, {
+      type: 'tool-denied',
+      result: 'skipped',
+      reasonCode: 'policy-denied',
+      data: { origin: 'hook', tool: 'Bash', effect: 'deny', rules: ['no-force-push'] },
+    });
+    expect((await gerarEvidencia(soComando.ctx, { dryRun: false, output: 'ev' })).code).toBe(0);
+    const semPacote = JSON.parse(soComando.arquivos.mapa.get('ev/evidence-report.json') ?? '{}');
+    expect(semPacote.blocked).toHaveLength(1);
+    const status = (r: { controls: { control: string; status: string }[] }, c: string) =>
+      r.controls.find((x) => x.control === c)?.status;
+    expect(status(semPacote, 'AST01')).not.toBe('evidenced');
+    expect(status(relatorio, 'AST01')).toBe('evidenced');
     // Só o período anterior ao hook: os comandos barrados ficam de fora.
     expect((await gerarEvidencia(p.ctx, { dryRun: false, output: 'antes', to: '2026-12-05' })).code).toBe(0);
     const antes = JSON.parse(p.arquivos.mapa.get('antes/evidence-report.json') ?? '{}');
