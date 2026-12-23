@@ -50,6 +50,18 @@ describe('guarda das ferramentas nativas (hook guard)', () => {
     expect((await executarGuarda(ctx(COM_PROJETO), chamada('Edit', { file_path: '/memoria/src/a.ts' }))).code).toBe(0);
   });
 
+  it('barra desvincular item no Azure DevOps pelo parâmetro action e deixa vincular passar (ADR-0064)', async () => {
+    const ferramenta = 'mcp__ezproof-azure-devops__wit_work_item_link_write';
+    const r = await executarGuarda(ctx(COM_PROJETO), chamada(ferramenta, { action: 'unlink', id: 7, type: 'child' }));
+    expect(r.code).toBe(1);
+    expect(r.erros.join('\n')).toContain('ezproof-board-nao-desvincula');
+    for (const action of ['link', 'link_to_pull_request', 'add_artifact_link']) {
+      expect((await executarGuarda(ctx(COM_PROJETO), chamada(ferramenta, { action, id: 7 }))).code, action).toBe(0);
+    }
+    // entrada que não é objeto não passa (falha fechada)
+    expect((await executarGuarda(ctx(COM_PROJETO), chamada(ferramenta, [] as unknown as object))).code).toBe(1);
+  });
+
   it('barra comandos proibidos, também com espaço extra, aspas, caixa e crase', async () => {
     for (const command of ['rm -rf /', 'rm   -rf   x', 'RM -RF x', 'r""m -rf x', "r'm' -rf x", 'echo oi && rm -rf .']) {
       const r = await executarGuarda(ctx(COM_PROJETO), chamada('Bash', { command }));
@@ -160,7 +172,9 @@ describe('hook da guarda no settings.json', () => {
     if (!('texto' in r1)) throw new Error(r1.erro);
     const g = guardas(r1.texto);
     expect(g).toHaveLength(2);
-    expect(g[0]?.matcher).toBe('Bash|PowerShell|Monitor|Edit|MultiEdit|Write|NotebookEdit|Read|Grep|Glob');
+    expect(g[0]?.matcher).toBe(
+      'Bash|PowerShell|Monitor|Edit|MultiEdit|Write|NotebookEdit|Read|Grep|Glob|mcp__ezproof-azure-devops__wit_work_item_link_write',
+    );
     expect(g[0]?.hooks[0]?.onFailure).toBe('block');
     expect(g[0]?.hooks[0]?.args?.[1]).toContain('ezproof-guarda');
     expect(g[0]?.hooks[0]?.args?.[1]).toContain("'hook','guard'");
