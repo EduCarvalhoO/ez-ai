@@ -234,7 +234,7 @@ describe('ajuda: robustez', () => {
     await main(['xyzw'], a.outputs);
     expect(a.stderr.join('')).not.toContain('Você quis dizer');
     const b = capturar();
-    await main(['uninstall'], b.outputs);
+    await main(['delete'], b.outputs);
     expect(b.stderr.join('')).toContain('Você quis dizer "ezproof remove"');
   });
 
