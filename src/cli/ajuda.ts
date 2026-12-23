@@ -8,6 +8,8 @@ const DESCRICAO_BASE: Readonly<Record<string, string>> = {
   list: '  list                                        mostra o que está instalado e travado',
   plan: '  plan [--details]                            mostra o que o apply faria, sem gravar nada',
   doctor: '  doctor                                      confere a saúde do projeto e diz o que fazer',
+  explain:
+    '  explain gates                               explica as etapas E0-E5 e os portões G0-G3 (quem aprova o quê)',
   validate:
     '  validate [--ci | --server ...]               confere a configuração; --ci recalcula policy e aprovações; --server é o job de CI',
 };
