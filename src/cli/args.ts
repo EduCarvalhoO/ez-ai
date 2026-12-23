@@ -70,6 +70,7 @@ export const USO = [
   '  update [pacote...]                    resolve de novo dentro do intervalo pedido',
   '  export                                envia ao coletor OTLP (Langfuse) os eventos de auditoria novos; só com telemetria na configuração; --dry-run mostra sem enviar',
   '  cost                                  mostra tokens e custo por agente, lidos da auditoria local (sem rede)',
+  '  workflow analyze <item> --record [--base <ref>] [--pr <link>] [--board-items <arquivo.json>]   grava a ficha de mudança no log (ADR-0068)',
   '  workflow status <item> | step <item> <step> <result> --agent <id> [--usage <arquivo.json>] [--document <arq>] [--evidence <arq>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
   '  workflow suggest "<pedido>"      sugere o modo (light, medium, complex) e explica o porquê; a decisão é sua',
   '  workflow docs <arquivo> | workflow resume | workflow pending (o que espera por você: G1/G3) | workflow clarify <item> [--round <n>] | workflow trace <item>',
@@ -101,7 +102,7 @@ export const USO = [
   '  curate                           transforma os gates do log de auditoria em casos de avaliação rotulados (aprovado/recusado) em .harness/evals/dataset-traces.json; só metadados; --dry-run só mostra',
   '  learn [accept|reject <id>]       propõe gotchas a partir dos gates recusados no log (nada entra sem pessoa); accept grava em docs/gotchas.md depois do scan de conteúdo; só a pessoa, nunca um agente; --dry-run só mostra',
   '  audit repair                     sela a corrente quebrada do log de auditoria (guarda os originais em .harness/audit/sealed/) e recomeça do último evento íntegro; só a pessoa, nunca um agente; --dry-run só mostra',
-  '  evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD] [--output <pasta>]',
+  '  evidence [--from AAAA-MM-DD] [--to AAAA-MM-DD] [--output <pasta>] [--redact-paths] [--reconcile [--main <ref>]]',
   '                                   gera a pasta de evidencia para auditor (relatorio JSON e Markdown, trecho do log, manifesto com SHA-256) a partir do log, do lockfile, da policy e do apm.lock.yaml; offline; mapa de controles ISO 27001, SOC 2 e OWASP e RASCUNHO que so apoia, nao garante conformidade',
   '  evidence verify <pasta> [--expect sha256:<hex>] [--key <chave-publica.pem>]   confere offline uma pasta de evidencia: hashes, corrente do log, coerencia do relatorio e, com --key, quem emitiu',
   '  evidence --sign                  assina o manifesto da evidencia com a chave da empresa (variavel EZPROOF_SIGNING_KEY, EC P-256 ou RSA)',
@@ -179,6 +180,14 @@ export interface Argumentos {
   readonly domain: boolean;
   /** `workflow analyze --changed a,b`: arquivos alterados informados, no lugar do git. */
   readonly changed?: readonly string[];
+  /** `workflow analyze --record`: grava a ficha de mudança no log (ADR-0068); `--pr <link>` e `--board-items <arquivo>` a completam. */
+  readonly record: boolean;
+  readonly prUrl?: string;
+  readonly boardItems?: string;
+  /** `evidence --redact-paths`: caminhos viram hash no relatório; `--reconcile [--main <ref>]`: concilia commits com as fichas. */
+  readonly redactPaths: boolean;
+  readonly reconcile: boolean;
+  readonly main?: string;
   readonly export: boolean;
   readonly limit?: number;
   readonly kind?: string;
@@ -313,6 +322,12 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let modoSugerido: string | undefined;
   let dominio = false;
   let alterados: string[] | undefined;
+  let gravarFicha = false;
+  let linkDoPr: string | undefined;
+  let itensDoBoard: string | undefined;
+  let ocultarCaminhos = false;
+  let conciliar = false;
+  let principal: string | undefined;
   let exportar = false;
   let limite: number | undefined;
   let rodada: number | undefined;
@@ -388,6 +403,12 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--changed' && valor !== undefined && cmd === 'workflow')
       alterados = (resto[++i] ?? '').split(',').filter(Boolean);
     else if (a === '--pr' && valor !== undefined && cmd === 'validate') pr = Number(resto[++i]);
+    else if (a === '--record' && cmd === 'workflow') gravarFicha = true;
+    else if (a === '--pr' && valor !== undefined && cmd === 'workflow') linkDoPr = resto[++i];
+    else if (a === '--board-items' && valor !== undefined && cmd === 'workflow') itensDoBoard = resto[++i];
+    else if (a === '--redact-paths' && cmd === 'evidence') ocultarCaminhos = true;
+    else if (a === '--reconcile' && cmd === 'evidence') conciliar = true;
+    else if (a === '--main' && valor !== undefined && cmd === 'evidence') principal = resto[++i];
     else if (a === '--sha' && valor !== undefined && cmd === 'validate') sha = resto[++i];
     else if (a === '--repo' && valor !== undefined && (cmd === 'validate' || cmd === 'audit')) repo = resto[++i];
     else if (a === '--hub' && valor !== undefined && cmd === 'audit') hub = resto[++i];
@@ -526,6 +547,12 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     export: exportar,
     domain: dominio,
     ...(alterados ? { changed: alterados } : {}),
+    record: gravarFicha,
+    ...(linkDoPr ? { prUrl: linkDoPr } : {}),
+    ...(itensDoBoard ? { boardItems: itensDoBoard } : {}),
+    redactPaths: ocultarCaminhos,
+    reconcile: conciliar,
+    ...(principal ? { main: principal } : {}),
     details: detalhes,
     strict: estrito,
     json,

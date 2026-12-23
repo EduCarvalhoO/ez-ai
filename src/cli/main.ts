@@ -37,6 +37,7 @@ import {
   evidenciaDoWorkspace,
   exportarTelemetria,
   gerarEvidencia,
+  gravarFicha,
   gerarFicha,
   gerarPerguntasModelo,
   gravarEstado,
@@ -89,6 +90,7 @@ import {
   criarEnviadorOtlp,
   criarGit,
   criarArquivosAlterados,
+  criarLeitorDeGit,
   criarIdentidade,
   criarIndiceSqlite,
   criarLeitorDaBase,
@@ -269,6 +271,7 @@ export async function criarContexto(projeto: string, ator: 'human' | 'agent' | '
     tipoDeAtor: ator,
     enviador: criarEnviadorOtlp(),
     arquivosAlterados: criarArquivosAlterados(raiz),
+    leitorDeGit: criarLeitorDeGit(raiz),
     ...(indice ? { indice } : {}),
   };
 }
@@ -609,7 +612,44 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
         erros: [`workflow analyze: ${erro instanceof Error ? erro.message : String(erro)}`],
       };
     }
-    return analisarItem(ctx, item, alterados);
+    const analise = await analisarItem(ctx, item, alterados);
+    if (!a.record) {
+      if (a.prUrl !== undefined || a.boardItems !== undefined) {
+        return {
+          code: 1,
+          output: analise.output,
+          erros: [...analise.erros, '--pr e --board-items só valem junto com --record.'],
+        };
+      }
+      return analise;
+    }
+    if (a.changed !== undefined) {
+      return {
+        code: 1,
+        output: analise.output,
+        erros: [...analise.erros, '--record usa o git; não combine com --changed.'],
+      };
+    }
+    const ficha = await gravarFicha(ctx, {
+      item,
+      trigger: 'analyze',
+      ...(a.base ? { base: a.base } : {}),
+      ...(a.prUrl ? { pr: a.prUrl } : {}),
+      ...(a.boardItems ? { itensDoBoard: a.boardItems } : {}),
+    });
+    return {
+      code: analise.code === 0 && ficha.code === 0 ? 0 : 1,
+      output: [...analise.output, ...ficha.output],
+      erros: [...analise.erros, ...ficha.erros],
+    };
+  }
+  if (a.record) return { code: 1, output: [], erros: ['--record só vale em: workflow analyze <item>'] };
+  if (a.prUrl !== undefined || a.boardItems !== undefined) {
+    return {
+      code: 1,
+      output: [],
+      erros: ['--pr e --board-items só valem junto com: workflow analyze <item> --record'],
+    };
   }
   if (sub === 'trace' && item !== undefined && a.posicionais.length === 2) return rastrearSpec(ctx, item);
   if (sub === 'resume' && a.posicionais.length === 1) return retomarWorkflow(ctx);
@@ -735,12 +775,18 @@ async function evidenciaPelaCli(a: Argumentos, ctx: Contexto, deps: Dependencias
       erros: ['uso: ezproof evidence [--from ..] [--to ..] [--output <pasta>] | evidence verify <pasta>'],
     };
   }
+  if (a.main !== undefined && !a.reconcile) {
+    return { code: 1, output: [], erros: ['--main só vale junto com --reconcile.'] };
+  }
   return gerarEvidencia(ctx, {
     dryRun: a.dryRun,
     ...(a.sign ? { assinador: await assinadorDeEvidencia(deps) } : {}),
     ...(a.from ? { from: a.from } : {}),
     ...(a.to ? { to: a.to } : {}),
     ...(a.output ? { output: a.output } : {}),
+    redactPaths: a.redactPaths,
+    reconcile: a.reconcile,
+    ...(a.main ? { main: a.main } : {}),
   });
 }
 

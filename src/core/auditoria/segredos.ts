@@ -5,7 +5,7 @@ import type { ErroDeContrato } from '../contratos/resultado.js';
 
 /** Cada padrão tem fronteira à esquerda: `disk-usage` e `task-runner` não casam com `sk-`. */
 const PADROES: readonly (readonly [string, RegExp])[] = [
-  ['url com credencial', /[a-z][a-z0-9+.-]*:\/\/[^/\s@]+@/i],
+  ['url com credencial', /[a-z][a-z0-9+.-]{0,30}:\/\/[^/\s@]+@/i],
   ['token na query', /[?&](?:access_token|token|password|passwd|secret|api_key|apikey)=/i],
   ['token do GitHub', /(?<![A-Za-z0-9_])(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/],
   ['chave da Anthropic', /(?<![A-Za-z0-9_-])sk-ant-[A-Za-z0-9_-]{10,}/],
@@ -29,7 +29,7 @@ export function pareceSegredo(texto: string): string | undefined {
 export const MARCA_REDIGIDA = '[redigido]';
 
 const VALOR_NA_QUERY = /([?&](?:access_token|token|password|passwd|secret|api_key|apikey)=)[^&\s#]*/gi;
-const CREDENCIAL_NA_URL = /([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi;
+const CREDENCIAL_NA_URL = /([a-z][a-z0-9+.-]{0,30}:\/\/)[^/\s@]+@/gi;
 /** Padrões que a redação trata à parte (têm valor ou credencial depois do trecho casado). */
 const TRATADOS_A_PARTE = new Set(['url com credencial', 'token na query']);
 
@@ -38,7 +38,7 @@ function sobrouSegredo(texto: string): boolean {
   return (
     PADROES.some(([nome, padrao]) => !TRATADOS_A_PARTE.has(nome) && padrao.test(texto)) ||
     /[?&](?:access_token|token|password|passwd|secret|api_key|apikey)=(?!\[redigido\])/i.test(texto) ||
-    /[a-z][a-z0-9+.-]*:\/\/(?!\[redigido\]@)[^/\s@]+@/i.test(texto)
+    /[a-z][a-z0-9+.-]{0,30}:\/\/(?!\[redigido\]@)[^/\s@]+@/i.test(texto)
   );
 }
 

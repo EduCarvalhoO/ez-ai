@@ -115,6 +115,11 @@
     "caminho": ""
   },
   {
+    "file": "linha-acima-do-limite.jsonl",
+    "rule": "tamanho",
+    "caminho": ""
+  },
+  {
     "file": "chave-duplicada.jsonl",
     "rule": "chave-duplicada",
     "caminho": "/seq"

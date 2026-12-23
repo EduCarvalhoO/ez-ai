@@ -4,6 +4,7 @@
 // alcance do agente. Funções puras: quem lê e grava o arquivo é a F2.
 import type { ErroDeContrato } from '../contratos/resultado.js';
 import { hashCanonico } from './canonico.js';
+import { dadosParaOHash } from './ficha.js';
 import { type EventoDeAuditoria, type EventoSemCorrente, validarEvento } from './evento.js';
 
 type CorpoDoEvento = EventoSemCorrente & Pick<EventoDeAuditoria, 'seq' | 'previous'>;
@@ -11,7 +12,8 @@ type CorpoDoEvento = EventoSemCorrente & Pick<EventoDeAuditoria, 'seq' | 'previo
 /** `sha256:<hex>` do JSON canônico do evento, sem o campo `hash`. */
 export function hashDoEvento(evento: CorpoDoEvento & { readonly hash?: string }): string {
   const { hash: _descartado, ...corpo } = evento;
-  return hashCanonico(corpo);
+  // Ficha de mudança (ADR-0068): os caminhos entram pelo hash deles, para o relatório poder ocultá-los.
+  return hashCanonico(corpo.type === 'change' ? { ...corpo, data: dadosParaOHash(corpo.data) } : corpo);
 }
 
 /** Monta o próximo evento da corrente: `seq` sobe de 1 em 1 e `anterior` é o `hash` do último (`null` no primeiro). */

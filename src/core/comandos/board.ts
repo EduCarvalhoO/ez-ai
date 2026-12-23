@@ -4,6 +4,7 @@
 // `.claude/settings.json` (leitura livre, escrita pergunta, apagar bloqueia). `pattern` pode ser chamado pelo agente,
 // mas só grava rascunho; aprovar e publicar o pacote é decisão do Gestor (ADR-0060).
 
+import { CAMINHO_DO_DESTINO_DO_HUB } from '../auditoria/ficha.js';
 import { registrarEvento } from '../auditoria/registro.js';
 import {
   BOARDS,
@@ -119,7 +120,6 @@ function tirarConexaoAnterior(mcp: Objeto, config: Objeto, antes: Conexao, depoi
 }
 
 /** Destino do hub (ADR-0051): a existência dele diz que a empresa envia a auditoria; só então o evento é gravado. */
-const CAMINHO_DO_DESTINO_DO_HUB = '.harness/audit-hub.json';
 
 /**
  * Registra `board-connected` (ADR-0064) para o painel da empresa. Só com projeto do EZProof e hub configurado: um log

@@ -12,8 +12,10 @@ export const ID_DO_SCHEMA_DO_EVENTO =
 export { ENTRADA_DE_APROVACAO, ID_DE_ITEM };
 
 export const LIMITES_DA_AUDITORIA = {
-  /** Uma linha do JSONL, em bytes UTF-8. */
-  bytesDaLinha: 16 * 1024,
+  /** Uma linha do JSONL, em bytes UTF-8. A ficha de mudança (ADR-0068) é o evento maior: até 400 arquivos e 20 itens de board. */
+  bytesDaLinha: 128 * 1024,
+  /** Linha dos demais tipos de evento: só a ficha (`change`) pode passar de 16 KiB. */
+  bytesDaLinhaPadrao: 16 * 1024,
   profundidade: 8,
   itensPorLista: 200,
   arguments: 30,
@@ -29,6 +31,7 @@ export const TIPOS_DE_EVENTO = [
   'step',
   'tool-denied',
   'board-connected',
+  'change',
 ] as const;
 export const RESULTADOS = ['requested', 'executed', 'verified', 'failed', 'skipped'] as const;
 export const TIPOS_DE_ATOR = ['human', 'agent', 'ci'] as const;
@@ -64,6 +67,23 @@ export const NIVEIS_DE_EVIDENCIA = ['environment', 'external-validator', 'reques
 export const ETAPAS = ['E0', 'E1', 'E2', 'E3', 'E4', 'E5', 'G0', 'G1', 'G2', 'G3'] as const;
 /** Modos do workflow (ADR-0043): leve, médio e complexo. */
 export const MODOS_DE_WORKFLOW = ['light', 'medium', 'complex'] as const;
+/** Regras do `workflow analyze` (ADR-0055), gravadas na ficha de mudança por nome, nunca com a mensagem. */
+export const REGRAS_DA_ANALISE = [
+  'plano-fora-do-diff',
+  'criterio-sem-arquivo',
+  'arquivo-fora-do-plano',
+  'fora-de-escopo',
+  'criterio-sem-teste',
+  'teste-fora-do-diff',
+  'tarefa-aberta',
+  'tarefa-sem-mudanca',
+  'criterio-desconhecido',
+  'principio-desconhecido',
+] as const;
+/** Quem gravou a ficha: o comando `workflow analyze --record` ou o registro do G3 (ADR-0068). */
+export const ORIGENS_DA_FICHA = ['analyze', 'g3'] as const;
+export const STATUS_DE_ARQUIVO = ['A', 'M', 'D'] as const;
+export const BOARDS_DA_FICHA = ['azure-devops', 'jira'] as const;
 export const FONTES_DE_CONSUMO = ['measured-by-environment', 'estimated', 'unavailable'] as const;
 export const FONTES_DO_CUSTO = ['reported-by-environment', 'estimated'] as const;
 
@@ -75,7 +95,36 @@ const INSTANTE = {
 } as const;
 const HASH = { type: 'string', pattern: PADRAO_HASH } as const;
 const COMMIT = { type: 'string', pattern: '^(?:[0-9a-f]{40}|[0-9a-f]{64})$' } as const;
+/** Caminho de arquivo do projeto, ou `sha256:<hex>` do caminho (relatório com --redact-paths; ADR-0068). */
+const CAMINHO = { type: 'string', minLength: 1, maxLength: 300 } as const;
+const LISTA_DE_CAMINHOS = { type: 'array', maxItems: 200, items: CAMINHO } as const;
+const URL_HTTPS = { type: 'string', maxLength: 300, pattern: '^https://[^\\s/@]+/[^\\s]{0,250}$' } as const;
 const INTEIRO = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } as const;
+const ITEM_DE_BOARD = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['id', 'board', 'url', 'kind', 'title', 'status', 'history', 'capturedAt'],
+  properties: {
+    id: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$' },
+    board: { enum: BOARDS_DA_FICHA },
+    url: URL_HTTPS,
+    kind: { type: 'string', minLength: 1, maxLength: 40 },
+    title: { type: 'string', minLength: 1, maxLength: 200 },
+    status: { type: 'string', minLength: 1, maxLength: 60 },
+    summary: { type: 'string', maxLength: 300 },
+    history: {
+      type: 'array',
+      maxItems: 50,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['status', 'at'],
+        properties: { status: { type: 'string', minLength: 1, maxLength: 60 }, at: INSTANTE },
+      },
+    },
+    capturedAt: INSTANTE,
+  },
+} as const;
 const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
   operation: {
     type: 'object',
@@ -164,6 +213,148 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
       project: { type: 'string', minLength: 1, maxLength: 80 },
     },
   },
+  /**
+   * Ficha de mudança (ADR-0068): um registro por mudança entregue, ligado ao commit exato. Sem código, diff nem mensagem
+   * de commit. Os caminhos entram no hash do evento pelo hash deles (`hashDoEvento`), então o relatório pode ocultá-los
+   * sem quebrar a corrente.
+   */
+  change: {
+    type: 'object',
+    additionalProperties: false,
+    required: [
+      'item',
+      'trigger',
+      'baseRef',
+      'baseCommit',
+      'headCommit',
+      'headTree',
+      'dirtyFiles',
+      'commits',
+      'files',
+      'planned',
+      'findings',
+      'links',
+    ],
+    properties: {
+      item: IDENTIFICADOR,
+      trigger: { enum: ORIGENS_DA_FICHA },
+      baseRef: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$' },
+      baseCommit: COMMIT,
+      headCommit: COMMIT,
+      headTree: COMMIT,
+      /** Arquivos com mudança não commitada ou não rastreados quando a ficha foi gravada (0 = a ficha cobre tudo). */
+      dirtyFiles: INTEIRO,
+      commits: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['total', 'items'],
+        properties: {
+          total: INTEIRO,
+          items: {
+            type: 'array',
+            maxItems: 200,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['hash', 'author', 'at'],
+              // Só o nome declarado do autor (identidade Git, nunca autoriza); e-mail e mensagem não entram.
+              properties: {
+                hash: COMMIT,
+                author: { type: 'string', minLength: 1, maxLength: 100 },
+                /** sha256 do e-mail do autor em minúsculas: só serve para comparar com o aprovador; o e-mail não entra. */
+                authorKey: HASH,
+                at: INSTANTE,
+              },
+            },
+          },
+        },
+      },
+      files: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['total', 'added', 'deleted', 'digest', 'items'],
+        properties: {
+          /** Total real de arquivos; `items` guarda até 400 (`total > items` = lista parcial, `digest` cobre todos). */
+          total: INTEIRO,
+          added: INTEIRO,
+          deleted: INTEIRO,
+          digest: HASH,
+          items: {
+            type: 'array',
+            maxItems: 400,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['path', 'status', 'added', 'deleted', 'inPlan'],
+              properties: {
+                path: CAMINHO,
+                status: { enum: STATUS_DE_ARQUIVO },
+                added: INTEIRO,
+                deleted: INTEIRO,
+                binary: { type: 'boolean' },
+                /** Identificador do conteúdo no Git (blob) do arquivo no `headCommit`; ausente se apagado. */
+                blob: COMMIT,
+                inPlan: { type: 'boolean' },
+              },
+            },
+          },
+        },
+      },
+      planned: LISTA_DE_CAMINHOS,
+      findings: {
+        type: 'array',
+        maxItems: 100,
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['rule', 'severity', 'paths'],
+          properties: {
+            rule: { enum: REGRAS_DA_ANALISE },
+            severity: { enum: ['erro', 'aviso'] },
+            paths: { type: 'array', maxItems: 20, items: CAMINHO },
+          },
+        },
+      },
+      /** Ausente quando o item não tem spec, plano e tarefas (a ficha existe e o relatório diz "sem spec"). */
+      spec: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['spec', 'plan', 'tasks', 'criteria'],
+        properties: { spec: HASH, plan: HASH, tasks: HASH, criteria: INTEIRO },
+      },
+      /** Quanto foi cortado para a linha caber no limite de bytes (a ficha nunca é recusada por tamanho). */
+      omitted: {
+        type: 'object',
+        additionalProperties: false,
+        properties: { planned: INTEIRO, findings: INTEIRO, commits: INTEIRO, files: INTEIRO, links: INTEIRO },
+      },
+      /** Números de sequência dos eventos já no log que dizem respeito a este `headCommit`. */
+      links: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['verifications', 'reviews'],
+        properties: {
+          verifications: { type: 'array', maxItems: 100, items: INTEIRO },
+          reviews: { type: 'array', maxItems: 100, items: INTEIRO },
+        },
+      },
+      /** Informado pelo CI ou pela pessoa; o núcleo não chama a rede. */
+      pr: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['url'],
+        properties: { url: URL_HTTPS, number: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } },
+      },
+      approval: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['seq', 'headCommit'],
+        properties: { seq: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, headCommit: COMMIT },
+      },
+      /** Fotografia dos itens do board, tirada na máquina da pessoa (ADR-0064): cópia daquele momento. */
+      boardItems: { type: 'array', maxItems: 20, items: ITEM_DE_BOARD },
+    },
+  },
   approval: {
     type: 'object',
     additionalProperties: false,
@@ -212,6 +403,8 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
       outputHash: HASH,
       durationMs: INTEIRO,
       level: { enum: NIVEIS_DE_EVIDENCIA },
+      /** Commit em que a verificação rodou (opcional; quem grava a verificação, em geral o CI, informa). */
+      commit: COMMIT,
       ciRun: { type: 'string', pattern: '^[0-9]{1,20}$' },
     },
   },
@@ -246,6 +439,8 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
           signature: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,4000}$' },
         },
       },
+      /** Commit do HEAD quando o gate G2/G3 foi registrado (ADR-0068); só em projeto com hub. */
+      headCommit: COMMIT,
       cycle: { type: 'integer', minimum: 0, maximum: 99 },
       round: { type: 'integer', minimum: 0, maximum: 99 },
       start: INSTANTE,
