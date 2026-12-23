@@ -28,6 +28,7 @@ export const TIPOS_DE_EVENTO = [
   'verification',
   'step',
   'tool-denied',
+  'board-connected',
 ] as const;
 export const RESULTADOS = ['requested', 'executed', 'verified', 'failed', 'skipped'] as const;
 export const TIPOS_DE_ATOR = ['human', 'agent', 'ci'] as const;
@@ -150,6 +151,17 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
         maxItems: 50,
         items: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' },
       },
+    },
+  },
+  /** Board da empresa conectado por uma pessoa (ADR-0064): sem token nem nome de variável, só o que o painel mostra. */
+  'board-connected': {
+    type: 'object',
+    additionalProperties: false,
+    required: ['board', 'organization'],
+    properties: {
+      board: { enum: ['azure-devops', 'jira'] },
+      organization: { type: 'string', minLength: 1, maxLength: 120 },
+      project: { type: 'string', minLength: 1, maxLength: 80 },
     },
   },
   approval: {
