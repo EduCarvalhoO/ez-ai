@@ -287,3 +287,56 @@ export async function manterArranque(ctx: Contexto, opcoes: { readonly dryRun?: 
   }
   return saida;
 }
+
+/** Tira do `.claude/settings.json` só os hooks de arranque do ezproof (os de outros donos ficam). */
+export function semHookDeArranque(atual: string | undefined): { texto: string; mudou: boolean } | { erro: string } {
+  if (atual === undefined || atual.trim() === '') return { texto: atual ?? '', mudou: false };
+  let obj: Record<string, unknown>;
+  try {
+    const v: unknown = JSON.parse(atual);
+    if (typeof v !== 'object' || v === null || Array.isArray(v))
+      return { erro: `${SETTINGS_DO_CLAUDE} não é um objeto JSON` };
+    obj = v as Record<string, unknown>;
+  } catch {
+    return { erro: `${SETTINGS_DO_CLAUDE} não é JSON válido; corrija à mão e rode de novo` };
+  }
+  if (typeof obj.hooks !== 'object' || obj.hooks === null || Array.isArray(obj.hooks))
+    return { texto: atual, mudou: false };
+  const hooks = { ...(obj.hooks as Record<string, unknown>) };
+  let mudou = false;
+  for (const { evento, modo } of HOOKS_DO_ARRANQUE) {
+    const grupos = hooks[evento];
+    if (!Array.isArray(grupos)) continue;
+    const novos: GrupoDeHooks[] = [];
+    for (const g of grupos as GrupoDeHooks[]) {
+      if (typeof g !== 'object' || g === null || !Array.isArray(g.hooks)) {
+        novos.push(g);
+        continue;
+      }
+      const restantes = g.hooks.filter((h) => !ehNosso(h, modo));
+      if (restantes.length !== g.hooks.length) mudou = true;
+      if (restantes.length > 0) novos.push({ ...g, hooks: restantes });
+    }
+    if (novos.length > 0) hooks[evento] = novos;
+    else delete hooks[evento];
+  }
+  if (!mudou) return { texto: atual, mudou: false };
+  const { hooks: _antigos, ...resto } = obj;
+  const novo = Object.keys(hooks).length > 0 ? { ...resto, hooks } : resto;
+  return { texto: `${JSON.stringify(novo, null, 2)}\n`, mudou: true };
+}
+
+/** Tira o bloco gerenciado do `.gitignore`. Marcas fora de par: devolve o erro e nada é apagado. */
+export function semBlocoDoGitignore(atual: string): { texto: string; mudou: boolean } | { erro: string } {
+  const i = atual.indexOf(INICIO_DO_BLOCO);
+  const f = atual.indexOf(FIM_DO_BLOCO);
+  const marcas = atual.split(INICIO_DO_BLOCO).length - 1 + (atual.split(FIM_DO_BLOCO).length - 1);
+  if (i < 0 && f < 0) return { texto: atual, mudou: false };
+  if (!(i >= 0 && f > i && marcas === 2)) {
+    return { erro: '.gitignore: as marcas do bloco do ezproof estão fora de par; apague o bloco à mão' };
+  }
+  const antes = atual.slice(0, i).replace(/\n+$/u, '\n');
+  const depois = atual.slice(f + FIM_DO_BLOCO.length).replace(/^\n+/u, '');
+  const texto = antes === '\n' ? depois : `${antes}${depois === '' ? '' : `\n${depois}`}`;
+  return { texto, mudou: true };
+}

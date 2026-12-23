@@ -17,6 +17,7 @@ import {
   configurarProjeto,
   garantirPacotes,
   migrar,
+  desinstalar,
   normalizarResultado,
   voltarVersao,
   atualizar,
@@ -868,6 +869,12 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       });
     case 'migrate':
       return migrar(ctx, { dryRun: a.dryRun });
+    case 'uninstall':
+      return desinstalar(
+        ctx,
+        { dryRun: a.dryRun },
+        deps.perguntarNoTerminal === undefined ? perguntarNoTerminalReal() : (deps.perguntarNoTerminal ?? undefined),
+      );
     case 'import':
       return importar(ctx, {
         dryRun: a.dryRun,
