@@ -14,9 +14,9 @@
   {
     "id": "index-lista-pastas",
     "title": "Mostrar o que o knowledge index indexou",
-    "request": "Hoje o comando knowledge index não diz quais pastas e quantos arquivos entraram no índice. Faça a saída listar as pastas indexadas e o total de arquivos, com teste.",
+    "request": "Hoje o comando knowledge index diz só quantos arquivos e trechos leu, sem dizer quais pastas entraram no índice. Faça a saída listar as pastas indexadas, com teste.",
     "criteria": [
-      "a saída do knowledge index lista as pastas indexadas e o total de arquivos",
+      "a saída do knowledge index lista as pastas indexadas",
       "o código de saída continua 0",
       "há teste da saída nova",
       "a saída do knowledge search não muda"

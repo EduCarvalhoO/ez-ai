@@ -14,12 +14,12 @@ npx ezproof setup
 ```
 Com pacotes de norma: `npx ezproof setup --with policy-iso27001,policy-soc2` (também `policy-owasp-agentic`).
 
-Esperado: o setup cria `.harness/ezproof.yaml`, liga o catálogo oficial e `"autoUpdate": "official"`, registra `educarvalhoo/workflow-feature` com `>=0.1.0 <1.0.0` (a versão mais nova assinada da série 0.x), roda o `apply` e termina em "Pronto.". Não precisa mexer em `allowedSources`: as origens oficiais (workflow-feature e `policy-*`) já vêm liberadas, e o catálogo vale pela configuração `catalog`. `ezproof list` mostra `confiança: official` quando a assinatura confere.
+Esperado: o setup cria `.harness/ezproof.yaml`, liga o catálogo oficial e `"autoUpdate": "notify"`, registra `educarvalhoo/workflow-feature` com `>=0.1.0 <1.0.0` (a versão mais nova assinada da série 0.x), roda o `apply` e termina em "Pronto.". Não precisa mexer em `allowedSources`: as origens oficiais (workflow-feature e `policy-*`) já vêm liberadas, e o catálogo vale pela configuração `catalog`. `ezproof list` mostra `confiança: official` quando a assinatura confere.
 
 Se o apply pedir aprovação própria ou permissão nova, o setup para e mostra o comando: é decisão da pessoa, no terminal.
 
 ## 2. Pacotes oficiais sempre na versão mais nova
-Com `"autoUpdate": "official"` (o setup liga), no início de cada sessão do Claude Code, no máximo uma vez por dia, o EZProof roda o `update` só dos pacotes oficiais:
+Com `"autoUpdate": "official"` (você liga; o setup deixa em `notify`), no início de cada sessão do Claude Code, no máximo uma vez por dia, o EZProof roda o `update` só dos pacotes oficiais:
 - só instala se a assinatura do release conferir;
 - se a versão nova pede permissão a mais ou aprovação própria, não troca nada e avisa o comando (`ezproof update --accept-permissions`);
 - o lockfile e os arquivos mudam na pasta de trabalho: confira o diff e leve ao PR como qualquer mudança.

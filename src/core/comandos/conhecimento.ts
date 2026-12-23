@@ -99,10 +99,7 @@ export async function buscarNaBase(ctx: Contexto, consulta: string, limite?: num
   }
   return {
     code: 0,
-    output:
-      saida.length > 0
-        ? saida
-        : ['nenhum resultado. Se a base ainda não foi indexada, rode "ezproof knowledge index" e tente de novo.'],
+    output: saida.length > 0 ? saida : ['nenhum resultado.'],
     erros: avisos,
   };
 }
