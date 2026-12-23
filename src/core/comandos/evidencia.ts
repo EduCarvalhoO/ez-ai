@@ -284,6 +284,7 @@ async function verificarEvidenciaDoProjeto(
     code: 0,
     output: [
       `Evidência confere: ${mapa.size} arquivo(s) com hash correto e corrente do log fechada (${r.eventos} evento(s)).`,
+      `Escopo: confere a pasta contra o próprio manifesto, não contra o log atual do projeto.${esperado === undefined ? ' Para provar que é a pasta original, use --expect com o hash guardado (ou --key, se foi assinada).' : ''}`,
       `Hash do manifesto: ${hash}${esperado === undefined ? ' (compare com o que foi anotado na entrega; use --expect para conferir sozinho)' : ' (igual ao esperado)'}`,
     ],
     erros: [],

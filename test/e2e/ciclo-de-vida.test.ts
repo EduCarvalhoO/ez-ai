@@ -88,3 +88,38 @@ describe('ciclo de vida de um pacote pela CLI', () => {
     expect(doctor.output).toContain('Resumo:');
   });
 });
+
+describe('uninstall no disco', () => {
+  it('tira pacote, hooks e .harness; guarda cópia; preserva log e customização', async () => {
+    expect((await cli('init')).code).toBe(0);
+    await escreverPacote('1.0.0', 'v1');
+    expect((await cli('add', 'local:local-packages/exemplo')).code).toBe(0);
+    expect((await cli('apply')).code).toBe(0);
+    await mkdir(join(raiz, '.harness', 'local'), { recursive: true });
+    await writeFile(join(raiz, '.harness', 'local', 'minha.md'), 'minha');
+
+    let saida = '';
+    let erro = '';
+    const codigo = await main(
+      ['uninstall', '--project', raiz],
+      { stdout: (t) => (saida += t), stderr: (t) => (erro += t) },
+      {
+        criarContexto: (p) => criarContexto(p, 'human'),
+        perguntarNoTerminal: async () => 'desinstalar',
+      },
+    );
+    expect(erro).toBe('');
+    expect(codigo).toBe(0);
+    expect(saida).toContain('npm rm ezproof');
+    // preservados
+    expect(await readFile(join(raiz, '.harness', 'local', 'minha.md'), 'utf8')).toBe('minha');
+    expect((await readdir(join(raiz, '.harness', 'audit'))).length).toBeGreaterThan(0);
+    // removidos
+    const restantes = await readdir(join(raiz, '.harness'));
+    expect(restantes.sort()).toEqual(['audit', 'local']);
+    // cópia
+    const copia = (await readdir(join(raiz, '.ezproof-backup'))).find((n) => n.startsWith('desinstalar-'));
+    expect(copia).toMatch(/^desinstalar-/);
+    expect((await readdir(join(raiz, '.ezproof-backup', copia ?? '', '.harness'))).length).toBeGreaterThan(0);
+  });
+});

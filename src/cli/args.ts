@@ -8,6 +8,7 @@ export const COMANDOS = [
   'validate',
   'plan',
   'doctor',
+  'explain',
   'add',
   'remove',
   'update',
@@ -45,13 +46,14 @@ export const COMANDOS = [
   'ensure',
   'rollback',
   'migrate',
+  'uninstall',
 ] as const;
 export type Comando = (typeof COMANDOS)[number];
 
 export const USO = [
   'Uso: ezproof --version (ou -v) para ver a versão instalada.',
   '     ezproof <comando> [--project <pasta>] [--dry-run]',
-  'Comandos: init [--environments claude-code,copilot], list, validate, plan, doctor,',
+  'Comandos: init [--environments claude-code,copilot], list, validate, plan, doctor, explain gates,',
   '  setup [--with policy-owasp-agentic,policy-iso27001,policy-soc2] [--environments ...] [--accept-permissions]',
   '                                        instala tudo de uma vez: init, catálogo oficial, workflow-feature e pacotes de norma na versão mais nova assinada, e apply; os pacotes oficiais já vêm liberados e se atualizam sozinhos no início da sessão ("autoUpdate": "official")',
   '  install [--force] [--accept-permissions]',
@@ -61,6 +63,7 @@ export const USO = [
   '                                        sem --to lista as versões publicadas; com --to volta o pacote àquela versão (fixa na configuração) mostrando as notas de versão',
   '  migrate                               passa o projeto para os arquivos novos (.harness/ezproof.yaml, ezproof.policy.yaml, ezproof.lock.json), cria o bloco do .gitignore e diz o que tirar do Git',
   '  hook session-start | session-end | ensure [--session] | guard      (guard = hook PreToolUse: confere a policy antes de Bash, Edit, Write... e barra o proibido) chamado pelos hooks do ambiente (ensure = confere e baixa os pacotes antes do pedido, e bloqueia se não conseguir): envia o log ao hub, grava o consumo da sessão, atualiza os oficiais e lembra do login; nunca trava a sessão',
+  '  uninstall [--dry-run]                tira o ezproof do projeto antes do npm rm: remove pacotes e arquivos projetados, os hooks do .claude/settings.json, o bloco do .gitignore e a pasta .harness/ (guarda cópia em .ezproof-backup/; o log de auditoria e .harness/local/ ficam); só pessoa em terminal real, com confirmação',
   '  add <origem> [--range <intervalo>]   registra um pacote (https://github.com/<owner>/<repo> ou local:<pasta>)',
   '  remove <login/pacote>                 tira o pacote e apaga os arquivos instalados',
   '  apply [pacote...]                     instala o que a configuração pede (reproduz o lockfile)',
@@ -69,7 +72,7 @@ export const USO = [
   '  cost                                  mostra tokens e custo por agente, lidos da auditoria local (sem rede)',
   '  workflow status <item> | step <item> <step> <result> --agent <id> [--usage <arquivo.json>] [--document <arq>] [--evidence <arq>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
   '  workflow suggest "<pedido>"      sugere o modo (light, medium, complex) e explica o porquê; a decisão é sua',
-  '  workflow docs <arquivo> | workflow resume | workflow clarify <item> [--round <n>] | workflow trace <item>',
+  '  workflow docs <arquivo> | workflow resume | workflow pending (o que espera por você: G1/G3) | workflow clarify <item> [--round <n>] | workflow trace <item>',
   '                                        registra etapas e gates, confere a completude de um documento e lista itens abertos ou parados',
   '  knowledge index | search <query> [--limit <n>] | map [folder] | catalog [--kind <tipo>] | evaluate [--export] | questions [--dry-run] | serve',
   '                                        serve = servidor MCP (stdio) com search/open/map; fontes extras em .harness/knowledge.json; mapa C0, índice C1 (node:sqlite) e métricas',
@@ -88,7 +91,7 @@ export const USO = [
   '  search <termo...> [--limit <n>]',
   '                                        pesquisa no catálogo assinado de pacotes fixado em "catalog" na configuração; só lista (o add continua conferindo tudo); sem rede além do Git do catálogo',
   '  mcp serve                        servidor MCP (stdio) do ezproof para usar em linguagem natural na IDE: ferramentas ez_* que chamam os mesmos comandos (status, etapa, plano, custo...) e a base de conhecimento; G1/G3, a decisão humana depois de uma escala e os comandos que instalam ou alteram pacotes (add, apply etc.) ficam só na CLI; ez_perfil só grava a ficha',
-  '  profile [check]                  gera .harness/project-profile.json (stacks e comandos de teste/lint/build, módulos) e diz o que uma pessoa precisa preencher; check confere a ficha (G0); --dry-run só mostra',
+  '  profile [check | ask] [--scale <txt>] [--performance <txt>] [--availability <txt>] [--architecture <txt>]                  gera .harness/project-profile.json (stacks e comandos de teste/lint/build, módulos) e diz o que uma pessoa precisa preencher; check confere a ficha (G0); --dry-run só mostra',
   '  verify [<arquivo>]               sem argumento, lista os comandos de verificação da ficha do projeto (não executa nada); com o arquivo de saída de uma falha, mostra um resumo curto com segredos redigidos para o agente corrigir',
   '  usage <transcript.jsonl> [--output <arquivo>]',
   '                                   soma os tokens medidos de um transcript do Claude Code e grava o JSON de consumo para workflow step --usage (padrão: .harness/usage/<nome>.json)',
@@ -136,6 +139,14 @@ export const USO = [
   '',
 ].join('\n');
 
+/** Flags de `profile` e o campo da ficha que cada uma preenche. */
+export const CAMPOS_DA_FICHA: Readonly<Record<string, string>> = {
+  '--scale': 'nonFunctional.scale',
+  '--performance': 'nonFunctional.performance',
+  '--availability': 'nonFunctional.availability',
+  '--architecture': 'architecture.summary',
+};
+
 export interface Argumentos {
   readonly command: Comando;
   readonly project: string;
@@ -169,6 +180,8 @@ export interface Argumentos {
   readonly limit?: number;
   readonly kind?: string;
   readonly details: boolean;
+  /** `profile --scale/--performance/--availability/--architecture`: respostas da ficha sem perguntar. */
+  readonly respostasDaFicha: Readonly<Record<string, string>>;
   readonly strict: boolean;
   readonly json: boolean;
   readonly block?: ModoDeBloqueio;
@@ -227,6 +240,7 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   validate: 0,
   plan: 0,
   doctor: 0,
+  explain: 1,
   add: 1,
   remove: 1,
   update: undefined,
@@ -264,6 +278,7 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   ensure: 0,
   rollback: 1,
   migrate: 0,
+  uninstall: 0,
 };
 
 export function lerArgumentos(args: readonly string[]): Argumentos | string {
@@ -337,6 +352,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let codigoDaConta: string | undefined;
   let json = false;
   const aprovar: string[] = [];
+  const respostasDaFicha: Record<string, string> = {};
   const posicionais: string[] = [];
   for (let i = 0; i < resto.length; i++) {
     const a = resto[i] ?? '';
@@ -389,6 +405,9 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
       const modo = resto[++i] ?? '';
       if (!(SEVERIDADES as readonly string[]).includes(modo)) return '--block aceita baixa, media ou alta';
       bloquear = modo as ModoDeBloqueio;
+    } else if (cmd === 'profile' && Object.hasOwn(CAMPOS_DA_FICHA, a)) {
+      if (valor === undefined) return `${a} precisa de um texto (ex.: ${a} "até 1.000 usuários por dia")`;
+      respostasDaFicha[CAMPOS_DA_FICHA[a] ?? a] = resto[++i] ?? '';
     } else if (a === '--package' && valor !== undefined && cmd === 'import') pacote = resto[++i];
     else if (
       a === '--output' &&
@@ -464,6 +483,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     cmd !== 'list' &&
     cmd !== 'validate' &&
     cmd !== 'doctor' &&
+    cmd !== 'explain' &&
     cmd !== 'cost' &&
     cmd !== 'workflow' &&
     cmd !== 'knowledge' &&
@@ -520,6 +540,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     ...(limite !== undefined ? { limit: limite } : {}),
     ...(tipo ? { kind: tipo } : {}),
     ...(bloquear ? { block: bloquear } : {}),
+    respostasDaFicha,
     ...(pacote ? { package: pacote } : {}),
     ...(saida ? { output: saida } : {}),
     ...(de ? { from: de } : {}),

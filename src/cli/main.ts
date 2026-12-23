@@ -17,6 +17,7 @@ import {
   configurarProjeto,
   garantirPacotes,
   migrar,
+  desinstalar,
   normalizarResultado,
   voltarVersao,
   atualizar,
@@ -71,6 +72,8 @@ import {
   remover,
   repararLog,
   retomarWorkflow,
+  aguardandoVoce,
+  explicar,
   servirMcp,
   statusDoWorkflow,
   statusDoWorkspace,
@@ -457,7 +460,7 @@ export async function main(
 const USO_DO_WORKFLOW = [
   'uso: ezproof workflow status [<item>]   (sem item, lista os itens abertos)',
   '     ezproof workflow docs <arquivo>',
-  '     ezproof workflow resume',
+  '     ezproof workflow resume | workflow pending',
   '     ezproof workflow clarify <item> [--round <n>]   (nota da spec em specs/<item>/spec.md e perguntas)',
   '     ezproof workflow clarify <item> --domain        (acrescenta perguntas de negócio, opcionais, fora da nota)',
   '     ezproof workflow trace <item>                   (critério AC-n → plano → tarefas → testes)',
@@ -489,7 +492,11 @@ export function faltouNoWorkflow(posicionais: readonly string[], agente: string 
   const [sub, item, etapa, resultado] = posicionais;
   const comItem = ['status', 'docs', 'clarify', 'trace', 'analyze', 'step'];
   if (sub === undefined) return ['ezproof workflow: informe o que fazer (status, step, resume, suggest...).', ''];
-  if (!['status', 'docs', 'resume', 'clarify', 'trace', 'analyze', 'principles', 'suggest', 'step'].includes(sub)) {
+  if (
+    !['status', 'docs', 'resume', 'pending', 'clarify', 'trace', 'analyze', 'principles', 'suggest', 'step'].includes(
+      sub,
+    )
+  ) {
     return [`ezproof workflow: subcomando "${escaparInvisiveis(sub)}" não existe.`, ''];
   }
   if (sub === 'suggest')
@@ -599,6 +606,7 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
   }
   if (sub === 'trace' && item !== undefined && a.posicionais.length === 2) return rastrearSpec(ctx, item);
   if (sub === 'resume' && a.posicionais.length === 1) return retomarWorkflow(ctx);
+  if (sub === 'pending' && a.posicionais.length === 1) return aguardandoVoce(ctx);
   if (sub === 'suggest' && a.posicionais.length >= 2)
     return Promise.resolve(sugerirModoDoWorkflow(a.posicionais.slice(1).join(' ')));
   if (sub === 'step' && item !== undefined && etapa !== undefined && resultado !== undefined && a.agent) {
@@ -754,6 +762,8 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
         );
       }
       return validar(ctx, { ci: a.ci, requireEvidence: a.requireEvidence });
+    case 'explain':
+      return Promise.resolve(explicar(a.posicionais[0]));
     case 'plan':
       return planejar(ctx, { details: a.details });
     case 'doctor':
@@ -832,7 +842,20 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
     case 'usage':
       return gravarConsumoDoTranscript(ctx, a.posicionais[0], a.output, a.dryRun);
     case 'profile':
-      return a.posicionais[0] === 'check' ? conferirFichaDoProjeto(ctx) : gerarFicha(ctx, { dryRun: a.dryRun });
+      if (a.posicionais[0] === 'check') return conferirFichaDoProjeto(ctx);
+      if (a.posicionais[0] !== undefined && a.posicionais[0] !== 'ask')
+        return Promise.resolve({
+          code: 1,
+          output: [],
+          erros: ['uso: ezproof profile [check | ask] [--scale <txt> ...]'],
+        });
+      return gerarFicha(ctx, {
+        dryRun: a.dryRun,
+        respostas: a.respostasDaFicha,
+        interativo: a.posicionais[0] === 'ask',
+        perguntar:
+          deps.perguntarNoTerminal === undefined ? perguntarNoTerminalReal() : (deps.perguntarNoTerminal ?? undefined),
+      });
     case 'mcp':
       return Promise.resolve({ code: 1, output: [], erros: ['uso: ezproof mcp serve'] });
     case 'setup':
@@ -868,6 +891,12 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       });
     case 'migrate':
       return migrar(ctx, { dryRun: a.dryRun });
+    case 'uninstall':
+      return desinstalar(
+        ctx,
+        { dryRun: a.dryRun },
+        deps.perguntarNoTerminal === undefined ? perguntarNoTerminalReal() : (deps.perguntarNoTerminal ?? undefined),
+      );
     case 'import':
       return importar(ctx, {
         dryRun: a.dryRun,

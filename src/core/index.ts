@@ -114,6 +114,7 @@ export {
   migrar,
   voltarVersao,
 } from './comandos/pacotes-fora-do-git.js';
+export { desinstalar } from './comandos/desinstalar.js';
 export { manterArranque } from './comandos/arranque-do-projeto.js';
 export { executarGuarda, LIMITE_DA_ENTRADA_DA_GUARDA } from './comandos/guarda.js';
 export {
@@ -159,6 +160,7 @@ export {
   registrarEtapaPelaCli,
   type PerguntarNoTerminal,
   retomarWorkflow,
+  aguardandoVoce,
   statusDoWorkflow,
   sugerirModoDoWorkflow,
   verificarDocumento,
@@ -324,3 +326,5 @@ export {
 } from './comandos/workspace.js';
 export { lerLockfileApm } from './apm/lockfile-apm.js';
 export { gerarMatrizPublica } from './matriz/matriz.js';
+
+export { explicar } from './comandos/explicar.js';

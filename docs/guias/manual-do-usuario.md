@@ -44,6 +44,14 @@ npx ezproof workflow status f-soma
 ```
 Gates (portões) G1 e G3 são **seus**; só passam com `verificado`. Desde a Sprint 30 (ADR-0048), pela CLI eles só funcionam em terminal interativo e pedem que você digite o nome do item (`f-soma`); agente, script e CI são recusados e nada é gravado. Na IDE, aprove pelo clique (ADR-0045). Reprovou: use `falhou` e o comando diz para onde voltar.
 
+**Ajuda dentro da CLI:** `npx ezproof` sem argumentos mostra o essencial; `ezproof help --all` lista tudo; `ezproof <comando> --help` explica um comando. Se você digitar um comando errado (por exemplo `delete`), a CLI sugere o certo (`remove`). Os resultados do workflow aceitam português (`verificado`, `falhou`) e os erros dizem o que faltou e o próximo passo. O `doctor` termina com um resumo (quantos pontos pedem ação), e o `list` traz uma legenda.
+
+**Ficha do projeto sem editar JSON:** `npx ezproof profile` detecta as stacks; `npx ezproof profile ask` pergunta no terminal o que o código não responde (escala, desempenho, disponibilidade, arquitetura; Enter pula). Sem terminal (CI, agente), passe as respostas por flags: `ezproof profile --scale "..." --performance "..." --availability "..." --architecture "..."`. Confira com `ezproof profile check`.
+
+**Atualizar a beta:** `npm i ezproof@beta` na pasta do projeto, depois `npx ezproof setup` (baixa o que o lockfile trava e acrescenta o hook de guarda das ferramentas, se faltar) e `npx ezproof doctor`. A configuração, o lockfile, o log de auditoria e as pastas de evidência anteriores continuam válidos (testado da beta.0 para a beta.1). Notas: docs/guias/notas-da-versao-beta-1.md.
+
+**Dúvida sobre G1/G3 ou o que espera por você:** `npx ezproof explain gates` explica as etapas E0-E5 e os portões G0-G3; `npx ezproof workflow pending` lista os itens que aguardam sua aprovação, com o comando exato.
+
 **Modos leve, médio e complexo:** o agente sugere o modo conforme o tamanho da tarefa e você decide (ADR-0043). Tarefa pequena não precisa do rito completo.
 
 **Comandos úteis:** `validate` (antes do PR; `--ci` no CI), `cost` (tokens por agente), `knowledge search` (busca na base local), `workflow trace` (rastreia critérios AC-n até testes), `export` (envia ao Langfuse, só se você ligar), `evidence` (relatório para auditor), `evidence verify <pasta> --expect sha256:<hash>` (auditor confere offline), `workspace` (vários repositórios: `init`, `add`, `status`, `validate`, `context`, `evidence`), `matrix` (o que cada ambiente bloqueia). Detalhes: docs/guias/relatorio-de-evidencia.md. O mapa de controles ISO 27001/SOC 2/OWASP é rascunho não revisado por auditor: diga "apoia", nunca "garante".
@@ -70,7 +78,11 @@ Limites: vale como barreira contra erro e IA descuidada, não contra quem contro
 | bloqueio do Claude Code não barrou | atualizar o Claude Code para 2.1.295 ou mais novo |
 | "o servidor de licenças recusou a licença desta máquina" | `ezproof license status` e depois `ezproof license renew` |
 | custo "indisponível" | ambiente não informou consumo; use `--usage arquivo.json` |
+| `npm rm ezproof` deixou o Claude Code barrando todo pedido | o hook de arranque continua no `.claude/settings.json`: apague à mão os hooks com `ezproof-arranque` e `ezproof-guarda`, ou reinstale e use `ezproof uninstall` |
 Vulnerabilidade: veja SECURITY.md.
+
+### Desinstalar
+Rode **antes** do `npm rm ezproof`: `ezproof uninstall --dry-run` mostra o que sairia; `ezproof uninstall` pede que você digite "desinstalar" num terminal real (agente, pipe e CI são recusados). Ele remove os pacotes e os arquivos que projetaram, os hooks de arranque do `.claude/settings.json`, o bloco do `.gitignore` e os arquivos de `.harness/`, depois de guardar uma cópia em `.ezproof-backup/desinstalar-<data>/`. O log de auditoria (`.harness/audit/`) e a sua customização (`.harness/local/`) ficam. Para desfazer, copie de volta o conteúdo da pasta de cópia. Depois: `npm rm ezproof` (ou `npm rm -g ezproof`).
 
 ## 7b. Parte paga: licença, pacotes de norma e exemplo de uso
 Fonte: docs/guias/licenca.md (ADR-0053, ADR-0061). O núcleo é grátis. Precisam de licença: hub e painel, envio automático, login da empresa, chave de aprovação, relatório assinado, compartilhar pacote na empresa e instalar os pacotes de norma **OWASP, ISO 27001 e SOC 2**, que são privados e vêm do servidor de licenças (quem já instalou continua usando). Exemplo de uso, numa empresa que precisa mostrar ao auditor quem aprovou o quê:

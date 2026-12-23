@@ -100,7 +100,7 @@
 | [guias/catalogo-de-pacotes.md](guias/catalogo-de-pacotes.md) | Catálogo de pacotes: fixar na configuração, pesquisar com `search`, publicar e assinar o `catalogo.json` |
 | [guias/visao-geral-do-ezproof.md](guias/visao-geral-do-ezproof.md) | Visão geral: memória, regras, gates de aprovação, qualidade e segurança, diferença para agentes genéricos e limites conhecidos |
 | [guias/quickstart.md](guias/quickstart.md) | Quickstart: instalar o EZProof num projeto em 5 minutos, com sessão completa de workflow |
-| [guias/manual-do-usuario.md](guias/manual-do-usuario.md) | Manual do usuário: instalar com `setup`, usar, automação, auditoria central, recursos para empresas, pacotes da empresa, licença e problemas comuns; versão ilustrada em PDF (`manual/manual-ezproof.pdf`) e logotipo (`manual/logo.svg`) |
+| [guias/manual-do-usuario.md](guias/manual-do-usuario.md) | Manual do usuário: instalar com `setup`, desinstalar com `uninstall`, usar, automação, auditoria central, recursos para empresas, pacotes da empresa, licença e problemas comuns; versão ilustrada em PDF (`manual/manual-ezproof.pdf`), `ezproof uninstall` (desinstalar antes do `npm rm`) e logotipo (`manual/logo.svg`) |
 | [guias/linguagem-natural-na-ide.md](guias/linguagem-natural-na-ide.md) | Usar o EZProof por texto comum na IDE: servidor MCP `ezproof mcp serve`, skill `linguagem-natural` e o que fica só na CLI |
 | [guias/benchmark-ab.md](guias/benchmark-ab.md) | Protocolo do benchmark A/B (com e sem EZProof): régua, grupos e como registrar o resultado |
 | [guias/prova-manual-claude-code-e-copilot.md](guias/prova-manual-claude-code-e-copilot.md) | Roteiro para provar no Claude Code e no Copilot (`/agents`, `/hooks`, `/mcp`, `git push --force`) o que o `apply` gera |
@@ -108,6 +108,7 @@
 | [guias/versionamento-e-compatibilidade.md](guias/versionamento-e-compatibilidade.md) | Semver, versão de schemas, depreciação e migração |
 | [guias/seguranca-para-usuarios.md](guias/seguranca-para-usuarios.md) | O que o EZProof garante e não garante; boas práticas |
 | [guias/checklist-de-release.md](guias/checklist-de-release.md) | Checklist de release com evidências (fecha o M4) |
+| [guias/notas-da-versao-beta-1.md](guias/notas-da-versao-beta-1.md) | Notas da 0.1.0-beta.1 em linguagem simples e passos de publicação |
 | [modelos/release-npm.yml](modelos/release-npm.yml) | Modelo de origem do workflow de release no npm (ativo em `.github/workflows/release-npm.yml`) |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Como contribuir: fluxo, commits, checks e changesets |
 | [_templates/](_templates/) | Modelos de ADR, spec e guia (fora da checagem do índice) |
