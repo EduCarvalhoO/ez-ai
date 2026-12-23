@@ -90,7 +90,7 @@ describe('package submit: montar o item da fila', () => {
     );
     const r = await montarEnvioDePacote(ctx, 'pk');
     expect(r.ok).toBe(false);
-    expect(!r.ok && r.erros.join('\n')).toContain('Publique primeiro');
+    expect(!r.ok && r.erros.join('\n')).toContain('faça o push da tag v2.0.0');
   });
 
   it('recusa pasta sem manifesto e caminho fora do projeto', async () => {
@@ -177,5 +177,93 @@ describe('roteamento de `package submit`', () => {
     expect(recursoExigido(ler('package', 'submit', 'pk'))).toBe('hub');
     expect(ehComandoDeEmpresa(ler('package', 'check', 'pk'))).toBe(false);
     expect(recursoExigido(ler('package', 'check', 'pk'))).toBeUndefined();
+  });
+});
+
+describe('revisão: pontos corrigidos', () => {
+  const comComponentes = (permissions: Record<string, unknown>, n = 1) => ({
+    ...JSON.parse(pacote('1.0.0')['harness-package.json'] ?? ''),
+    components: Array.from({ length: n }, (_, i) => ({
+      id: `c${i}`,
+      type: 'instruction',
+      file: 'instrucoes/c.md',
+      permissions,
+    })),
+  });
+
+  it('as permissões declaradas pelos componentes vão no item, e o excesso é sinalizado', async () => {
+    const manifesto = JSON.stringify(comComponentes({ network: ['api.exemplo.com'], secrets: ['TOKEN_X'] }, 30));
+    const git = gitEmMemoria({
+      [REPO]: {
+        tags: { 'v1.0.0': SHA1 },
+        commits: { [SHA1]: { 'harness-package.json': manifesto, 'instrucoes/c.md': 'r' } },
+      },
+    });
+    const ctx = await projeto({ git }, { 'pk/harness-package.json': manifesto, 'pk/instrucoes/c.md': 'r' });
+    const r = await montarEnvioDePacote(ctx, 'pk');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const lista: string[] = JSON.parse(r.envio.corpo).review.permissionsAdded;
+    expect(lista).toHaveLength(50);
+    expect(lista[0]).toBe('c0 · network: api.exemplo.com');
+    expect(lista.at(-1)).toContain('e mais');
+  });
+
+  it('aceita <login/pacote>@versão de um pacote já instalado no projeto', async () => {
+    const ctx = await projeto();
+    await init(ctx, { dryRun: false });
+    const config = JSON.parse(await ctx.arquivos.read('.harness/config.json'));
+    config.allowedSources = [REPO];
+    await ctx.arquivos.gravar('.harness/config.json', JSON.stringify(config));
+    await adicionar(ctx, { source: REPO, version: '^1.0.0', dryRun: false });
+    const r = await montarEnvioDePacote(ctx, 'eduardo/revisao-ts@1.0.0');
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(JSON.parse(r.envio.corpo)).toMatchObject({ version: '1.0.0', source: { commit: SHA1 } });
+    const fora = await montarEnvioDePacote(ctx, 'outro/pacote@1.0.0');
+    expect(fora.ok).toBe(false);
+  });
+
+  it('lockfile novo vindo do git (conteúdo mudou sem passar pelo apply) também é conferido', async () => {
+    const vistos: string[] = [];
+    const ctx = await projeto({
+      conferirPacotesDaEmpresa: async (p) => {
+        vistos.push(...p.map((x) => x.version));
+        return ['recusado pelo hub'];
+      },
+    });
+    await init(ctx, { dryRun: false });
+    const config = JSON.parse(await ctx.arquivos.read('.harness/config.json'));
+    config.allowedSources = [REPO];
+    await ctx.arquivos.gravar('.harness/config.json', JSON.stringify(config));
+    await adicionar(ctx, { source: REPO, version: '^1.0.0', dryRun: false });
+    // Instala sem conferência (1.1.0 em disco) e depois simula o `git pull` de um lockfile que trava outra versão (1.0.0).
+    const { conferirPacotesDaEmpresa: _fora, ...semConferir } = ctx;
+    expect((await aplicar(semConferir, SEM_OPCOES)).code).toBe(0);
+    const lock = JSON.parse(await ctx.arquivos.read('.harness/lock.json'));
+    const novo = JSON.parse(JSON.stringify(lock));
+    const p = novo.packages['eduardo/revisao-ts'];
+    p.version = '1.0.0';
+    p.tag = 'v1.0.0';
+    p.commit = SHA1;
+    const { hashDoConteudo } = await import('../../../src/core/lockfile/hash.js');
+    const { arquivosParaHash } = await import('../../../src/core/lockfile/integridade.js');
+    const h = hashDoConteudo(arquivosParaHash(new Map(Object.entries(pacote('1.0.0')))));
+    p.hash = h.ok ? h.valor : '';
+    await ctx.arquivos.gravar('.harness/lock.json', JSON.stringify(novo));
+    const r = await aplicar(ctx, { ...SEM_OPCOES });
+    expect(vistos).toContain('1.0.0');
+    expect(r.code).toBe(1);
+  });
+
+  it('--dry-run mostra a recusa como aviso e não falha', async () => {
+    const ctx = await projeto({ conferirPacotesDaEmpresa: async () => ['não aprovado'] });
+    await init(ctx, { dryRun: false });
+    const config = JSON.parse(await ctx.arquivos.read('.harness/config.json'));
+    config.allowedSources = [REPO];
+    await ctx.arquivos.gravar('.harness/config.json', JSON.stringify(config));
+    await adicionar(ctx, { source: REPO, version: '^1.0.0', dryRun: false });
+    const r = await aplicar(ctx, { ...SEM_OPCOES, dryRun: true });
+    expect(r.code).toBe(0);
+    expect(r.output.join('\n')).toContain('aviso  não aprovado');
   });
 });

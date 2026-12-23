@@ -49,6 +49,8 @@ export interface PacoteParaConferir {
   readonly name: string;
   readonly version: string;
   readonly hash: string;
+  /** Commit exato que o `apply` baixou (a aprovação amarra commit e hash). */
+  readonly commit?: string;
 }
 
 /**

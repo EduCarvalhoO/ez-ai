@@ -172,7 +172,7 @@ export async function apiDoGhes(base: LeitorDaBase, url: string | undefined): Pr
 
 const USO_DO_PACOTE = [
   'uso: ezproof package new <pasta> --name <login/pacote> --repository <url> [--trust-root <raiz>]',
-  '     ezproof package submit <pasta> [--description <texto>]   (plano Empresa: envia a versão publicada na tag para a fila de aprovação do painel)',
+  '     ezproof package submit <pasta | login/pacote[@versão]> [--description <texto>]   (plano Empresa: envia a versão publicada na tag para a fila de aprovação do painel)',
   '     ezproof package add <pasta> <arquivo-ou-pasta-da-skill> [--type <tipo>] [--id <id>]',
   '     ezproof package check <pasta> | sign <pasta> | guide [tópico]',
 ];
@@ -409,9 +409,7 @@ export async function main(
       for (const l of resultado.erros) saidas.stderr(`${l}\n`);
       return resultado.code;
     }
-    const ctx = await comConferenciaDaEmpresa(await deps.criarContexto(lido.project), lido, deps, (l) =>
-      saidas.stderr(`${l}\n`),
-    );
+    const ctx = await comConferenciaDaEmpresa(await deps.criarContexto(lido.project), lido, deps);
     const semPessoa = await exigirPessoaParaAprovar(lido, ctx, deps);
     if (semPessoa !== undefined) {
       for (const l of semPessoa.erros) saidas.stderr(`${l}\n`);

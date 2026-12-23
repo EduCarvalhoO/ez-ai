@@ -78,7 +78,8 @@ export interface ExtensaoDeEmpresa {
   /**
    * Opcional (não faz parte do contrato 1: pacote mais antigo não tem): confere no hub da empresa se os pacotes que o
    * `apply` vai gravar estão aprovados com o mesmo hash (ADR-0065). Devolve os motivos de recusa; vazio = pode instalar.
-   * Hub sem servidor, ou empresa que não ligou `packages.requireApproval`, devolve vazio. Hub inalcançável recusa.
+   * Só é chamado quando o projeto declara `packageApproval: "required"` em `.harness/audit-hub.json`; hub sem servidor, hub
+   * inalcançável ou resposta fora do formato recusam (falha fechada).
    */
   conferirAprovacaoDePacotes?(
     ctx: Contexto,
