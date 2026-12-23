@@ -1,6 +1,6 @@
 # Manual do EZProof: instalar e usar
 
-> Status: Vivo · Atualizado: 2026-12-21 · Relacionados: [quickstart](quickstart.md), [relatório de evidência](relatorio-de-evidencia.md), [auditoria central](auditoria-central.md), [pacotes da empresa](pacotes-da-empresa.md), [recursos para empresas](recursos-para-empresas.md), [automação do dev](automacao-do-dev.md), [segurança para usuários](seguranca-para-usuarios.md)
+> Status: Vivo · Atualizado: 2026-12-23 · Relacionados: [quickstart](quickstart.md), [relatório de evidência](relatorio-de-evidencia.md), [auditoria central](auditoria-central.md), [pacotes da empresa](pacotes-da-empresa.md), [recursos para empresas](recursos-para-empresas.md), [automação do dev](automacao-do-dev.md), [segurança para usuários](seguranca-para-usuarios.md)
 
 ## Quando usar
 Você vai instalar o EZProof num projeto, usá-lo no dia a dia ou configurar a empresa (auditoria central e pacotes próprios). A versão ilustrada, para enviar a clientes, é o [manual em PDF](../manual/manual-ezproof.pdf); o logotipo está em [`docs/manual/`](../manual/logo.svg).
@@ -19,13 +19,15 @@ O EZProof é um programa de linha de comando (CLI: você digita comandos no term
 ## 3. Instalar no seu projeto
 Abra o terminal **na pasta do projeto** e rode:
 
-1. `npx ezproof setup` → cria `.harness/config.json`, liga o catálogo oficial e a atualização automática, registra o pacote `workflow-feature` (workflow de feature com 4 agentes) na versão mais nova assinada e instala em `.claude/` e `.github/`. Resultado esperado: a lista de arquivos e "Pronto.". As origens oficiais já vêm liberadas: não edite `allowedSources`. Pacotes de norma: `npx ezproof setup --with policy-iso27001,policy-soc2`.
+1. `npx ezproof setup` → cria `.harness/ezproof.yaml` (configuração em YAML), liga o catálogo oficial e a atualização automática, registra o pacote `workflow-feature` (workflow de feature com 4 agentes) na versão mais nova assinada e instala em `.claude/` e `.github/`. Resultado esperado: a lista de arquivos e "Pronto.". A origem oficial do `workflow-feature` já vem liberada: não edite `allowedSources`. O `npx` baixa e executa o EZProof sem instalar nada antes; só o Node é necessário. Pacotes de norma são da parte paga (seção 7b).
 2. Se o setup parar pedindo aprovação ou permissão, leia e rode o comando que ele mostrar (decisão sua, no terminal).
 3. `npx ezproof list` e `npx ezproof doctor` → conferem pacotes, nível de confiança e saúde da instalação. Esperado: pacote com confiança `official` e doctor sem pendências.
 
-Os pacotes oficiais se atualizam sozinhos no início da sessão, uma vez por dia, só quando a assinatura confere e não há permissão nova; o diff vai para o seu PR. Detalhes: [automação do dev](automacao-do-dev.md). Passo a passo à mão (PDF, página 5; pacote de terceiro ou da empresa): `init`, URL em `allowedSources`, `add --range`, `plan`, `apply`.
+Os pacotes oficiais se atualizam sozinhos no início da sessão, uma vez por dia, só quando a assinatura confere e não há permissão nova; o diff vai para o seu PR. Detalhes: [automação do dev](automacao-do-dev.md). Passo a passo à mão (PDF, página 5; a configuração fica em `.harness/ezproof.yaml`; pacote de terceiro ou da empresa): `init`, URL em `allowedSources`, `add --range`, `plan`, `apply`.
 
 Dica: `--dry-run` em qualquer comando mostra o efeito sem gravar.
+
+**Pacotes fora do Git do projeto (ADR-0058):** o conteúdo dos pacotes instalados não vai para o Git; vão só `.harness/ezproof.yaml`, `.harness/ezproof.policy.yaml` (se existir) e `.harness/ezproof.lock.json` (não edite). Quem clona o projeto roda `npx ezproof setup` (ou `install`) e baixa o que o lockfile trava, com conferência de hash. `npx ezproof update` mostra as notas de versão e a diferença de permissões; `npx ezproof rollback <login/pacote> --to 1.2.0` volta uma versão. Aprovar pacote ou permissão nova é decisão de pessoa (ADR-0060): agente, script e CI não aprovam. Projeto antigo em JSON: `npx ezproof migrate --dry-run` e depois `migrate`. Guia: docs/guias/configuracao-em-yaml-e-pacotes-fora-do-git.md.
 
 ## 4. Usar no dia a dia
 **Pelo chat (modo simples):** depois do apply, peça em linguagem natural no Claude Code ("quero adicionar login") e a skill de linguagem natural conduz o fluxo. Guia: docs/guias/linguagem-natural-na-ide.md.
@@ -47,12 +49,16 @@ Gates (portões) G1 e G3 são **seus**; só passam com `verificado`. Desde a Spr
 **Comandos úteis:** `validate` (antes do PR; `--ci` no CI), `cost` (tokens por agente), `knowledge search` (busca na base local), `workflow trace` (rastreia critérios AC-n até testes), `export` (envia ao Langfuse, só se você ligar), `evidence` (relatório para auditor), `evidence verify <pasta> --expect sha256:<hash>` (auditor confere offline), `workspace` (vários repositórios: `init`, `add`, `status`, `validate`, `context`, `evidence`), `matrix` (o que cada ambiente bloqueia). Detalhes: docs/guias/relatorio-de-evidencia.md. O mapa de controles ISO 27001/SOC 2/OWASP é rascunho não revisado por auditor: diga "apoia", nunca "garante".
 
 ## 5. Níveis de confiança dos pacotes
-`official` e `verified` exigem assinatura conferida; `community` não tem; `local` é pasta sua. Para aceitar só assinados: `"minTrust": "verified"` no config.
+`official` e `verified` exigem assinatura conferida; `community` não tem; `local` é pasta sua. Para aceitar só assinados: `minTrust: verified` no `.harness/ezproof.yaml`.
 
 ## 6. O que o EZProof garante e o que não
 - Garante: processo igual para todos, aprovações humanas registradas, log encadeado, instalação reproduzível (lockfile), permissões declaradas.
-- Não garante: economia de tokens (gasta 1,2x a 2,9x mais), nem bloqueio no Copilot (lá a regra só pede; a garantia vem do CI). No Claude Code o bloqueio é real, por hook.
+- Não garante: economia de tokens (gasta 1,2x a 2,9x mais), nem bloqueio no Copilot (lá a regra só pede; a garantia vem do CI). No Claude Code o bloqueio é real, por hook (veja a seção 6b).
 Detalhes: docs/guias/seguranca-para-usuarios.md.
+
+## 6b. Bloqueio de comandos e edições no Claude Code (ADR-0062)
+O `setup` instala um hook (gancho que roda antes de cada ação da IA) que confere Bash, Edit, Write, Read e afins contra a policy do projeto e barra o proibido; também acrescenta ao `permissions.deny` do `.claude/settings.json` o que o Claude Code sabe dizer. Se o hook falhar (erro, policy inválida ou demora), ele barra. A IA não edita `ezproof.policy.yaml`, `ezproof.yaml`, `ezproof.lock.json`, `audit/` nem `.claude/settings*.json`. Toda recusa vai para o log encadeado, sem o valor do parâmetro. **Exige Claude Code 2.1.295 ou mais novo** (`claude --version`).
+Limites: vale como barreira contra erro e IA descuidada, não contra quem controla a máquina; comando de shell que monta o texto por dentro (variáveis, base64, script) pode escapar; servidores MCP de terceiros não passam pelo hook; Copilot, Gemini e `AGENTS.md` só orientam, e a trava real é o CI.
 
 ## 7. Problemas comuns
 | Sintoma | O que fazer |
@@ -60,11 +66,19 @@ Detalhes: docs/guias/seguranca-para-usuarios.md.
 | "origem não permitida" | adicionar a URL em `allowedSources` |
 | `doctor` lista arquivos fora do lockfile | rodar `plan` e `apply` de novo |
 | Copilot não bloqueia | esperado; use `validate --ci` no CI |
+| pedido barrado "pacotes não estão baixados" | clone novo ou sem rede: `ezproof install` (repositório privado: `gh auth login`) |
+| bloqueio do Claude Code não barrou | atualizar o Claude Code para 2.1.295 ou mais novo |
+| "o servidor de licenças recusou a licença desta máquina" | `ezproof license status` e depois `ezproof license renew` |
 | custo "indisponível" | ambiente não informou consumo; use `--usage arquivo.json` |
 Vulnerabilidade: veja SECURITY.md.
 
-## 7b. Pacotes de policy por norma e APM
-Pacotes `policy-owasp-agentic`, `policy-iso27001` e `policy-soc2` ficam em `packs/` do repositório do EZProof; publique a pasta num repositório de pacote e instale com `add`/`apply`. Se existir `apm.lock.yaml` (lockfile do APM, da Microsoft), o `evidence` o lê e lista as dependências.
+## 7b. Parte paga: licença, pacotes de norma e exemplo de uso
+Fonte: docs/guias/licenca.md (ADR-0053, ADR-0061). O núcleo é grátis. Precisam de licença: hub e painel, envio automático, login da empresa, chave de aprovação, relatório assinado, compartilhar pacote na empresa e instalar os pacotes de norma **OWASP, ISO 27001 e SOC 2**, que são privados e vêm do servidor de licenças (quem já instalou continua usando). Exemplo de uso, numa empresa que precisa mostrar ao auditor quem aprovou o quê:
+1. Ativar (uma vez por máquina, inclusive a do CI): `export EZPROOF_LICENSE_CODE="EZ-XXXXXX-XXXXXX-XXXXXX-XXXXXX"`, `ezproof license activate --server https://licencas.exemplo.com.br`, `ezproof license status` → "válida (faltam 30 dia(s))". A licença dura até 30 dias, renova sozinha quando faltam 10 ou menos, e tem 5 dias de tolerância se o pagamento atrasar.
+2. Instalar as regras de norma: `ezproof setup --with policy-owasp-agentic,policy-iso27001,policy-soc2` → a saída cita `trustedHosts: licencas.ezproof.com.br` e `ezproof list` mostra assinatura verificada. Pede git 2.31 ou mais novo.
+3. Trabalhar como de costume: G1 e G3 e o log; com o pacote de empresa o log vai ao hub central e o painel mostra a empresa toda.
+4. Entregar ao auditor: `ezproof evidence --sign --from AAAA-MM-DD --to AAAA-MM-DD`; ele confere com `ezproof evidence verify <pasta> --key empresa.pub`.
+Sem licença, o comando pago explica como obter e nada é apagado. O mapa de controles apoia o auditor; não é certificação. Se existir `apm.lock.yaml` (lockfile do APM, da Microsoft), o `evidence` o lê e lista as dependências.
 
 ## 7c. Auditoria central da empresa (hub)
 Fonte: docs/guias/auditoria-central.md (Sprint 31, ADR-0049). O log de cada pessoa fica **local** em `.harness/audit/` e **nunca entra no Git do código**; só vai ao hub quando a pessoa envia.
@@ -73,10 +87,10 @@ Fonte: docs/guias/auditoria-central.md (Sprint 31, ADR-0049). O log de cada pess
 **Quem cuida da auditoria:** `ezproof hub verify`; `ezproof hub evidence --from AAAA-MM-DD --to AAAA-MM-DD` (guardar o hash); o auditor roda `ezproof evidence verify <pasta> --expect sha256:<hash>`.
 **Arquivar meses fechados (opcional):** fazer `git push` do hub antes; `ezproof audit archive --hub ... --repo api --dry-run` e depois sem `--dry-run`; só pessoa, nunca agente.
 **Envio interrompido:** com o push ligado, o próximo envio tira sozinho o pacote incompleto não commitado. Sem push: `git status`, `git clean -n repos/`, `git clean -fd <pasta-incompleta>` e refazer o `ship`. Pacote já commitado nunca se apaga.
-No PDF: páginas 12 a 15.
+No PDF: páginas 14 a 17.
 
 ## 7d. Criar e publicar pacotes da empresa
-Fonte: docs/guias/pacotes-da-empresa.md (Sprint 32, ADR-0050); no PDF, páginas 16 e 17. A IA também faz o fluxo (skills `pacotes-da-empresa` e `ajuda-ezproof`, workflow-feature v0.10.0); texto de cada tópico: `ezproof package guide <overview|publish|sources|signing|trust-roots|hosts|catalog|components>`.
+Fonte: docs/guias/pacotes-da-empresa.md (Sprint 32, ADR-0050); no PDF, páginas 18 e 19. A IA também faz o fluxo (skills `pacotes-da-empresa` e `ajuda-ezproof`, workflow-feature v0.10.0); texto de cada tópico: `ezproof package guide <overview|publish|sources|signing|trust-roots|hosts|catalog|components>`.
 1. Criar: `npx ezproof package new pacotes/padroes --name acme/padroes --repository https://github.com/acme/padroes`; acrescentar: `npx ezproof package add pacotes/padroes .claude/skills/relatorio-mensal`; conferir: `npx ezproof package check pacotes/padroes` (termina em `PRONTO`; cada `[erro]` traz o conserto).
 2. Assinar: repositório público = Sigstore público via GitHub Actions (projeto não configura nada); privado = chave da empresa (EC P-256 ou RSA, não Ed25519), CI assina com o segredo `EZPROOF_SIGNING_KEY`, projeto cadastra a chave pública em `trustRoots` (`.harness/trust/`); Sigstore da empresa/GHES = raiz `sigstore` em `trustRoots`.
 3. Publicar: repositório próprio com o conteúdo na raiz, `git tag vX.Y.Z` e push da tag; a action grava `harness-package.sigstore.json` e move a tag.
