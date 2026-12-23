@@ -67,6 +67,7 @@
 | [0059](0059-nome-do-produto-ezproof.md) | Nome do produto passa a ser EZProof | Aceito |
 | [0060](0060-aprovacao-de-pacote-so-por-pessoa.md) | Aprovação de pacote só por pessoa | Aceito |
 | [0068](0068-ficha-de-mudanca-no-relatorio-do-auditor.md) | Ficha de mudança no relatório do auditor: evento `change`, itens do board, conciliação com o Git e `--redact-paths` | Aceito |
+| [0069](0069-ficha-automatica-sem-hub-e-avisos-de-pacote-antes-do-apply.md) | Ficha automática sem hub (`changeRecord`), `plan` avisa pacote sem aprovação e `package submit` informa regras afrouxadas | Aceito |
 | [0064](0064-conectores-de-board.md) | Conectores de board (Azure DevOps, Jira) e padrão da empresa como rascunho de pacote | Aceito |
 | [0062](0062-guarda-das-ferramentas-nativas-do-ambiente.md) | Guarda das ferramentas nativas do ambiente (Bash, Edit, Write) | Aceito |
 | [0061](0061-regras-iso-e-soc2-por-espelho-no-servidor-de-licencas.md) | Regras ISO e SOC 2 por espelho do servidor de licenças | Aceito |

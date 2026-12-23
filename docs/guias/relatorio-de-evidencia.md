@@ -47,7 +47,7 @@ Cada repositório precisa de `ezproof init` próprio; policy, lockfile e auditor
 
 A ficha responde "mostre a mudança X do começo ao fim": o commit exato, os arquivos e as linhas, o que o plano prometia, os achados fora do combinado, os testes e revisões do mesmo commit, quem aprovou e se o código mudou depois. Ela nunca leva código, diff nem mensagem de commit.
 
-**Gravar.** No terminal, com o commit feito: `ezproof workflow analyze <item> --record [--base <ref>] [--pr <link-do-pr>] [--board-items <arquivo.json>]`. Em projeto com hub, o G3 de pessoa grava a ficha sozinho (e G2/G3 guardam o commit). Mudança não commitada não entra: o aviso diz quantos arquivos ficaram de fora.
+**Gravar.** No terminal, com o commit feito: `ezproof workflow analyze <item> --record [--base <ref>] [--pr <link-do-pr>] [--board-items <arquivo.json>]`. Em projeto com hub, ou com `changeRecord: auto` na configuração (o `init` liga em projeto novo; [ADR-0069](../adr/0069-ficha-automatica-sem-hub-e-avisos-de-pacote-antes-do-apply.md)), o G3 de pessoa grava a ficha sozinho (e G2/G3 guardam o commit). Em projeto antigo, ligue a chave só quando todo o time estiver na 0.1.0-beta.2 ou mais nova. Mudança não commitada não entra: o aviso diz quantos arquivos ficaram de fora.
 
 **Itens do Jira ou Azure DevOps.** O ezproof não acessa o board (a credencial é sua, [ADR-0064](../adr/0064-conectores-de-board.md)). Peça ao agente (pelo conector de board já configurado) ou copie à mão os itens da demanda para um JSON, por exemplo `.tmp/itens.json`, e passe em `--board-items`:
 ```json

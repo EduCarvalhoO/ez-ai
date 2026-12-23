@@ -26,7 +26,7 @@ Cada decisão traz a escolha, o que muda no projeto, as outras formas e por que 
 - Autor e aprovador continuam **autodeclarados**; o log local pode ser refeito por quem controla a máquina; o hash do manifesto guardado fora (ou a assinatura) e o CI são a conferência independente.
 
 ## Pendências (mantidas no radar, com motivo)
-1. **Ficha automática sem hub:** hoje só `--record`. Ligar para todos exige regra de versão mínima do ezproof (ADR-0036); decidir quando o hub deixar de ser pré-requisito.
+1. **Ficha automática sem hub:** resolvido no [ADR-0069](0069-ficha-automatica-sem-hub-e-avisos-de-pacote-antes-do-apply.md) (`changeRecord: auto`, ligado no `init`). Antes: só `--record`. Ligar para todos exige regra de versão mínima do ezproof (ADR-0036); decidir quando o hub deixar de ser pré-requisito.
 2. **Quem grava `verification` com `commit`:** o núcleo não grava eventos `verification` (vêm do CI/pacote de empresa). O campo existe e a ficha o usa; o CI precisa informá-lo, senão a verificação fica "sem commit" e a ficha não fica "toda ligada".
 3. **Ferramenta MCP `ez_workflow_record_change` e leitura do board pelo próprio ezproof:** o agente hoje roda a CLI e grava o JSON da fotografia; automatizar depende de testar o `tools/list` real do Jira (ADR-0064, pendente).
 4. **PR descoberto sozinho:** o link é informado (`--pr`) ou vem do número no assunto do commit; o núcleo não chama a rede. Conferir o PR na API do GitHub é trabalho do CI/validador (`validate --server`).
