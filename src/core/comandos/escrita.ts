@@ -75,6 +75,7 @@ export function serializarConfiguracao(c: Configuracao): string {
     // Campos que `add` e `remove` não podem apagar em silêncio: um deles é o piso de confiança do projeto (ADR-0034/0035).
     ...(c.minTrust ? { minTrust: c.minTrust } : {}),
     ...(c.autoUpdate ? { autoUpdate: c.autoUpdate } : {}),
+    ...(c.changeRecord ? { changeRecord: c.changeRecord } : {}),
     ...(c.telemetry ? { telemetry: c.telemetry } : {}),
     // O nível de bloqueio do scan (ADR-0038) também não pode sumir quando `add`/`remove` regravam a configuração.
     ...(c.scan ? { scan: c.scan } : {}),

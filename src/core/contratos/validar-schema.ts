@@ -6,7 +6,8 @@ import type { ErroDeContrato } from './resultado.js';
 export type ValidarContraSchema = (dado: unknown) => readonly ErroDeContrato[];
 
 const mensagens: Readonly<Record<string, string>> = {
-  additionalProperties: 'campo não permitido neste lugar; remova-o ou confira o nome',
+  additionalProperties:
+    'campo não permitido neste lugar; remova-o ou confira o nome (se ele veio de um colega, pode ser de um ezproof mais novo: atualize o seu)',
   required: 'falta um campo obrigatório',
   type: 'tipo de valor errado',
   pattern: 'formato inválido',

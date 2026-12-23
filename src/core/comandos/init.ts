@@ -31,6 +31,8 @@ export async function init(ctx: Contexto, opcoes: OpcoesDeInit): Promise<Resulta
     environments: [...new Set(ambientes)] as Ambiente[],
     allowedSources: [],
     packages: {},
+    // Projeto novo já nasce gravando a ficha de mudança a cada entrega aprovada (ADR-0069).
+    changeRecord: 'auto' as const,
   };
   const texto = `${JSON.stringify(config, null, 2)}\n`;
   const valido = validarConfiguracao(texto);
