@@ -472,6 +472,11 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   if (maximo !== undefined && posicionais.length > maximo) {
     return `argumento(s) não reconhecido(s): ${posicionais.slice(maximo).join(' ')}`;
   }
+  // Em `hub`, `--key` é só do `report`. Nos outros (verify, evidence, serve) a opção de chaves é `--keys`: aceitar
+  // `--key` ali e ignorar faria um erro de digitação conferir contra as chaves do próprio hub sem avisar.
+  if (cmd === 'hub' && chave !== undefined && posicionais[0] !== 'report') {
+    return 'argumento(s) não reconhecido(s): --key (em "hub" só o "report" usa --key; para chaves de aprovador use --keys)';
+  }
   if ((cmd === 'add' || cmd === 'remove') && posicionais.length !== 1) {
     return cmd === 'add' ? '"add" precisa de uma origem' : '"remove" precisa do nome do pacote (login/pacote)';
   }

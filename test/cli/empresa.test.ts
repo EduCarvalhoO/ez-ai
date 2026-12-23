@@ -491,6 +491,10 @@ describe('comandos grátis não carregam o pacote de empresa', () => {
     expect((r as Argumentos).posicionais).toEqual(['report', 'relatorio.html']);
     expect((r as Argumentos).key).toBe('pub.pem');
     expect(typeof lerArgumentos(['status', '--key', 'pub.pem'])).toBe('string');
+    // Nos outros comandos do hub a opção de chaves é --keys; --key não pode ser aceito e ignorado.
+    for (const sub of ['verify', 'evidence', 'serve', 'status'])
+      expect(lerArgumentos(['hub', sub, '--key', 'pub.pem']), sub).toMatch(/--key/);
+    expect(typeof lerArgumentos(['hub', '--key', 'pub.pem'])).toBe('string');
     expect(typeof lerArgumentos(['hub', 'report', 'relatorio.html', '--key'])).toBe('string');
   });
 });
