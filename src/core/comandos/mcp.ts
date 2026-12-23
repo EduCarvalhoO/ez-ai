@@ -15,6 +15,7 @@ import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import type { Contexto } from './base.js';
 import { buscarNaBase, catalogarMemoria, comMapaEmCache, mapaDaBase } from './conhecimento.js';
 import type { SessaoMcp } from './aprovacao-humana.js';
+import { registrarRecusa } from './guarda.js';
 import { chamarFerramentaDoEzProof, FERRAMENTAS_DO_EZPROOF } from './mcp-ezproof.js';
 
 /** `knowledge` = só a base (knowledge serve); `ezproof` = a base mais as ferramentas dos comandos (mcp serve). */
@@ -158,7 +159,9 @@ async function conferirPolicyDeMcp(ctx: Contexto, nome: unknown, args: unknown) 
     d.efeito === 'require-approval'
       ? ' Aprovação é de pessoa: rode o comando equivalente na CLI, no terminal, dentro da pasta do projeto.'
       : '';
-  return texto([`${explicarDecisaoDeMcp(ferramenta, d)}.${dica}`], true);
+  // A recusa vai para o log encadeado (ADR-0062); falha ao gravar só acrescenta um aviso à resposta.
+  const aviso = await registrarRecusa(ctx, 'mcp', ferramenta, d.efeito, d.regras);
+  return texto([`${explicarDecisaoDeMcp(ferramenta, d)}.${dica}`, ...(aviso ? [aviso] : [])], true);
 }
 
 /** Responde a uma mensagem; `undefined` para notificações (sem `id`), que não têm resposta. */

@@ -115,6 +115,13 @@ export {
   voltarVersao,
 } from './comandos/pacotes-fora-do-git.js';
 export { manterArranque } from './comandos/arranque-do-projeto.js';
+export { executarGuarda, LIMITE_DA_ENTRADA_DA_GUARDA } from './comandos/guarda.js';
+export {
+  ARQUIVOS_PROTEGIDOS,
+  decidirFerramentaNativa,
+  FERRAMENTAS_DA_GUARDA,
+  permissoesParaNegar,
+} from './policy/guarda-de-ferramentas.js';
 export { notasDeVersao } from './comandos/notas-de-versao.js';
 export {
   atualizarOficiais,

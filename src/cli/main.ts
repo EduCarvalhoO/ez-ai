@@ -9,6 +9,7 @@ import { adapterClaudeCode } from '../adapters/claude-code/index.js';
 import { adapterCopilot } from '../adapters/copilot/index.js';
 import { verificar } from '../core/comandos/verificar.js';
 import type { Contexto, ContextoDe, LeitorDaBase, Relogio, SistemaDeArquivos } from '../core/index.js';
+import { executarGuarda } from '../core/index.js';
 import {
   adicionar,
   aplicar,
@@ -101,7 +102,13 @@ import {
   portaoDeLicencaPadrao,
   recursoExigido,
 } from './licenca.js';
-import { type DependenciasDaSessao, executarHookDePacotes, executarHookDeSessao, lembretes } from './sessao.js';
+import {
+  type DependenciasDaSessao,
+  executarHookDePacotes,
+  executarHookDeSessao,
+  lembretes,
+  lerStdinDaGuarda,
+} from './sessao.js';
 import { ehComandoDeEmpresa, extensaoSeConfigurada, naoFalhaSemOPacote, obterExtensao } from './empresa.js';
 
 // dist/cli/main.js (ou src/cli/main.ts nos testes) -> ../../package.json (raiz do pacote).
@@ -348,6 +355,8 @@ export async function main(
     saidas.stderr(`ezproof: ${erro instanceof Error ? erro.message : String(erro)}\n`);
     // Hook de pedido que quebra barra o pedido (falha fechada); o de sessão nunca impede abrir (ADR-0058).
     if (lido.command === 'hook' && lido.posicionais[0] === 'ensure') return lido.session === true ? 0 : 2;
+    // A guarda de ferramentas falha fechada: erro interno barra a chamada (ADR-0062).
+    if (lido.command === 'hook' && lido.posicionais[0] === 'guard') return 2;
     return 1;
   }
   for (const l of resultado.output) saidas.stdout(`${l}\n`);
@@ -356,6 +365,8 @@ export async function main(
   if (lido.command === 'hook' && lido.posicionais[0] === 'ensure' && lido.session !== true && resultado.code !== 0) {
     return 2;
   }
+  // A guarda de ferramentas: qualquer recusa sai com 2, o código que o PreToolUse entende como "barrado" (ADR-0062).
+  if (lido.command === 'hook' && lido.posicionais[0] === 'guard' && resultado.code !== 0) return 2;
   return resultado.code;
 }
 
@@ -703,6 +714,8 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
         ...(a.environments ? { environments: a.environments } : {}),
       });
     case 'hook':
+      if (a.posicionais[0] === 'guard')
+        return (deps.lerEntrada ?? lerStdinDaGuarda)().then((e) => executarGuarda(ctx, e));
       return a.posicionais[0] === 'ensure'
         ? executarHookDePacotes(ctx, a.session === true)
         : executarHookDeSessao(a.posicionais[0], ctx, deps);

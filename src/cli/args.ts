@@ -59,7 +59,7 @@ export const USO = [
   '  rollback <login/pacote> [--to <versão>]',
   '                                        sem --to lista as versões publicadas; com --to volta o pacote àquela versão (fixa na configuração) mostrando as notas de versão',
   '  migrate                               passa o projeto para os arquivos novos (.harness/ezproof.yaml, ezproof.policy.yaml, ezproof.lock.json), cria o bloco do .gitignore e diz o que tirar do Git',
-  '  hook session-start | session-end | ensure [--session]      chamado pelos hooks do ambiente (ensure = confere e baixa os pacotes antes do pedido, e bloqueia se não conseguir): envia o log ao hub, grava o consumo da sessão, atualiza os oficiais e lembra do login; nunca trava a sessão',
+  '  hook session-start | session-end | ensure [--session] | guard      (guard = hook PreToolUse: confere a policy antes de Bash, Edit, Write... e barra o proibido) chamado pelos hooks do ambiente (ensure = confere e baixa os pacotes antes do pedido, e bloqueia se não conseguir): envia o log ao hub, grava o consumo da sessão, atualiza os oficiais e lembra do login; nunca trava a sessão',
   '  add <origem> [--range <intervalo>]   registra um pacote (https://github.com/<owner>/<repo> ou local:<pasta>)',
   '  remove <login/pacote>                 tira o pacote e apaga os arquivos instalados',
   '  apply [pacote...]                     instala o que a configuração pede (reproduz o lockfile)',
