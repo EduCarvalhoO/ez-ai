@@ -10,6 +10,7 @@ import { adapterCopilot } from '../adapters/copilot/index.js';
 import { verificar } from '../core/comandos/verificar.js';
 import type { Contexto, ContextoDe, LeitorDaBase, Relogio, SistemaDeArquivos } from '../core/index.js';
 import { executarGuarda } from '../core/index.js';
+import { conectarBoard, perguntasDoBoard, salvarPadraoDoBoard, statusDoBoard, USO_DO_BOARD } from '../core/index.js';
 import {
   adicionar,
   aplicar,
@@ -193,6 +194,54 @@ function comandoDePacote(ctx: Contexto, a: Argumentos): Promise<ResultadoDoComan
     });
   }
   return Promise.resolve({ code: 1, output: [], erros: USO_DO_PACOTE });
+}
+
+async function comandoDeBoard(ctx: Contexto, a: Argumentos, deps: Dependencias): Promise<ResultadoDoComando> {
+  const [sub, alvo] = a.posicionais;
+  if (sub === 'connect' && alvo && a.org) {
+    // Ato de pessoa (ADR-0064): o ator é autodeclarado, então exige terminal real e a frase digitada (como o ADR-0060).
+    if (!a.dryRun) {
+      const perguntar =
+        deps.perguntarNoTerminal === undefined ? perguntarNoTerminalReal() : (deps.perguntarNoTerminal ?? undefined);
+      if (perguntar === undefined || ctx.tipoDeAtor !== 'human') {
+        return {
+          code: 1,
+          output: [],
+          erros: [
+            'ezproof: conectar o board é decisão de pessoa e precisa de um terminal real (agente, pipe e CI não conectam).',
+            'Abra o terminal, entre na pasta do projeto e rode o mesmo comando. Nada foi gravado.',
+          ],
+        };
+      }
+      const frase = `conectar ${alvo}`;
+      const resposta = await perguntar(
+        `Vai gravar .harness/board.json, .mcp.json e .claude/settings.json para ${alvo} (${a.org}). Digite "${frase}" para confirmar: `,
+      );
+      if (resposta === undefined || normalizarFrase(resposta) !== normalizarFrase(frase)) {
+        return { code: 1, output: [], erros: ['ezproof: conexão não confirmada. Nada foi gravado.'] };
+      }
+    }
+    return conectarBoard(ctx, {
+      windows: process.platform === 'win32',
+      board: alvo,
+      organization: a.org,
+      dryRun: a.dryRun,
+      ...(a.area ? { project: a.area } : {}),
+      ...(a.tokenEnv ? { tokenEnv: a.tokenEnv } : {}),
+    });
+  }
+  if (sub === 'status' && alvo === undefined) return statusDoBoard(ctx);
+  if (sub === 'pattern' && alvo === 'questions') return perguntasDoBoard(ctx);
+  if (sub === 'pattern' && alvo === 'save' && a.from) {
+    let texto: string;
+    try {
+      texto = await ctx.arquivos.read(a.from);
+    } catch {
+      return { code: 1, output: [], erros: [`ezproof: não consegui ler ${escaparInvisiveis(a.from)}.`] };
+    }
+    return salvarPadraoDoBoard(ctx, texto, a.dryRun);
+  }
+  return { code: 1, output: [], erros: USO_DO_BOARD };
 }
 
 /** Liga as camadas reais ao núcleo (só src/cli compõe as camadas). */
@@ -764,6 +813,8 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       return matrizPublica(ctx);
     case 'package':
       return comandoDePacote(ctx, a);
+    case 'board':
+      return comandoDeBoard(ctx, a, deps);
     case 'license':
       return executarLicenca(a, deps.licencaDeps);
     case 'learn':
