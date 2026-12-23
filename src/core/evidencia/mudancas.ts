@@ -49,8 +49,22 @@ export type SituacaoDaAprovacao =
       readonly seq: number;
       readonly at: string;
       readonly actor: string;
+      readonly channel: string | null;
+      readonly keySigned: boolean;
+      /** Só na junção de várias correntes: corrente do G3. */
+      readonly chain?: string;
     }
-  | { readonly status: 'not-approved' };
+  | {
+      readonly status: 'not-approved';
+      /** A última decisão de pessoa neste item e commit foi uma REPROVAÇÃO (pode ter havido aprovação antes). */
+      readonly rejected?: {
+        readonly seq: number;
+        readonly at: string;
+        readonly actor: string;
+        /** Só na junção de várias correntes: corrente do G3. */
+        readonly chain?: string;
+      };
+    };
 
 export interface FichaNoRelatorio extends Omit<DadosDaFicha, 'links'> {
   readonly seq: number;
@@ -59,8 +73,14 @@ export interface FichaNoRelatorio extends Omit<DadosDaFicha, 'links'> {
   /** Há ficha posterior do mesmo item e do mesmo commit: esta fica na lista, mas não entra na contagem. */
   readonly superseded: boolean;
   readonly links: {
+    /** Os mais recentes, até `LIGACOES_POR_FICHA`; o total está ao lado. */
     readonly verifications: readonly EventoLigado[];
     readonly reviews: readonly EventoLigado[];
+    readonly verificationsTotal: number;
+    readonly reviewsTotal: number;
+    /** Reprovados entre TODOS os eventos ligados (não só os da lista cortada). */
+    readonly verificationsFailed: number;
+    readonly reviewsFailed: number;
   };
   readonly state: {
     /** Situação da aprovação (G3 de pessoa) para o commit desta ficha. */
@@ -70,6 +90,11 @@ export interface FichaNoRelatorio extends Omit<DadosDaFicha, 'links'> {
       readonly currentCommit: string;
       readonly laterSeq: number;
       readonly commits: number;
+      /**
+       * Arquivos tocados depois da aprovação. A lista abaixo guarda só os primeiros `ARQUIVOS_DEPOIS` e para de ser
+       * preenchida quando a seção inteira chega a `ARQUIVOS_DEPOIS_NA_SECAO` (o total continua exato).
+       */
+      readonly filesTotal: number;
       readonly files: readonly {
         readonly path: string;
         readonly status: string;
@@ -124,6 +149,78 @@ export const MOTIVO_SEM_FICHA =
 
 const gateDePessoaAprovado = (e: EventoDeAuditoria): boolean =>
   e.type === 'step' && dados(e).step === 'G3' && e.result === 'verified' && e.actor.type === 'human';
+/** Decisão de pessoa no G3: aprovou ou reprovou. Para um mesmo item e commit vale a ÚLTIMA. */
+const decisaoDePessoa = (e: EventoDeAuditoria): boolean =>
+  e.type === 'step' &&
+  dados(e).step === 'G3' &&
+  e.actor.type === 'human' &&
+  (e.result === 'verified' || e.result === 'failed');
+
+/** Quantos eventos ligados (testes, revisões) cada ficha guarda; o total vai ao lado. */
+export const LIGACOES_POR_FICHA = 50;
+/** Quantos arquivos o alerta "alterada depois da aprovação" lista por ficha; o total vai ao lado. */
+export const ARQUIVOS_DEPOIS = 100;
+/** Teto de arquivos listados em "alterada depois da aprovação" somando todas as fichas de uma seção. */
+export const ARQUIVOS_DEPOIS_NA_SECAO = 5_000;
+/** Quantas pessoas distintas entram na comparação revisor × autor de uma ficha. */
+const PESSOAS_COMPARADAS = 50;
+
+/** Última decisão de pessoa de um item, por commit (e a última sem commit gravado). */
+interface DecisoesDoItem<T> {
+  readonly porCommit: Map<string, T>;
+  semCommit: T | undefined;
+}
+
+/** Índice feito uma vez, com as decisões JÁ em ordem: a conta por ficha não pode percorrer o log inteiro. */
+function indexarDecisoes<T>(
+  emOrdem: readonly T[],
+  evento: (x: T) => EventoDeAuditoria,
+): Map<string, DecisoesDoItem<T>> {
+  const indice = new Map<string, DecisoesDoItem<T>>();
+  for (const x of emOrdem) {
+    const d = dados(evento(x));
+    const item = texto(d.item);
+    let doItem = indice.get(item);
+    if (doItem === undefined) {
+      doItem = { porCommit: new Map(), semCommit: undefined };
+      indice.set(item, doItem);
+    }
+    if (d.headCommit === undefined) doItem.semCommit = x;
+    else doItem.porCommit.set(texto(d.headCommit), x);
+  }
+  return indice;
+}
+
+type ArquivoDaFicha = DadosDaFicha['files']['items'][number];
+/** O que mudou entre a ficha aprovada e a mais recente do item: total e os primeiros arquivos. */
+function arquivosDepois(
+  aprovada: readonly ArquivoDaFicha[],
+  ultima: readonly ArquivoDaFicha[],
+  /** Quantos arquivos a seção ainda pode listar; é gasto aqui. */
+  orcamento: { resta: number },
+): Pick<NonNullable<FichaNoRelatorio['state']['changedAfterApproval']>, 'files' | 'filesTotal'> {
+  const cabe = (): boolean => files.length < ARQUIVOS_DEPOIS && orcamento.resta > 0;
+  const guardar = (a: { path: string; status: string; added: number; deleted: number }): void => {
+    files.push(a);
+    orcamento.resta -= 1;
+  };
+  const antes = new Map(aprovada.map((a) => [a.path, a.blob]));
+  const agora = new Set(ultima.map((a) => a.path));
+  const files: { path: string; status: string; added: number; deleted: number }[] = [];
+  let filesTotal = 0;
+  for (const a of ultima) {
+    if (antes.has(a.path) && antes.get(a.path) === a.blob) continue;
+    filesTotal += 1;
+    if (cabe()) guardar({ path: a.path, status: a.status, added: a.added, deleted: a.deleted });
+  }
+  // Voltou ao conteúdo da base: o arquivo sumiu da lista, mas mudou em relação ao que foi aprovado.
+  for (const a of aprovada) {
+    if (agora.has(a.path)) continue;
+    filesTotal += 1;
+    if (cabe()) guardar({ path: a.path, status: 'revertido', added: 0, deleted: 0 });
+  }
+  return { files, filesTotal };
+}
 
 function ligado(e: EventoDeAuditoria): EventoLigado {
   const d = dados(e);
@@ -141,10 +238,6 @@ function ligado(e: EventoDeAuditoria): EventoLigado {
 type Comparacao = 'distinto' | 'mesmo' | 'incomparavel';
 
 /** Compara o ator de uma aprovação ou revisão com os autores dos commits (nome declarado ou chave do e-mail). */
-function compararAtor(e: EventoDeAuditoria, f: DadosDaFicha): Comparacao {
-  return compararId(e.actor.id, f);
-}
-
 function compararId(idDoAtor: string, f: Pick<DadosDaFicha, 'commits'>): Comparacao {
   const lista = f.commits.items;
   if (lista.length === 0 || f.commits.total > lista.length) return 'incomparavel';
@@ -159,64 +252,67 @@ export function montarMudancas(noPeriodo: readonly EventoDeAuditoria[], ocultar:
   const porSeq = new Map(noPeriodo.map((e) => [e.seq, e]));
   const fichas = noPeriodo.filter((e) => e.type === 'change');
   const gates = noPeriodo.filter(gateDePessoaAprovado);
-  // Índices feitos uma vez (a conta por ficha era quadrática): gates e fichas por item, ordenados por seq.
-  const gatesPorItem = new Map<string, EventoDeAuditoria[]>();
-  for (const g of gates) gatesPorItem.set(texto(dados(g).item), [...(gatesPorItem.get(texto(dados(g).item)) ?? []), g]);
-  const fichasPorItem = new Map<string, EventoDeAuditoria[]>();
-  for (const x of fichas)
-    fichasPorItem.set(texto(dados(x).item), [...(fichasPorItem.get(texto(dados(x).item)) ?? []), x]);
+  // Índices feitos uma vez (a conta por ficha era quadrática): decisões por item e commit, fichas por item.
+  const decisoes = indexarDecisoes(noPeriodo.filter(decisaoDePessoa), (e) => e);
+  const ultimaDoItem = new Map<string, EventoDeAuditoria>();
+  const ultimaDoCommit = new Map<string, number>();
+  for (const x of fichas) {
+    const d = dados(x);
+    ultimaDoItem.set(texto(d.item), x);
+    ultimaDoCommit.set(`${texto(d.item)}\u0000${texto(d.headCommit)}`, x.seq);
+  }
   const itens: FichaNoRelatorio[] = [];
+  const orcamento = { resta: ARQUIVOS_DEPOIS_NA_SECAO };
   for (const ev of fichas) {
     const f = ev.data as unknown as DadosDaFicha;
-    const doItem = gatesPorItem.get(f.item) ?? [];
-    const fichasDoItem = fichasPorItem.get(f.item) ?? [];
-    // Aprovação = G3 de pessoa DESTE item e no MESMO commit da ficha (o `approval.seq` da ficha é só informativo).
-    const g3 = doItem.filter((e) => texto(dados(e).headCommit) === f.headCommit).at(-1);
-    const semCommit = g3 === undefined ? doItem.filter((e) => dados(e).headCommit === undefined).at(-1) : undefined;
-    const aprovadaNoCommit = (_item: string, commit: string): boolean =>
-      doItem.some((e) => texto(dados(e).headCommit) === commit);
+    const doItem = decisoes.get(f.item);
+    const aprovado = (e: EventoDeAuditoria | undefined): EventoDeAuditoria | undefined =>
+      e?.result === 'verified' ? e : undefined;
+    // Aprovação = ÚLTIMA decisão de pessoa no G3 DESTE item e no MESMO commit da ficha, se ela aprovou (quem aprova e
+    // depois reprova o mesmo commit não deixa a ficha aprovada). O `approval.seq` da ficha é só informativo.
+    const decisao = doItem?.porCommit.get(f.headCommit);
+    const g3 = aprovado(decisao);
+    const semCommit = decisao === undefined ? aprovado(doItem?.semCommit) : undefined;
     // Só a ficha MAIS RECENTE do item conta: C1 aprovado, C2 sem aprovação e C3 aprovado não é alerta.
-    const posteriores = fichasDoItem.filter((x) => x.seq > ev.seq);
-    const ultima = posteriores.at(-1);
-    const superada = posteriores.some((x) => texto(dados(x).headCommit) === f.headCommit);
+    const ultimaFicha = ultimaDoItem.get(f.item);
+    const ultima = ultimaFicha !== undefined && ultimaFicha.seq > ev.seq ? ultimaFicha : undefined;
+    const superada = (ultimaDoCommit.get(`${f.item}\u0000${f.headCommit}`) ?? ev.seq) > ev.seq;
     let depois: FichaNoRelatorio['state']['changedAfterApproval'] = null;
     if (g3 && ultima && texto(dados(ultima).headCommit) !== f.headCommit) {
       const p = ultima.data as unknown as DadosDaFicha;
-      if (!aprovadaNoCommit(f.item, p.headCommit)) {
-        const antes = new Map(f.files.items.map((a) => [a.path, a.blob]));
-        const agora = new Set(p.files.items.map((a) => a.path));
+      if (aprovado(doItem?.porCommit.get(p.headCommit)) === undefined) {
         const jaTinha = new Set(f.commits.items.map((c) => c.hash));
         depois = {
           currentCommit: p.headCommit,
           laterSeq: ultima.seq,
           commits: p.commits.items.filter((c) => !jaTinha.has(c.hash)).length,
-          files: [
-            ...p.files.items
-              .filter((a) => !antes.has(a.path) || antes.get(a.path) !== a.blob)
-              .map((a) => ({ path: a.path, status: a.status, added: a.added, deleted: a.deleted })),
-            // Voltou ao conteúdo da base: o arquivo sumiu da lista, mas mudou em relação ao que foi aprovado.
-            ...f.files.items
-              .filter((a) => !agora.has(a.path))
-              .map((a) => ({ path: a.path, status: 'revertido', added: 0, deleted: 0 })),
-          ],
+          ...arquivosDepois(f.files.items, p.files.items, orcamento),
         };
       }
     }
+    // Cada seq uma vez só (a lista da ficha pode repetir) e, de cada lista, os mais recentes até o limite.
+    const ligar = (seqs: readonly number[]): EventoLigado[] =>
+      [...new Set(seqs)].flatMap((s) => {
+        const x = porSeq.get(s);
+        return x ? [ligado(x)] : [];
+      });
+    const todasAsVerificacoes = ligar(f.links.verifications);
+    const todasAsRevisoes = ligar(f.links.reviews);
     const ligacoes = {
-      verifications: f.links.verifications.flatMap((s) => {
-        const x = porSeq.get(s);
-        return x ? [ligado(x)] : [];
-      }),
-      reviews: f.links.reviews.flatMap((s) => {
-        const x = porSeq.get(s);
-        return x ? [ligado(x)] : [];
-      }),
+      verifications: todasAsVerificacoes.slice(-LIGACOES_POR_FICHA),
+      reviews: todasAsRevisoes.slice(-LIGACOES_POR_FICHA),
+      verificationsTotal: todasAsVerificacoes.length,
+      reviewsTotal: todasAsRevisoes.length,
+      verificationsFailed: todasAsVerificacoes.filter((x) => x.result === 'failed').length,
+      reviewsFailed: todasAsRevisoes.filter((x) => x.result === 'failed').length,
     };
     const autores = [...new Set(f.commits.items.map((c) => autorSeguro(c.author)))];
-    const pessoas = [g3, ...f.links.reviews.map((s) => porSeq.get(s))].filter(
+    const pessoas = [g3, ...[...new Set(f.links.reviews)].map((s) => porSeq.get(s))].filter(
       (e): e is EventoDeAuditoria => e !== undefined && e.actor.type === 'human' && e.result === 'verified',
     );
-    const comparacoes = pessoas.map((e) => compararAtor(e, f));
+    const comparacoes = [...new Set(pessoas.map((e) => e.actor.id))]
+      .slice(0, PESSOAS_COMPARADAS)
+      .map((id) => compararId(id, f));
     const distinto: boolean | null = comparacoes.includes('distinto')
       ? true
       : comparacoes.includes('mesmo')
@@ -230,9 +326,9 @@ export function montarMudancas(noPeriodo: readonly EventoDeAuditoria[], ocultar:
     ).size;
     // Testes: a última verificação de cada nome precisa ter passado; revisão: o último G2 ligado precisa ter passado.
     const ultimaPorNome = new Map<string, EventoLigado>();
-    for (const v of ligacoes.verifications) ultimaPorNome.set(v.name, v);
+    for (const v of todasAsVerificacoes) ultimaPorNome.set(v.name, v);
     const testesOk = ultimaPorNome.size > 0 && [...ultimaPorNome.values()].every((v) => v.result === 'verified');
-    const g2Ok = ligacoes.reviews.filter((x) => x.name === 'G2').at(-1)?.result === 'verified';
+    const g2Ok = todasAsRevisoes.filter((x) => x.name === 'G2').at(-1)?.result === 'verified';
     const estado: FichaNoRelatorio['state'] = {
       approval: g3
         ? {
@@ -245,8 +341,17 @@ export function montarMudancas(noPeriodo: readonly EventoDeAuditoria[], ocultar:
             commit: f.headCommit,
           }
         : semCommit
-          ? { status: 'approved-commit-not-recorded', seq: semCommit.seq, at: semCommit.at, actor: ator(semCommit) }
-          : { status: 'not-approved' },
+          ? {
+              status: 'approved-commit-not-recorded',
+              seq: semCommit.seq,
+              at: semCommit.at,
+              actor: ator(semCommit),
+              channel: texto(dados(semCommit).channel) || null,
+              keySigned: dados(semCommit).keyApproval !== undefined,
+            }
+          : decisao?.result === 'failed'
+            ? { status: 'not-approved', rejected: { seq: decisao.seq, at: decisao.at, actor: ator(decisao) } }
+            : { status: 'not-approved' },
       changedAfterApproval: depois,
       distinctReviewer: distinto,
       authors: autores,
@@ -344,22 +449,101 @@ const compara = (
  * Com uma corrente só, o resultado é o de `montarMudancas` (mais o campo `chain` em cada ficha).
  */
 export function juntarCorrentes(correntes: readonly CorrenteDeEventos[], ocultar: boolean): SecaoDeMudancasDeCorrentes {
+  type Cru = { readonly chain: string; readonly ev: EventoDeAuditoria };
+  const ordem = (a: Cru, b: Cru): number =>
+    a.ev.at < b.ev.at
+      ? -1
+      : a.ev.at > b.ev.at
+        ? 1
+        : a.chain < b.chain
+          ? -1
+          : a.chain > b.chain
+            ? 1
+            : a.ev.seq - b.ev.seq;
   const fichas: FichaDeCorrente[] = correntes
     .flatMap((c) => montarMudancas(c.eventos, ocultar).items.map((i) => ({ ...i, chain: c.chain })))
     .sort(compara);
-  const crus = correntes.flatMap((c) => c.eventos.map((ev) => ({ chain: c.chain, ev })));
-  const gates = crus
-    .filter((x) => gateDePessoaAprovado(x.ev))
-    .sort((a, b) => compara({ ...a.ev, chain: a.chain }, { ...b.ev, chain: b.chain }));
-  const gatesDoItem = (item: string) => gates.filter((g) => texto(dados(g.ev).item) === item);
-  const fichasDoItem = new Map<string, FichaDeCorrente[]>();
-  for (const f of fichas) fichasDoItem.set(f.item, [...(fichasDoItem.get(f.item) ?? []), f]);
-  const itens = fichas.map((f, _i): FichaDeCorrente => {
-    const lista = fichasDoItem.get(f.item) ?? [];
-    const posteriores = lista.slice(lista.indexOf(f) + 1);
-    const doItem = gatesDoItem(f.item);
-    const g3 = doItem.filter((g) => texto(dados(g.ev).headCommit) === f.headCommit).at(-1);
-    const semCommit = g3 === undefined ? doItem.filter((g) => dados(g.ev).headCommit === undefined).at(-1) : undefined;
+  // Índices feitos UMA vez, já na ordem (at, corrente, seq): a conta por ficha nunca percorre os eventos todos, e as
+  // fichas do mesmo item e commit compartilham o mesmo resultado em vez de cada uma copiar a lista inteira.
+  const gates: Cru[] = [];
+  const decisoesEmOrdem: Cru[] = [];
+  const verificacoesDoCommit = new Map<string, Cru[]>();
+  const revisoesDoItemECommit = new Map<string, Cru[]>();
+  const guardar = (mapa: Map<string, Cru[]>, chave: string, x: Cru): void => {
+    const lista = mapa.get(chave);
+    if (lista === undefined) mapa.set(chave, [x]);
+    else lista.push(x);
+  };
+  for (const c of correntes)
+    for (const ev of c.eventos) {
+      const x: Cru = { chain: c.chain, ev };
+      const d = dados(ev);
+      if (gateDePessoaAprovado(ev)) gates.push(x);
+      if (decisaoDePessoa(ev)) decisoesEmOrdem.push(x);
+      if (ev.type === 'verification' && typeof d.commit === 'string') guardar(verificacoesDoCommit, d.commit, x);
+      if (ev.type === 'step' && (d.step === 'G2' || d.step === 'G3') && typeof d.headCommit === 'string')
+        guardar(revisoesDoItemECommit, `${texto(d.item)}\u0000${d.headCommit}`, x);
+    }
+  gates.sort(ordem);
+  const decisoes = indexarDecisoes(decisoesEmOrdem.sort(ordem), (x) => x.ev);
+  const aprovado = (x: Cru | undefined): Cru | undefined => (x?.ev.result === 'verified' ? x : undefined);
+  const ultimaDoItem = new Map<string, FichaDeCorrente>();
+  const posicao = new Map<FichaDeCorrente, number>();
+  // Ficha só é substituída por outra mais nova da MESMA corrente: outra máquina não tira a ficha de ninguém da conta.
+  const ultimaDoCommit = new Map<string, number>();
+  fichas.forEach((f, n) => {
+    posicao.set(f, n);
+    ultimaDoItem.set(f.item, f);
+    ultimaDoCommit.set(`${f.chain}\u0000${f.item}\u0000${f.headCommit}`, n);
+  });
+  const ligar = (x: Cru): EventoLigado => ({ ...ligado(x.ev), chain: x.chain });
+  interface Ligacoes {
+    readonly verifications: readonly EventoLigado[];
+    readonly reviews: readonly EventoLigado[];
+    readonly verificationsTotal: number;
+    readonly reviewsTotal: number;
+    readonly verificationsFailed: number;
+    readonly reviewsFailed: number;
+    readonly testesOk: boolean;
+    readonly g2Ok: boolean;
+    /** Pessoas (sem o prefixo `human:`) que revisaram e aprovaram, sem repetição e até o limite da comparação. */
+    readonly revisores: readonly string[];
+  }
+  const ligacoesProntas = new Map<string, Ligacoes>();
+  const ligacoesDe = (item: string, commit: string): Ligacoes => {
+    const chave = `${item}\u0000${commit}`;
+    const pronta = ligacoesProntas.get(chave);
+    if (pronta !== undefined) return pronta;
+    const verificacoes = [...(verificacoesDoCommit.get(commit) ?? [])].sort(ordem);
+    const revisoes = [...(revisoesDoItemECommit.get(chave) ?? [])].sort(ordem);
+    // Testes: a última verificação de cada nome precisa ter passado; revisão: o último G2 precisa ter passado.
+    const ultimaPorNome = new Map<string, string>();
+    for (const v of verificacoes) ultimaPorNome.set(texto(dados(v.ev).name), v.ev.result);
+    const revisores = new Set<string>();
+    for (const r of revisoes)
+      if (r.ev.actor.type === 'human' && r.ev.result === 'verified' && revisores.size < PESSOAS_COMPARADAS)
+        revisores.add(r.ev.actor.id);
+    const feita: Ligacoes = {
+      verifications: verificacoes.slice(-LIGACOES_POR_FICHA).map(ligar),
+      reviews: revisoes.slice(-LIGACOES_POR_FICHA).map(ligar),
+      verificationsTotal: verificacoes.length,
+      reviewsTotal: revisoes.length,
+      verificationsFailed: verificacoes.filter((x) => x.ev.result === 'failed').length,
+      reviewsFailed: revisoes.filter((x) => x.ev.result === 'failed').length,
+      testesOk: ultimaPorNome.size > 0 && [...ultimaPorNome.values()].every((r) => r === 'verified'),
+      g2Ok: revisoes.filter((r) => dados(r.ev).step === 'G2').at(-1)?.ev.result === 'verified',
+      revisores: [...revisores],
+    };
+    ligacoesProntas.set(chave, feita);
+    return feita;
+  };
+  const orcamento = { resta: ARQUIVOS_DEPOIS_NA_SECAO };
+  const itens = fichas.map((f, n): FichaDeCorrente => {
+    const doItem = decisoes.get(f.item);
+    // Vale a ÚLTIMA decisão de pessoa do item neste commit, em qualquer corrente: reprovar depois desfaz a aprovação.
+    const decisao = doItem?.porCommit.get(f.headCommit);
+    const g3 = aprovado(decisao);
+    const semCommit = decisao === undefined ? aprovado(doItem?.semCommit) : undefined;
     const aprovacao: SituacaoDaAprovacao = g3
       ? {
           status: 'approved',
@@ -377,75 +561,66 @@ export function juntarCorrentes(correntes: readonly CorrenteDeEventos[], ocultar
             seq: semCommit.ev.seq,
             at: semCommit.ev.at,
             actor: ator(semCommit.ev),
+            channel: texto(dados(semCommit.ev).channel) || null,
+            keySigned: dados(semCommit.ev).keyApproval !== undefined,
+            chain: semCommit.chain,
           }
-        : { status: 'not-approved' };
-    const ultima = posteriores.at(-1);
-    const superada = posteriores.some((x) => x.headCommit === f.headCommit);
+        : decisao?.ev.result === 'failed'
+          ? {
+              status: 'not-approved',
+              rejected: { seq: decisao.ev.seq, at: decisao.ev.at, actor: ator(decisao.ev), chain: decisao.chain },
+            }
+          : { status: 'not-approved' };
+    const ultimaFicha = ultimaDoItem.get(f.item);
+    const ultima = ultimaFicha !== undefined && (posicao.get(ultimaFicha) ?? n) > n ? ultimaFicha : undefined;
+    const superada = (ultimaDoCommit.get(`${f.chain}\u0000${f.item}\u0000${f.headCommit}`) ?? n) > n;
     let depois: FichaNoRelatorio['state']['changedAfterApproval'] = null;
     if (
       g3 &&
       ultima &&
       ultima.headCommit !== f.headCommit &&
-      !doItem.some((g) => texto(dados(g.ev).headCommit) === ultima.headCommit)
+      aprovado(doItem?.porCommit.get(ultima.headCommit)) === undefined
     ) {
-      const antes = new Map(f.files.items.map((a) => [a.path, a.blob]));
-      const agora = new Set(ultima.files.items.map((a) => a.path));
       const jaTinha = new Set(f.commits.items.map((c) => c.hash));
       depois = {
         currentCommit: ultima.headCommit,
         laterSeq: ultima.seq,
         commits: ultima.commits.items.filter((c) => !jaTinha.has(c.hash)).length,
-        files: [
-          ...ultima.files.items
-            .filter((a) => !antes.has(a.path) || antes.get(a.path) !== a.blob)
-            .map((a) => ({ path: a.path, status: a.status, added: a.added, deleted: a.deleted })),
-          ...f.files.items
-            .filter((a) => !agora.has(a.path))
-            .map((a) => ({ path: a.path, status: 'revertido', added: 0, deleted: 0 })),
-        ],
+        ...arquivosDepois(f.files.items, ultima.files.items, orcamento),
       };
     }
     // Ligações por item + commit exato em QUALQUER corrente (as da ficha são do seq local de quem gravou).
-    const ligar = (x: { chain: string; ev: EventoDeAuditoria }): EventoLigado => ({ ...ligado(x.ev), chain: x.chain });
-    const verificacoes = crus
-      .filter((x) => x.ev.type === 'verification' && dados(x.ev).commit === f.headCommit)
-      .sort((a, b) => compara({ ...a.ev, chain: a.chain }, { ...b.ev, chain: b.chain }))
-      .map(ligar);
-    const revisoes = crus
-      .filter(
-        (x) =>
-          x.ev.type === 'step' &&
-          dados(x.ev).item === f.item &&
-          (dados(x.ev).step === 'G2' || dados(x.ev).step === 'G3') &&
-          dados(x.ev).headCommit === f.headCommit,
-      )
-      .sort((a, b) => compara({ ...a.ev, chain: a.chain }, { ...b.ev, chain: b.chain }))
-      .map(ligar);
+    const l = ligacoesDe(f.item, f.headCommit);
     const pessoas = [
-      ...(aprovacao.status === 'approved' ? [aprovacao.actor] : []),
-      ...revisoes.filter((x) => x.actor.startsWith('human:') && x.result === 'verified').map((x) => x.actor),
-    ].map((a) => a.slice('human:'.length));
+      ...new Set([
+        ...(aprovacao.status === 'approved' ? [aprovacao.actor.slice('human:'.length)] : []),
+        ...l.revisores,
+      ]),
+    ];
     const comparacoes = pessoas.map((id) => compararId(id, f));
     const distinto: boolean | null = comparacoes.includes('distinto')
       ? true
       : comparacoes.includes('mesmo')
         ? false
         : null;
-    const ultimaPorNome = new Map<string, EventoLigado>();
-    for (const v of verificacoes) ultimaPorNome.set(v.name, v);
-    const testesOk = ultimaPorNome.size > 0 && [...ultimaPorNome.values()].every((v) => v.result === 'verified');
-    const g2Ok = revisoes.filter((x) => x.name === 'G2').at(-1)?.result === 'verified';
     return {
       ...f,
       superseded: superada,
-      links: { verifications: verificacoes, reviews: revisoes },
+      links: {
+        verifications: l.verifications,
+        reviews: l.reviews,
+        verificationsTotal: l.verificationsTotal,
+        reviewsTotal: l.reviewsTotal,
+        verificationsFailed: l.verificationsFailed,
+        reviewsFailed: l.reviewsFailed,
+      },
       state: {
         ...f.state,
         approval: aprovacao,
         changedAfterApproval: depois,
         distinctReviewer: distinto,
         fullyLinked:
-          aprovacao.status === 'approved' && depois === null && testesOk && g2Ok && f.dirtyFiles === 0 && !superada,
+          aprovacao.status === 'approved' && depois === null && l.testesOk && l.g2Ok && f.dirtyFiles === 0 && !superada,
       },
     };
   });
@@ -503,9 +678,11 @@ export function conciliar(todos: readonly EventoDeAuditoria[], e: EntradaDeConci
   const fichas = todos
     .filter((x) => x.type === 'change')
     .map((x) => ({ seq: x.seq, d: x.data as unknown as DadosDaFicha }));
-  const aprovados = new Set(
-    todos.filter(gateDePessoaAprovado).map((g) => `${texto(dados(g).item)}@${texto(dados(g).headCommit)}`),
-  );
+  // A mesma regra das fichas: vale a ÚLTIMA decisão de pessoa do item no commit.
+  const decisoes = indexarDecisoes(todos.filter(decisaoDePessoa), (e) => e);
+  const aprovados = {
+    has: (item: string, commit: string): boolean => decisoes.get(item)?.porCommit.get(commit)?.result === 'verified',
+  };
   interface Dono {
     item: string;
     seq: number;
@@ -557,7 +734,7 @@ export function conciliar(todos: readonly EventoDeAuditoria[], e: EntradaDeConci
         item: d.dono.item,
         changeSeq: d.dono.seq,
         via: d.via,
-        approved: aprovados.has(`${d.dono.item}@${d.dono.headCommit}`),
+        approved: aprovados.has(d.dono.item, d.dono.headCommit),
       });
     } else {
       orfaos.push({ hash: c.hash, author: autorSeguro(c.author), at: c.at, committedAt: c.committedAt });
