@@ -390,7 +390,7 @@ function renderizarMudancas(r: Relatorio, L: string[], tabela: Tabela): void {
     );
     if (st.changedAfterApproval) {
       L.push(
-        `**ALERTA: aprovada em ${st.approval.status === 'approved' ? curto(st.approval.commit ?? '-').slice(0, 12) : '-'}, hoje está em ${st.changedAfterApproval.currentCommit.slice(0, 12)} sem nova aprovação** (${st.changedAfterApproval.commits} commit(s), ${st.changedAfterApproval.files.length} arquivo(s) tocado(s) depois).`,
+        `**ALERTA: aprovada em ${st.approval.status === 'approved' ? curto(st.approval.commit ?? '-').slice(0, 12) : '-'}, hoje está em ${st.changedAfterApproval.currentCommit.slice(0, 12)} sem nova aprovação** (${st.changedAfterApproval.commits} commit(s), ${st.changedAfterApproval.filesTotal} arquivo(s) tocado(s) depois).`,
         '',
       );
     }

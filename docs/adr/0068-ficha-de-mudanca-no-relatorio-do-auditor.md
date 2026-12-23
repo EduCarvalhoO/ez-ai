@@ -44,3 +44,19 @@ Cada decisão traz a escolha, o que muda no projeto, as outras formas e por que 
 16. **Log aceita trocar caminho claro por hash** na ficha (a corrente fecha por desenho); o relatório e o `evidence verify` conferem, o `audit verify` local não distingue.
 17. **Nomes de arquivo fora de UTF-8** colidem em U+FFFD na leitura do git; **desempenho:** a conciliação lê até 20 000 commits e `gerarEvidencia` relê o log inteiro; **duplicações** pequenas (validação de base, regex de URL em três lugares, limites repetidos) para um refactor.
 18. **Chave `(framework, control, section)`:** `controls` agora tem A.8.32 e CC8.1 também com a seção `changes`; quem indexa só por `(framework, control)` precisa incluir `section`.
+
+## Adendo de 2026-12-23: revisão da junção entre correntes
+
+Revisão Opus da ligação no hub (ezproof-empresa, PRs 44 e 45) achou contas que cresciam com o produto de fichas e eventos e um estado errado. Mudanças no núcleo:
+
+- **Índices feitos uma vez.** `montarMudancas` e `juntarCorrentes` indexam decisões por item e commit, verificações por commit e revisões por item e commit; a conta por ficha não percorre mais o log. Fichas do mesmo item e commit compartilham as ligações.
+- **Tetos com total ao lado.** `links.verifications` e `links.reviews` guardam os 50 mais recentes (`verificationsTotal`, `reviewsTotal`); `changedAfterApproval.files` guarda os 100 primeiros (`filesTotal`). Os estados (`fullyLinked`, alerta) continuam calculados sobre tudo.
+- **Vale a última decisão de pessoa.** G3 de pessoa aprovado e depois reprovado no mesmo item e commit deixa a ficha `not-approved`. Reprovação de outro commit não interfere.
+- **Substituição só na mesma corrente.** Na junção, ficha mais nova do mesmo item e commit só marca `superseded` a ficha da MESMA corrente: outra máquina não tira a ficha de ninguém das contagens.
+- **Origem da aprovação sem commit.** O estado `approved-commit-not-recorded` passa a trazer `channel`, `keySigned` e, na junção, `chain`.
+- **Reprovação visível.** O estado `not-approved` traz `rejected` (seq, data, ator e, na junção, corrente) quando a última decisão foi reprovação. A conciliação usa a mesma regra da última decisão.
+- **Reprovados contados sobre tudo.** `links.verificationsFailed` e `links.reviewsFailed` contam todos os eventos ligados, não só os da lista cortada.
+- **Teto por seção.** Somando todas as fichas, `changedAfterApproval.files` lista no máximo 5.000 arquivos; depois disso só `filesTotal`.
+- **Conferência de pacote antigo.** `evidence verify` refaz a conta com a regra nova: um pacote gerado antes, com G3 aprovado e depois reprovado no mesmo commit, passa a acusar diferença. A seção ainda não tinha saído em versão publicada.
+
+Fica aberto: a ordem entre correntes usa o `at` declarado por cada máquina (data no futuro ganha a vez; o hub marca o registro); o desafio da chave externa não cobre commit, repositório nem corrente (pacote empresa).
