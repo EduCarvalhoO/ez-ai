@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { lerArgumentos } from '../../../src/cli/args.js';
 import { chaveDoAutor } from '../../../src/core/auditoria/ficha.js';
 import { criarLeitorDeGit, type ExecutorLocal, lerDiffRaw, lerNumstat } from '../../../src/plataforma/diff-local.js';
+import { carregarConfiguracao } from '../../../src/core/comandos/base.js';
+import { fichaAutomaticaAtiva } from '../../../src/core/comandos/ficha.js';
+import { init } from '../../../src/core/comandos/init.js';
 import { type Contexto, registrarEtapa } from '../../../src/core/index.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa } from '../../helpers/memoria.js';
 
@@ -144,12 +147,13 @@ describe('CLI e G3', () => {
   });
 
   it('G3 de pessoa em projeto com hub grava headCommit no gate e a ficha logo depois; sem hub, nada novo no log', async () => {
-    const montar = (hub: boolean) => {
+    const montar = (hub: boolean, extras: Record<string, string> = {}) => {
       const arquivos = arquivosEmMemoria({
         'specs/csv/spec.md': '# Spec\n## Critérios de aceitação\n- AC-1: x\n',
         'specs/csv/plan.md': '- AC-1 `src/a.ts`\n',
         'specs/csv/tasks.md': '- [x] AC-1 `src/a.ts`\n',
         ...(hub ? { '.harness/audit-hub.json': '{}' } : {}),
+        ...extras,
       });
       const ctx: Contexto = {
         arquivos,
@@ -174,8 +178,8 @@ describe('CLI e G3', () => {
       };
       return { ctx, arquivos };
     };
-    const percorrer = async (hub: boolean) => {
-      const { ctx, arquivos } = montar(hub);
+    const percorrer = async (hub: boolean, extras: Record<string, string> = {}) => {
+      const { ctx, arquivos } = montar(hub, extras);
       const antesDaSpec = {
         'specs/csv/spec.md': arquivos.mapa.get('specs/csv/spec.md') as string,
         'specs/csv/plan.md': arquivos.mapa.get('specs/csv/plan.md') as string,
@@ -218,5 +222,42 @@ describe('CLI e G3', () => {
     expect(comHub).toContain('"step":"G3"');
     expect(comHub).toContain(`"headCommit":"${H('3')}"`);
     expect(comHub).toContain('"type":"change"');
+    // Sem hub, com `changeRecord: auto` na configuração (o `init` liga em projeto novo): grava como com hub.
+    const config = (changeRecord?: string) => ({
+      '.harness/config.json': JSON.stringify({
+        configVersion: 0,
+        environments: ['claude-code'],
+        allowedSources: [],
+        packages: {},
+        ...(changeRecord ? { changeRecord } : {}),
+      }),
+    });
+    const ligada = await percorrer(false, config('auto'));
+    expect(ligada).toContain(`"headCommit":"${H('3')}"`);
+    expect(ligada).toContain('"type":"change"');
+    // Projeto que já existia (sem a chave), `manual` ou configuração que não valida: nada muda.
+    for (const extras of [config(), config('manual'), { '.harness/config.json': '{"changeRecord":"auto"' }]) {
+      const desligada = await percorrer(false, extras);
+      expect(desligada).not.toContain('"type":"change"');
+      expect(desligada).not.toContain('headCommit');
+    }
+  });
+
+  it('init liga a ficha automática em projeto novo', async () => {
+    const arquivos = arquivosEmMemoria({});
+    const ctx: Contexto = {
+      arquivos,
+      git: gitEmMemoria({}),
+      relogio: { agora: () => new Date('2026-11-12T10:00:00.000Z') },
+      identity: identidadeFixa('Marina'),
+      harness: '0.0.0',
+      tipoDeAtor: 'human',
+    };
+    expect((await init(ctx, { dryRun: false })).code).toBe(0);
+    const config = await carregarConfiguracao(arquivos);
+    expect(config.ok && config.valor.changeRecord).toBe('auto');
+    // `add` e `remove` regravam a configuração: a chave não pode sumir.
+    expect(await fichaAutomaticaAtiva({ ...ctx, leitorDeGit: {} as never })).toBe(true);
+    expect(await fichaAutomaticaAtiva(ctx)).toBe(false);
   });
 });

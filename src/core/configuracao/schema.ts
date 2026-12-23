@@ -80,6 +80,9 @@ export const SCHEMA_DA_CONFIGURACAO = {
     // Atualização automática (ADR-0052): `official` atualiza no início da sessão só pacote oficial, assinado e sem
     // permissão nova, dentro do intervalo pedido; o lockfile e os arquivos mudam no Git e vão para PR como sempre.
     autoUpdate: { enum: ['off', 'notify', 'official'] },
+    // Ficha de mudança (ADR-0068, ADR-0069): `auto` grava a ficha sozinho quando uma pessoa aprova o G3, mesmo sem hub.
+    // O `init` liga em projeto novo; projeto que já existe liga quando todo o time tiver um ezproof que lê o evento `change`.
+    changeRecord: { enum: ['auto', 'manual'] },
     // Quem aprova a aprovação própria no PR (docs/specs/auditoria-e-evidencias.md): login ou `@org/time`.
     // O job da F4 lê esta lista da branch base, nunca da head.
     approvers: {

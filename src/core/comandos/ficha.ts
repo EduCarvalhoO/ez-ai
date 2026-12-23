@@ -16,7 +16,7 @@ import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import { escaparInvisiveis, problemaNoCaminhoDoProjeto } from '../seguranca/caminhos.js';
 import { arquivoNoPlano } from '../workflow/analise.js';
 import type { Contexto, ResultadoDoComando } from './base.js';
-import { lerSeExiste } from './base.js';
+import { carregarConfiguracao, lerSeExiste } from './base.js';
 import { laudoDoItem } from './spec.js';
 
 export interface OpcoesDaFicha {
@@ -40,9 +40,21 @@ const sha = (t: string): string => `sha256:${createHash('sha256').update(t, 'utf
 const PR_URL = /^https:\/\/[^\s/@]+\/[^\s]{1,250}$/;
 const NUMERO_DO_PR = /\/(?:pull|pullrequest|pull-requests|merge_requests)\/(\d{1,9})(?:[/?#]|$)/;
 
-/** A empresa configurou o hub: só então o EZProof grava a ficha sozinho (um log com evento novo não abre em versão antiga). */
+/**
+ * O EZProof grava a ficha sozinho em dois casos: a empresa configurou o hub (ADR-0068), ou o projeto ligou
+ * `changeRecord: auto` na configuração (ADR-0069; o `init` liga em projeto novo). Projeto antigo sem a chave continua
+ * como estava: um log com o evento `change` não abre em ezproof antigo, então quem liga é o dono do projeto.
+ */
 export async function fichaAutomaticaAtiva(ctx: Contexto): Promise<boolean> {
-  return ctx.leitorDeGit !== undefined && (await ctx.arquivos.existe(CAMINHO_DO_DESTINO_DO_HUB));
+  if (ctx.leitorDeGit === undefined) return false;
+  if (await ctx.arquivos.existe(CAMINHO_DO_DESTINO_DO_HUB)) return true;
+  try {
+    const config = await carregarConfiguracao(ctx.arquivos);
+    return config.ok && config.valor.changeRecord === 'auto';
+  } catch {
+    // Configuração ilegível não pode impedir o gate de ser registrado; só não há ficha automática.
+    return false;
+  }
 }
 
 export function lerPr(pr: string): { ok: true; valor: { url: string; number?: number } } | { ok: false; erro: string } {

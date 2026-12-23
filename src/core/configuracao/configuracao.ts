@@ -40,6 +40,11 @@ export interface Configuracao {
    * `notify` (ADR-0058): só confere e mostra as notas de versão; quem atualiza é a pessoa, com `ezproof update`.
    */
   readonly autoUpdate?: 'off' | 'notify' | 'official';
+  /**
+   * `auto` (ADR-0069): a ficha de mudança é gravada sozinha quando uma pessoa aprova o G3, com ou sem hub. Ausente ou
+   * `manual`: só com hub (como antes) ou com `workflow analyze --record`.
+   */
+  readonly changeRecord?: 'auto' | 'manual';
   /** Logins ou `@org/time` que aprovam a aprovação própria no PR; vazio = o que a proteção de branch exigir. */
   readonly approvers: readonly string[];
   /** Exportação opt-in de telemetria (ADR-0029); ausente = desligada, zero rede. */
@@ -100,6 +105,7 @@ function configuracaoDe(dado: Json): Configuracao {
     ...(dado.autoUpdate === 'official' || dado.autoUpdate === 'notify' || dado.autoUpdate === 'off'
       ? { autoUpdate: dado.autoUpdate }
       : {}),
+    ...(dado.changeRecord === 'auto' || dado.changeRecord === 'manual' ? { changeRecord: dado.changeRecord } : {}),
     approvers: lista<unknown>(dado.approvers).map(String),
     ...(typeof dado.telemetry === 'object' && dado.telemetry !== null
       ? { telemetry: telemetriaDe(dado.telemetry as Json) }
