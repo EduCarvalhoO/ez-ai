@@ -6,17 +6,17 @@ import {
   salvarPadraoDoBoard,
   statusDoBoard,
 } from '../../../src/core/comandos/board.js';
-import { novoPacote, adicionarAoPacote, conferirPacote } from '../../../src/core/comandos/pacote.js';
+import { adicionarAoPacote, conferirPacote, novoPacote } from '../../../src/core/comandos/pacote.js';
 import {
   lerConexao,
   montarConexao,
   permissoesDoBoard,
   servidorMcpDoBoard,
   skillDoPadrao,
-  validarPadrao,
   VERSAO_DO_MCP_AZURE_DEVOPS,
+  validarPadrao,
 } from '../../../src/core/conectores/boards.js';
-import type { Contexto } from '../../../src/core/index.js';
+import { type Contexto, lerAuditoria, validarEvento } from '../../../src/core/index.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../../helpers/memoria.js';
 
 function ctx(inicial: Record<string, string> = {}, ator: 'human' | 'agent' | 'ci' = 'human') {
@@ -259,6 +259,32 @@ describe('ezproof board', () => {
     expect(r.erros.join(' ')).toContain('alterado à mão');
     await c.arquivos.gravar('.mcp.json', '{}');
     expect((await statusDoBoard(c)).erros.join(' ')).toContain('não está no .mcp.json');
+  });
+
+  it('registra board-connected só com projeto e hub configurado, sem segredo, e o log segue válido', async () => {
+    const semHub = ctx({ '.harness/config.json': '{}' });
+    await conectarBoard(semHub, { board: 'jira', organization: 'https://a.atlassian.net', dryRun: false });
+    expect(await semHub.arquivos.existe('.harness/audit')).toBe(false);
+
+    const c = ctx({ '.harness/config.json': '{}', '.harness/audit-hub.json': '{}' });
+    const r = await conectarBoard(c, {
+      board: 'azure-devops',
+      organization: 'acme',
+      project: 'Loja',
+      tokenEnv: 'ADO_TOKEN',
+      dryRun: false,
+    });
+    expect(r.code).toBe(0);
+    const log = await lerAuditoria(c.arquivos);
+    if (!log.ok) throw new Error(log.mensagem);
+    const ev = log.eventos.filter((x) => x.type === 'board-connected');
+    expect(ev).toHaveLength(1);
+    expect(ev[0]?.data).toEqual({ board: 'azure-devops', organization: 'acme', project: 'Loja' });
+    expect(JSON.stringify(log.eventos)).not.toContain('ADO_TOKEN');
+    // dados extras (ex.: token) são recusados pelo schema fechado
+    expect(
+      validarEvento(JSON.stringify({ ...ev[0], data: { board: 'jira', organization: 'x', token: 'segredo' } })).ok,
+    ).toBe(false);
   });
 
   it('não sobrescreve rascunho existente e o Gestor consegue usá-lo em package add', async () => {
