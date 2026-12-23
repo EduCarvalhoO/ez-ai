@@ -203,6 +203,13 @@ describe('bloco do .gitignore e hook de arranque', () => {
 });
 
 describe('notas de versão e rollback', () => {
+  it('rollback sem nome diz o que falta e como achar o nome', async () => {
+    const { dev } = await projetoEClone();
+    const r = await voltarVersao(dev.ctx, { nome: '', dryRun: false, force: false, acceptPermissions: false });
+    expect(r.code).toBe(1);
+    expect(r.erros.join('\n')).toContain('rollback precisa do nome do pacote');
+    expect(r.erros.join('\n')).toContain('ezproof list');
+  });
   it('notasDeVersao devolve só as versões recebidas e limita o tamanho', () => {
     const log = '# Changelog\n\n## [1.2.0] - 2026-01-02\n- c\n\n## 1.1.0\n- b\n\n## 1.0.0\n- a\n';
     expect(notasDeVersao(log, '1.0.0', '1.1.0')).toEqual(['versão 1.1.0', '- b']);
