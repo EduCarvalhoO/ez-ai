@@ -197,6 +197,15 @@ describe('main sem o pacote de empresa', () => {
     expect(e.chamadas).toEqual([]);
   });
 
+  it('hub setup também é pago: sem licença o portão nega antes de rodar o pacote', async () => {
+    const e = extensaoFalsa();
+    const pedidos: string[] = [];
+    const r = await rodar(['hub', 'setup', 'acme'], { extensao: e, licenca: negada(pedidos) });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('sem licença para hub');
+    expect(e.chamadas).toEqual([]);
+  });
+
   it('comando pago com licença e sem pacote: explica como obter o pacote (código 1)', async () => {
     const r = await rodar(['hub', 'init', 'auditoria'], { extensao: null, licenca: liberada() });
     expect(r.code).toBe(1);
