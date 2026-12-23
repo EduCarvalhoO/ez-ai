@@ -2,7 +2,12 @@
 // confere os pacotes antes de a IA trabalhar. Só vale no layout novo (`.harness/ezproof.yaml`); projeto com o JSON
 // antigo fica como está até o `ezproof migrate`.
 import { ARQUIVO_PRINCIPAL } from '../configuracao/yaml-virtual.js';
-import { FERRAMENTAS_DA_GUARDA, permissoesParaNegar, regrasSoDoHook } from '../policy/guarda-de-ferramentas.js';
+import {
+  FERRAMENTA_DE_VINCULO_DO_AZURE_DEVOPS,
+  FERRAMENTAS_DA_GUARDA,
+  permissoesParaNegar,
+  regrasSoDoHook,
+} from '../policy/guarda-de-ferramentas.js';
 import { lerPolicyDeFerramentas } from './guarda.js';
 import { caminhosProjetados, pacoteInstalado } from './projecao.js';
 import {
@@ -108,7 +113,7 @@ function lancador(modo: Modo): string {
   ].join('');
 }
 
-const MATCHER_DA_GUARDA = FERRAMENTAS_DA_GUARDA.join('|');
+const MATCHER_DA_GUARDA = [...FERRAMENTAS_DA_GUARDA, FERRAMENTA_DE_VINCULO_DO_AZURE_DEVOPS].join('|');
 
 const HOOKS_DO_ARRANQUE: readonly { evento: string; modo: Modo; matcher?: string }[] = [
   // O pedido só segue se os pacotes estão baixados; sem rede ou sem acesso, bloqueia com o passo a passo.
