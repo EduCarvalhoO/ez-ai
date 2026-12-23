@@ -34,7 +34,13 @@ export async function verificar(ctx: Contexto, arquivo: string | undefined): Pro
     try {
       texto = await ctx.arquivos.read(arquivo);
     } catch {
-      return { code: 1, output: [], erros: [`não consegui ler "${escaparInvisiveis(arquivo)}" dentro do projeto.`] };
+      return {
+        code: 1,
+        output: [],
+        erros: [
+          `não consegui ler "${escaparInvisiveis(arquivo)}" dentro do projeto. Confira se o arquivo existe e está dentro da pasta do projeto (use --project <pasta> se estiver em outra). Exemplo: ezproof verify saida-do-teste.txt`,
+        ],
+      };
     }
     return {
       code: 0,

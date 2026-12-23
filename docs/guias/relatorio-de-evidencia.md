@@ -14,7 +14,7 @@ Na pasta do projeto, no terminal:
 
 A pasta tem `evidence-report.md` (leitura humana), `evidence-report.json` (máquina), `audit-excerpt.jsonl` (trecho do log) e `manifest.json` (SHA-256 de cada arquivo). Nada é sobrescrito; use `--output <pasta>` para escolher o destino e `--dry-run` para só ver.
 
-O relatório lista: pacotes instalados (versão, commit, hash, assinante), aprovações e gates, policy em vigor, bloqueios e pedidos de aprovação, verificações e dependências do APM. A seção final diz, por controle de ISO 27001, SOC 2 e OWASP, se há evidência no período.
+O relatório lista: pacotes instalados (versão, commit, hash, assinante), aprovações e gates (com a contagem de decisões de pessoa em G1/G3 e um aviso quando são zero; `requested` é só o pedido, não aprovação), policy em vigor, bloqueios e pedidos de aprovação, verificações e dependências do APM. A seção final diz, por controle de ISO 27001, SOC 2 e OWASP, se há evidência no período.
 
 > **Aviso importante:** o mapa de controles é um **rascunho não revisado por auditor**. A evidência "apoia" o controle; não prova nem garante conformidade com norma nenhuma. Revise o mapeamento com um auditor antes de apresentá-lo a cliente. Ausência de bloqueios no período não prova que o controle atuou.
 
