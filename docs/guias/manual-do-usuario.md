@@ -48,7 +48,7 @@ Gates (portões) G1 e G3 são **seus**; só passam com `verificado`. Desde a Spr
 
 **Ficha do projeto sem editar JSON:** `npx ezproof profile` detecta as stacks; `npx ezproof profile ask` pergunta no terminal o que o código não responde (escala, desempenho, disponibilidade, arquitetura; Enter pula). Sem terminal (CI, agente), passe as respostas por flags: `ezproof profile --scale "..." --performance "..." --availability "..." --architecture "..."`. Confira com `ezproof profile check`.
 
-**Atualizar a beta:** `npm i ezproof@beta` na pasta do projeto, depois `npx ezproof doctor`. A configuração, o lockfile, o log de auditoria e as pastas de evidência anteriores continuam válidos (testado da beta.0 para a beta.1). Notas: docs/guias/notas-da-versao-beta-1.md.
+**Atualizar a beta:** `npm i ezproof@beta` na pasta do projeto, depois `npx ezproof setup` (baixa o que o lockfile trava e acrescenta o hook de guarda das ferramentas, se faltar) e `npx ezproof doctor`. A configuração, o lockfile, o log de auditoria e as pastas de evidência anteriores continuam válidos (testado da beta.0 para a beta.1). Notas: docs/guias/notas-da-versao-beta-1.md.
 
 **Dúvida sobre G1/G3 ou o que espera por você:** `npx ezproof explain gates` explica as etapas E0-E5 e os portões G0-G3; `npx ezproof workflow pending` lista os itens que aguardam sua aprovação, com o comando exato.
 
