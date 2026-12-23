@@ -9,6 +9,17 @@ import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { AVISO_DO_MAPA, CONTROLES, FRAMEWORKS, type Framework, NOME_DO_FRAMEWORK, type Secao } from './controles.js';
 
 export const VERSAO_DO_RELATORIO = 0;
+
+/** G1/G3 só valem como decisão quando o ator registrado é uma pessoa: `verified` aprova e `failed` reprova. */
+export function contarDecisoesDeGate(
+  gates: readonly { readonly actor: string; readonly step: string; readonly result: string }[],
+): { readonly aprovadas: number; readonly reprovadas: number } {
+  const dePessoa = gates.filter((g) => (g.step === 'G1' || g.step === 'G3') && g.actor.startsWith('human:'));
+  return {
+    aprovadas: dePessoa.filter((g) => g.result === 'verified').length,
+    reprovadas: dePessoa.filter((g) => g.result === 'failed').length,
+  };
+}
 export const ARQUIVO_DO_RELATORIO = 'evidence-report.json';
 export const ARQUIVO_LEGIVEL = 'evidence-report.md';
 export const ARQUIVO_DO_LOG = 'audit-excerpt.jsonl';
@@ -335,12 +346,12 @@ export function renderizarMarkdown(r: Relatorio): string {
     r.approvals.packageApprovals.map((a) => [a.at, a.actor, a.package, a.items.join(', ')]),
   );
   L.push('### Gates do workflow', '');
-  const decisoes = r.approvals.gates.filter(
-    (g) => (g.step === 'G1' || g.step === 'G3') && g.result !== 'requested',
-  ).length;
+  const { aprovadas, reprovadas } = contarDecisoesDeGate(r.approvals.gates);
   L.push(
-    `Aprovações registradas (G1/G3 com decisão): ${decisoes}. "requested" é só o pedido de aprovação, não é aprovação.`,
-    ...(decisoes === 0 ? ['**Atenção: nenhuma decisão de pessoa foi registrada neste período.**'] : []),
+    `Decisões registradas como de pessoa em G1/G3: ${aprovadas} aprovada(s), ${reprovadas} reprovada(s). "requested" é só o pedido de aprovação, não é aprovação; "skipped" não conta.`,
+    ...(aprovadas + reprovadas === 0
+      ? ['**Atenção: nenhuma decisão de pessoa em G1/G3 foi registrada neste período.**']
+      : []),
     '',
   );
   tabela(

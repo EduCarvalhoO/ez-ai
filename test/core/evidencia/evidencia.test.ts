@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lerLockfileApm } from '../../../src/core/apm/lockfile-apm.js';
-import { conferirEvidencia } from '../../../src/core/evidencia/relatorio.js';
+import { conferirEvidencia, contarDecisoesDeGate } from '../../../src/core/evidencia/relatorio.js';
 import {
   adicionar,
   aplicar,
@@ -81,8 +81,8 @@ describe('evidence: relatório para auditor', () => {
     const md = p.arquivos.mapa.get('ev/evidence-report.md') ?? '';
     expect(md).toContain('não revisado por auditor');
     expect(md).toContain('A.8.15');
-    expect(md).toContain('Aprovações registradas (G1/G3 com decisão): 0');
-    expect(md).toContain('nenhuma decisão de pessoa foi registrada');
+    expect(md).toContain('0 aprovada(s), 0 reprovada(s)');
+    expect(md).toContain('nenhuma decisão de pessoa em G1/G3');
     expect(md).toContain('"requested" é só o pedido');
     const relatorio = JSON.parse(p.arquivos.mapa.get('ev/evidence-report.json') ?? '{}');
     expect(relatorio.auditLog.events).toBeGreaterThan(0);
@@ -301,5 +301,26 @@ describe('endurecimento da revisão de segurança (Sprint 29)', () => {
     const semCabeca = new Map(Object.entries(base));
     semCabeca.set('evidence-report.json', '{}');
     expect(conferirEvidencia(semCabeca).problemas.join()).toContain('auditLog');
+  });
+});
+
+describe('contarDecisoesDeGate', () => {
+  const g = (actor: string, step: string, result: string) => ({ actor, step, result });
+  it('só verified e failed de pessoa em G1/G3 contam', () => {
+    expect(
+      contarDecisoesDeGate([
+        g('human:a@a', 'G1', 'requested'),
+        g('human:a@a', 'G1', 'verified'),
+        g('human:a@a', 'G3', 'failed'),
+        g('human:a@a', 'G3', 'skipped'),
+        g('human:a@a', 'G0', 'verified'),
+        g('human:a@a', 'G2', 'verified'),
+        g('agent:x@a', 'G1', 'verified'),
+        g('ci:x', 'G3', 'failed'),
+      ]),
+    ).toEqual({ aprovadas: 1, reprovadas: 1 });
+  });
+  it('sem gates, zero', () => {
+    expect(contarDecisoesDeGate([])).toEqual({ aprovadas: 0, reprovadas: 0 });
   });
 });
