@@ -8,6 +8,7 @@ export const COMANDOS = [
   'validate',
   'plan',
   'doctor',
+  'explain',
   'add',
   'remove',
   'update',
@@ -52,7 +53,7 @@ export type Comando = (typeof COMANDOS)[number];
 export const USO = [
   'Uso: ezproof --version (ou -v) para ver a versão instalada.',
   '     ezproof <comando> [--project <pasta>] [--dry-run]',
-  'Comandos: init [--environments claude-code,copilot], list, validate, plan, doctor,',
+  'Comandos: init [--environments claude-code,copilot], list, validate, plan, doctor, explain gates,',
   '  setup [--with policy-owasp-agentic,policy-iso27001,policy-soc2] [--environments ...] [--accept-permissions]',
   '                                        instala tudo de uma vez: init, catálogo oficial, workflow-feature e pacotes de norma na versão mais nova assinada, e apply; os pacotes oficiais já vêm liberados e se atualizam sozinhos no início da sessão ("autoUpdate": "official")',
   '  install [--force] [--accept-permissions]',
@@ -71,7 +72,7 @@ export const USO = [
   '  cost                                  mostra tokens e custo por agente, lidos da auditoria local (sem rede)',
   '  workflow status <item> | step <item> <step> <result> --agent <id> [--usage <arquivo.json>] [--document <arq>] [--evidence <arq>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
   '  workflow suggest "<pedido>"      sugere o modo (light, medium, complex) e explica o porquê; a decisão é sua',
-  '  workflow docs <arquivo> | workflow resume | workflow clarify <item> [--round <n>] | workflow trace <item>',
+  '  workflow docs <arquivo> | workflow resume | workflow pending (o que espera por você: G1/G3) | workflow clarify <item> [--round <n>] | workflow trace <item>',
   '                                        registra etapas e gates, confere a completude de um documento e lista itens abertos ou parados',
   '  knowledge index | search <query> [--limit <n>] | map [folder] | catalog [--kind <tipo>] | evaluate [--export] | questions [--dry-run] | serve',
   '                                        serve = servidor MCP (stdio) com search/open/map; fontes extras em .harness/knowledge.json; mapa C0, índice C1 (node:sqlite) e métricas',
@@ -228,6 +229,7 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   validate: 0,
   plan: 0,
   doctor: 0,
+  explain: 1,
   add: 1,
   remove: 1,
   update: undefined,
@@ -466,6 +468,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     cmd !== 'list' &&
     cmd !== 'validate' &&
     cmd !== 'doctor' &&
+    cmd !== 'explain' &&
     cmd !== 'cost' &&
     cmd !== 'workflow' &&
     cmd !== 'knowledge' &&
