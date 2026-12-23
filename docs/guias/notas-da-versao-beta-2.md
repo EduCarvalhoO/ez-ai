@@ -6,8 +6,8 @@ Terceira versão beta do EZProof. Foco: provar **o que mudou** em cada entrega a
 
 ## ATENÇÃO antes de atualizar
 - **Atualize o hub do cliente ANTES dos devs.** Uma versão antiga do ezproof não lê um log de auditoria que tenha o evento novo `change` (o formato do log é fechado): ela acusa "log de auditoria quebrado". Se isso acontecer, **não rode `ezproof audit repair`** (ele selaria eventos legítimos); atualize o ezproof e o hub.
-- **Peer mínimo do pacote pago `@ezproof/empresa` (versão mínima do ezproof que ele aceita):** hoje o `package.json` do hub declara `ezproof >=0.1.0-beta.1`. Para ler a ficha de mudança, o hub deve ser a versão que acompanha esta beta e exigir `ezproof >=0.1.0-beta.2`. Publique/instale o hub novo primeiro e confira com `npm ls ezproof` na pasta do hub.
-- Só quem tem hub grava a ficha automaticamente; sem hub a ficha só é gravada com `--record` (ADR-0068, D3).
+- **Peer mínimo do pacote pago `@ezproof/empresa` (versão mínima do ezproof que ele aceita):** hoje o `package.json` do hub declara `ezproof >=0.1.0-beta.1`. Para ler a ficha de mudança, o hub deve ser a versão que acompanha esta beta e exigir `ezproof >=0.1.0-beta.2`. O pacote pago `@ezproof/empresa` só é publicado depois que a beta.2 estiver no npm, com peer `ezproof >=0.1.0-beta.2` (o peer fica no repositório privado do hub). Confira com `npm ls ezproof` na pasta do hub.
+- Só quem tem hub grava a ficha automaticamente; sem hub a ficha só é gravada com `--record` (ADR-0068, D3). Testado: o ezproof beta.1 acusa "log de auditoria quebrado" num log com o evento `change`; o beta.2 mantém a corrente íntegra.
 
 ## Novidades (PRs desde a beta.1)
 - **Ficha de mudança no relatório do auditor (PR 239, ADR-0068):** evento `change` no log, com commits, arquivos, achados do `analyze` e ligação com aprovações e verificações; `workflow analyze --record`, `--redact-paths`, `evidence --reconcile` (commits da `main` sem ficha) e fotografia de itens do board (`--board-items`). Correções da revisão incluídas.
