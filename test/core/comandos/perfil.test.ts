@@ -70,4 +70,59 @@ describe('ficha do projeto e perfis de stack', () => {
     expect(r.erros.join('\n')).toContain('nenhuma stack detectada');
     expect(r.erros.join('\n')).toContain('modules[0] sem "source"');
   });
+
+  it('preenche a ficha por flags, sem perguntar, e o check passa', async () => {
+    const c = ctx({ 'package.json': NODE });
+    const r = await gerarFicha(c, {
+      dryRun: false,
+      respostas: {
+        'nonFunctional.scale': 'mil por dia',
+        'nonFunctional.performance': '300 ms',
+        'nonFunctional.availability': '99%',
+        'architecture.summary': 'monolito',
+      },
+    });
+    expect(r.code).toBe(0);
+    expect((await conferirFichaDoProjeto(c)).output).toEqual(['ficha completa']);
+  });
+
+  it('profile ask pergunta só o que falta, pula com Enter e grava', async () => {
+    const c = ctx({ 'package.json': NODE });
+    const feitas: string[] = [];
+    const respostas = ['mil por dia', '', '99%', 'monolito'];
+    const r = await gerarFicha(c, {
+      dryRun: false,
+      interativo: true,
+      perguntar: async (q) => {
+        feitas.push(q);
+        return respostas.shift();
+      },
+    });
+    expect(r.code).toBe(0);
+    expect(feitas).toHaveLength(4);
+    const ficha = JSON.parse(await c.arquivos.read('.harness/project-profile.json'));
+    expect(ficha.nonFunctional).toMatchObject({ scale: 'mil por dia', performance: null, availability: '99%' });
+    expect(ficha.architecture.summary).toBe('monolito');
+    expect((await conferirFichaDoProjeto(c)).code).toBe(1);
+  });
+
+  it('profile ask sem terminal recusa e ensina as flags; resposta vazia por flag é recusada', async () => {
+    const c = ctx({});
+    const r = await gerarFicha(c, { dryRun: false, interativo: true, perguntar: undefined });
+    expect(r.code).toBe(1);
+    expect(r.erros.join('\n')).toContain('--scale');
+    const v = await gerarFicha(c, { dryRun: false, respostas: { 'nonFunctional.scale': '  ' } });
+    expect(v.code).toBe(1);
+  });
+
+  it('cancelar o ask não grava nada; texto longo ou invisível é recusado', async () => {
+    const c = ctx({ 'package.json': NODE });
+    const r = await gerarFicha(c, { dryRun: false, interativo: true, perguntar: async () => undefined });
+    expect(r.code).toBe(1);
+    expect(await c.arquivos.existe('.harness/project-profile.json')).toBe(false);
+    const longo = await gerarFicha(c, { dryRun: false, respostas: { 'nonFunctional.scale': 'x'.repeat(501) } });
+    expect(longo.code).toBe(1);
+    const invisivel = await gerarFicha(c, { dryRun: false, respostas: { 'nonFunctional.scale': 'a\u202eb' } });
+    expect(invisivel.code).toBe(1);
+  });
 });

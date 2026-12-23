@@ -1,6 +1,6 @@
 {
   "name": "ezproof",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.1",
   "description": "Plataforma modular de engenharia e governança de agentes de IA, instalável por CLI.",
   "repository": {
     "type": "git",

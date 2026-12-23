@@ -108,6 +108,7 @@
 | [guias/versionamento-e-compatibilidade.md](guias/versionamento-e-compatibilidade.md) | Semver, versão de schemas, depreciação e migração |
 | [guias/seguranca-para-usuarios.md](guias/seguranca-para-usuarios.md) | O que o EZProof garante e não garante; boas práticas |
 | [guias/checklist-de-release.md](guias/checklist-de-release.md) | Checklist de release com evidências (fecha o M4) |
+| [guias/notas-da-versao-beta-1.md](guias/notas-da-versao-beta-1.md) | Notas da 0.1.0-beta.1 em linguagem simples e passos de publicação |
 | [modelos/release-npm.yml](modelos/release-npm.yml) | Modelo de origem do workflow de release no npm (ativo em `.github/workflows/release-npm.yml`) |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Como contribuir: fluxo, commits, checks e changesets |
 | [_templates/](_templates/) | Modelos de ADR, spec e guia (fora da checagem do índice) |
