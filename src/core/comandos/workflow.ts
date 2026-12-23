@@ -134,6 +134,12 @@ export async function registrarEtapa(ctx: Contexto, entrada: OpcoesDeEtapa): Pro
       `Resultados válidos: ${RESULTADOS.join(', ')} (também aceitos em português: ${Object.keys(APELIDOS_DE_RESULTADO).join(', ')}).`,
     );
   }
+  if (!/^[a-z0-9][a-z0-9._/-]{0,63}$/.test(o.item)) {
+    return falha(
+      `item inválido: "${escaparInvisiveis(o.item)}". Use só letras minúsculas, números, ponto, hífen, barra ou sublinhado, começando por letra ou número (até 64 caracteres).`,
+      'Exemplos: login, 1.1, pagamento-pix',
+    );
+  }
   const etapa = o.step as Etapa;
   const resultado = o.result as ResultadoDaEtapa;
   const cfg = await carregarConfiguracaoDoWorkflow(ctx);

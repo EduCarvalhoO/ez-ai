@@ -100,6 +100,15 @@ describe('comandos de workflow', () => {
     expect(r.erros.join('\n')).toContain('Resultados válidos: requested, executed');
   });
 
+  it('item fora do formato diz o formato e dá exemplos', async () => {
+    const c = ctx();
+    for (const item of ['LOGIN', 'F 1', '-x', '']) {
+      const r = await registrarEtapa(c, { item, step: 'E1', result: 'executed', agent: 'dev' });
+      expect(r.code).toBe(1);
+      expect(r.erros.join('\n')).toContain('item inválido');
+    }
+  });
+
   it('aceita o resultado em português e grava o valor em inglês', async () => {
     const c = ctx();
     expect((await etapa(c, 'E1', 'solicitado')).code).toBe(0);
