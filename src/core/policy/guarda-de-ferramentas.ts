@@ -52,6 +52,8 @@ export const ARQUIVOS_PROTEGIDOS = [
   '.claude/settings.json',
   '.claude/settings.local.json',
   'node_modules/ezproof/*',
+  // O pacote de empresa faz a conferência dos pacotes aprovados (ADR-0065): apagá-lo desligaria a conferência.
+  'node_modules/@ezproof/*',
 ] as const;
 
 const ID_PROTEGIDO = 'ezproof-arquivo-protegido';
@@ -117,6 +119,7 @@ const TRECHOS_PROTEGIDOS = [
   'ezproof.lock.json',
   'mcp-policy.json',
   'node_modules/ezproof',
+  'node_modules/@ezproof',
 ] as const;
 
 /** Primeira palavra de um subcomando que só lê (ou é a própria CLI governada). */

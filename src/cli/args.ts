@@ -79,6 +79,8 @@ export const USO = [
   '  package new <pasta> --name <login/pacote> --repository <url> [--trust-root <raiz>] [--description <texto>]',
   '  package add <pasta> <arquivo-ou-pasta-da-skill> [--type <tipo>] [--id <id>] | check <pasta> | sign <pasta> | guide [tópico]',
   '                                        cria, completa, confere (manifesto, scan, qualidade, assinatura), assina (EZPROOF_SIGNING_KEY) e explica a publicação de um pacote da empresa',
+  '  package submit <pasta | login/pacote[@versão]> [--description <texto>] [--dry-run]',
+  '                                        plano Empresa: envia a versão já publicada (tag v<versão>) para a fila de aprovação do painel; a empresa que liga a exigência só instala pacote aprovado',
   '  board connect <azure-devops|jira> --org <organização ou site> [--area <projeto>] [--token-env <VARIÁVEL>]   conecta o board da empresa (só pessoa)',
   '  board status | pattern questions | pattern save --from <padrao.json>   estado da conexão, perguntas do padrão e rascunho de pacote do padrão',
   '  hash-package <pasta>                   imprime o hash do conteúdo de uma pasta de pacote (o texto que o workflow de release assina com Sigstore)',

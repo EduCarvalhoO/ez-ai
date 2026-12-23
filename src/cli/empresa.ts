@@ -3,6 +3,8 @@
 // aqui sabe o que o hub, o painel ou a chave externa fazem: isso vive no pacote.
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
+import { lerSeExiste } from '../core/comandos/base.js';
+import type { Contexto } from '../core/index.js';
 import type { Argumentos } from './args.js';
 import {
   carregarExtensaoDeEmpresa,
@@ -56,6 +58,9 @@ export function ehComandoDeEmpresa(a: Argumentos): boolean {
     case 'login':
     case 'approver':
       return true;
+    case 'package':
+      // Enviar o pacote para a fila de aprovação do hub (ADR-0065): a rede do hub vive no pacote de empresa.
+      return sub === 'submit';
     case 'audit':
       return sub !== undefined && SUBCOMANDOS_DE_AUDITORIA_DA_EMPRESA.includes(sub);
     default:
@@ -83,4 +88,64 @@ export async function extensaoSeConfigurada(
   if (!(await ctx.arquivos.existe(CAMINHO_DO_DESTINO_DO_HUB))) return undefined;
   const carga = await obterExtensao(deps);
   return carga.ok ? { carga } : { carga, aviso: `aviso: o envio automático ao hub está parado: ${carga.mensagem}` };
+}
+
+/** Comandos que podem gravar pacote no projeto: só neles vale conferir a lista aprovada do hub (ADR-0065). */
+function podeInstalarPacote(a: Argumentos): boolean {
+  const [sub] = a.posicionais;
+  switch (a.command) {
+    case 'apply':
+    case 'update':
+    case 'install':
+    case 'setup':
+    case 'rollback':
+      return true;
+    case 'hook':
+      // `guard` roda a cada ferramenta da IA: nunca carrega o pacote de empresa.
+      return sub === 'ensure' || sub === 'session-start';
+    default:
+      return false;
+  }
+}
+
+/**
+ * Liga ao contexto a conferência da lista de pacotes aprovados do hub (ADR-0065). Só vale quando o comando pode instalar
+ * e o `.harness/audit-hub.json` do projeto (versionado e protegido por review) declara `"packageApproval": "required"`;
+ * do contrário devolve o mesmo contexto e nem carrega o pacote de empresa (plano gratuito, empresa sem hub e empresa que
+ * não ligou a exigência não mudam nada). Ligada a exigência, tudo falha fechado: pacote de empresa ausente, velho demais
+ * ou quebrado também recusa a instalação.
+ */
+export async function comConferenciaDaEmpresa(
+  ctx: Contexto,
+  a: Argumentos,
+  deps: DependenciasDeExtensao,
+): Promise<Contexto> {
+  if (!podeInstalarPacote(a)) return ctx;
+  if (!(await exigeAprovacaoDePacotes(ctx))) return ctx;
+  const recusa = (motivo: string): readonly string[] => [
+    `ezproof: esta empresa exige conferir os pacotes aprovados no hub, mas ${motivo}`,
+    'Nada foi instalado. Instale ou atualize o pacote @ezproof/empresa junto do ezproof e rode de novo.',
+  ];
+  return {
+    ...ctx,
+    conferirPacotesDaEmpresa: async (pacotes) => {
+      const carga = await obterExtensao(deps);
+      if (!carga.ok) return recusa(`o pacote de empresa não está disponível: ${carga.mensagem}`);
+      if (carga.extensao.conferirAprovacaoDePacotes === undefined)
+        return recusa(`o @ezproof/empresa ${carga.extensao.versao} é antigo e não sabe conferir.`);
+      return carga.extensao.conferirAprovacaoDePacotes(ctx, pacotes, deps);
+    },
+  };
+}
+
+/** `packageApproval: "required"` em `.harness/audit-hub.json`; arquivo ausente ou ilegível = não exige (quem valida o arquivo é o pacote). */
+async function exigeAprovacaoDePacotes(ctx: Contexto): Promise<boolean> {
+  const texto = await lerSeExiste(ctx.arquivos, CAMINHO_DO_DESTINO_DO_HUB);
+  if (texto === undefined) return false;
+  try {
+    const d: unknown = JSON.parse(texto);
+    return typeof d === 'object' && d !== null && (d as { packageApproval?: unknown }).packageApproval === 'required';
+  } catch {
+    return false;
+  }
 }
