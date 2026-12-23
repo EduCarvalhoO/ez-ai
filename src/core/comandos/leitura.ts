@@ -63,7 +63,19 @@ export function listar(ctx: Contexto): Promise<ResultadoDoComando> {
       const nivel = origem ? nivelDeConfianca(origem, { assinaturaVerificada: t?.signature !== undefined }) : '-';
       return `${e(nome)}  pedido: ${e(c?.version ?? '-')}  travado: ${e(t?.version ?? '-')}  ${estado}  ${e(onde)}  confiança: ${nivel}`;
     });
-    return { code: 0, output: linhas.length > 0 ? linhas : ['Nenhum pacote configurado.'], erros: [] };
+    const legenda = [
+      '',
+      'Legenda: pedido = versão que a configuração aceita; travado = versão exata no lockfile ("-" = ainda não instalado: rode "ezproof apply").',
+      'Estado: em-dia = igual ao lockfile; novo = está na configuração e ainda não foi travado; removido = saiu da configuração; origem-trocada = a origem mudou e precisa de revisão.',
+    ];
+    return {
+      code: 0,
+      output:
+        linhas.length > 0
+          ? [...linhas, ...legenda]
+          : ['Nenhum pacote configurado. Para instalar o conjunto oficial: ezproof setup.'],
+      erros: [],
+    };
   });
 }
 

@@ -128,11 +128,15 @@ describe('list', () => {
     });
     const r = await listar(ctx);
     expect(r.output[0]).toMatch(/eduardo\/revisao-ts.*\^1\.0\.0.*1\.0\.0.*em-dia/);
+    expect(r.output.join('\n')).toContain('Legenda: pedido =');
+    expect(r.output.join('\n')).toContain('novo = está na configuração');
   });
 
   it('lista vazia e registra o evento na auditoria', async () => {
     const ctx = contexto({ '.harness/config.json': configuracao({}) });
-    expect((await listar(ctx)).output).toEqual(['Nenhum pacote configurado.']);
+    expect((await listar(ctx)).output).toEqual([
+      'Nenhum pacote configurado. Para instalar o conjunto oficial: ezproof setup.',
+    ]);
     const log = await lerAuditoria(ctx.arquivos);
     expect(log.ok && log.eventos[0]?.data).toMatchObject({ command: 'list', dryRun: false });
   });
