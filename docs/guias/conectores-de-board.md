@@ -23,7 +23,7 @@ Esperado: `Gravei .harness/board.json, .mcp.json e .claude/settings.json.` Use `
 | Escrita | criar, atualizar, comentar, ligar itens | o Claude Code pergunta antes de cada uma |
 | Bloqueada (Jira) | apagar, criar/alterar projeto, sprint ou tela | negada |
 
-No Azure DevOps 2.x as ferramentas são consolidadas (`wit_work_item_write` etc., com a operação num parâmetro): apagar e desvincular **pedem confirmação**, mas não são bloqueados por nome.
+No Azure DevOps 2.x as ferramentas são consolidadas (`wit_work_item_write` etc., com a operação num parâmetro): escrever pede confirmação e **desvincular item é bloqueado** pela guarda (ela confere o parâmetro `action`; depende do hook, `ezproof install`, e `board status` avisa se faltar). Não existe ferramenta de apagar item nessa versão. Remover um campo (`op: remove`) só pede confirmação.
 
 `ezproof board status` mostra o que está ligado.
 

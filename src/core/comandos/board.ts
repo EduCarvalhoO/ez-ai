@@ -20,6 +20,8 @@ import {
   validarPadrao,
 } from '../conectores/boards.js';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
+import { FERRAMENTA_DE_VINCULO_DO_AZURE_DEVOPS } from '../policy/guarda-de-ferramentas.js';
+import { manterArranque } from './arranque-do-projeto.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
 
@@ -162,11 +164,19 @@ export async function conectarBoard(ctx: Contexto, o: OpcoesDeConexao): Promise<
   await ctx.arquivos.gravar(ARQUIVO_DE_PERMISSOES, serializar(config.valor));
   await ctx.arquivos.gravar(ARQUIVO_MCP, serializar(mcp.valor));
   await ctx.arquivos.gravar(CAMINHO_DA_CONEXAO, serializar(c));
+  // Azure DevOps: o bloqueio de "desvincular" é da guarda (hook PreToolUse confere o parâmetro `action`).
+  const hook = c.board === 'azure-devops' ? await manterArranque(ctx) : [];
   return {
     code: 0,
     output: [
       ...resumo,
       `Gravei ${CAMINHO_DA_CONEXAO}, ${ARQUIVO_MCP} e ${ARQUIVO_DE_PERMISSOES}.`,
+      ...hook,
+      ...(c.board === 'azure-devops'
+        ? [
+            'Desvincular itens fica bloqueado pela guarda (rode `ezproof install` se o hook ainda não estiver no projeto).',
+          ]
+        : []),
       c.board === 'jira'
         ? 'Próximo passo: abra /mcp no Claude Code e faça o login da Atlassian (OAuth).'
         : c.tokenEnv
@@ -211,6 +221,13 @@ export async function statusDoBoard(ctx: Contexto): Promise<ResultadoDoComando> 
       const tem = Array.isArray(p[chave]) ? (p[chave] as unknown[]) : [];
       if (quer[chave].some((r) => !tem.includes(r))) avisos.push(`faltam regras "${chave}" do board no settings.json.`);
     }
+  }
+  if (
+    conexao.board === 'azure-devops' &&
+    config.ok &&
+    !JSON.stringify(config.valor.hooks ?? {}).includes(FERRAMENTA_DE_VINCULO_DO_AZURE_DEVOPS)
+  ) {
+    avisos.push('a guarda que bloqueia desvincular itens não está no settings.json (rode `ezproof install`).');
   }
   let rascunhos = 0;
   try {

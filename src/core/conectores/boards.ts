@@ -27,7 +27,7 @@ export interface FerramentasDoBoard {
 
 // Nomes conferidos no pacote `@azure-devops/mcp@2.11.1` (domínio `work-items`): a partir da 2.x as ferramentas são
 // consolidadas e a operação vai no parâmetro `action`. Por isso "desvincular item" NÃO tem nome próprio: é uma ação de
-// `wit_work_item_link_write` e, por nome, só dá para PERGUNTAR (não bloquear). `wit_backlog` pergunta porque tem `reorder`.
+// `wit_work_item_link_write`: por nome só dá para PERGUNTAR; o bloqueio de `unlink` é da guarda (guarda-de-ferramentas.ts). `wit_backlog` pergunta porque tem `reorder`.
 const AZURE: FerramentasDoBoard = {
   leitura: ['wit_work_item', 'wit_query', 'wit_work_item_attachment'],
   escrita: [

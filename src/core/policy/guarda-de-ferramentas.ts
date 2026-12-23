@@ -61,16 +61,39 @@ const RAZAO_PROTEGIDO =
   'arquivo de governança do EZProof: só a pessoa muda (na mão ou pela CLI); a IA não edita por aqui';
 const LIMITE_DO_COMANDO = 64 * 1024;
 
-const REGRAS_FIXAS: PolicyDeMcp = FERRAMENTAS_QUE_ESCREVEM.map((tool) => ({
-  id: ID_PROTEGIDO,
-  effect: 'deny' as const,
-  tool,
-  param: tool === 'NotebookEdit' ? 'notebook_path' : 'file_path',
-  patterns: ARQUIVOS_PROTEGIDOS.flatMap((p) => [p, `*/${p}`]),
-  except: [],
-  matchMissing: false,
-  reason: RAZAO_PROTEGIDO,
-}));
+/**
+ * Ferramenta do servidor MCP do Azure DevOps (2.x, ADR-0064) que desvincula itens: a operação vai no parâmetro `action`,
+ * então o bloqueio por nome não serve e a guarda confere o parâmetro. Só vale quando o board está conectado (o nome do
+ * servidor é o que `ezproof board connect` grava).
+ */
+export const FERRAMENTA_DE_VINCULO_DO_AZURE_DEVOPS = 'mcp__ezproof-azure-devops__wit_work_item_link_write';
+
+const REGRAS_DE_BOARD: PolicyDeMcp = [
+  {
+    id: 'ezproof-board-nao-desvincula',
+    effect: 'deny',
+    tool: FERRAMENTA_DE_VINCULO_DO_AZURE_DEVOPS,
+    param: 'action',
+    patterns: ['unlink'],
+    except: [],
+    matchMissing: false,
+    reason: 'desvincular itens do board é decisão de pessoa: faça pelo Azure DevOps',
+  },
+];
+
+const REGRAS_FIXAS: PolicyDeMcp = [
+  ...FERRAMENTAS_QUE_ESCREVEM.map((tool) => ({
+    id: ID_PROTEGIDO,
+    effect: 'deny' as const,
+    tool,
+    param: tool === 'NotebookEdit' ? 'notebook_path' : 'file_path',
+    patterns: ARQUIVOS_PROTEGIDOS.flatMap((p) => [p, `*/${p}`]),
+    except: [],
+    matchMissing: false,
+    reason: RAZAO_PROTEGIDO,
+  })),
+  ...REGRAS_DE_BOARD,
+];
 
 const regraSintetica = (id: string, tool: string, param: string, reason: string): RegraDeMcp => ({
   id,
