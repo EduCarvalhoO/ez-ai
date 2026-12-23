@@ -18,7 +18,13 @@ export async function init(ctx: Contexto, opcoes: OpcoesDeInit): Promise<Resulta
     return { code: 1, output: [], erros: [`ambiente "${desconhecido}" desconhecido; use: ${AMBIENTES.join(', ')}.`] };
   }
   if (await ctx.arquivos.existe(CAMINHO_DA_CONFIGURACAO)) {
-    return { code: 1, output: [], erros: [`${CAMINHO_DA_CONFIGURACAO} já existe; o init não sobrescreve.`] };
+    return {
+      code: 1,
+      output: [],
+      erros: [
+        '.harness/ezproof.yaml já existe; o init não sobrescreve. O projeto já foi iniciado: rode "ezproof doctor" para conferir ou "ezproof plan" para ver o próximo passo.',
+      ],
+    };
   }
   const config = {
     configVersion: 0,
