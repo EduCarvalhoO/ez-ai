@@ -37,6 +37,20 @@ export interface Contexto extends ContextoDeAuditoria {
    * git: a CLI fornece. Ausente = só vale `--changed`.
    */
   readonly arquivosAlterados?: (base?: string) => Promise<readonly string[]>;
+  /**
+   * Conferência da lista de pacotes aprovados pelo hub da empresa (ADR-0065). Só existe quando o projeto tem hub com
+   * servidor e o pacote de empresa está instalado; devolve os motivos de recusa (vazio = pode instalar). Sem ele, nada muda.
+   */
+  readonly conferirPacotesDaEmpresa?: (pacotes: readonly PacoteParaConferir[]) => Promise<readonly string[]>;
+}
+
+/** O que o `apply` está prestes a gravar de um pacote que vem de repositório (hash = o do lockfile, `sha256:<hex>`). */
+export interface PacoteParaConferir {
+  readonly name: string;
+  readonly version: string;
+  readonly hash: string;
+  /** Commit exato que o `apply` baixou (a aprovação amarra commit e hash). */
+  readonly commit?: string;
 }
 
 /**

@@ -311,6 +311,8 @@ interface Acao {
   /** Arquivos instalados editados à mão, a guardar antes de sobrescrever. */
   readonly copiar: string[];
   readonly mudou: boolean;
+  /** O conteúdo que vai valer (disco ou projeção) difere do que está em disco: confere com o hub (ADR-0065). */
+  readonly conferir: boolean;
   readonly projecao: PlanoDeProjecao;
 }
 
@@ -562,6 +564,10 @@ async function preparar(
       }
       const mudou =
         !t || t.hash !== lido.hash || t.commit !== lido.commit || instalado.editado || instalado.arquivos.size === 0;
+      // `mudou` olha o lockfile, que um `git pull` pode ter trazido já com a versão nova: o que vale para a conferência é o
+      // conteúdo em disco contra o que vai ser projetado.
+      const hashEmDisco = hashDoConteudo(arquivosParaHash(instalado.arquivos));
+      const conferir = mudou || !hashEmDisco.ok || hashEmDisco.valor !== lido.hash;
       const linhas: string[] = [];
       if (!t) linhas.push(`+ ${e(p.name)}@${e(travado.version)}  instalar`);
       else if (!mudou) linhas.push(`= ${e(p.name)}@${e(travado.version)}  inalterado`);
@@ -597,7 +603,7 @@ async function preparar(
         continue;
       }
       linhas.push(...projecao.linhas, ...linhasDoScan);
-      acoes.push({ travado, arquivos: lido.arquivos, linhas, copiar, mudou, projecao });
+      acoes.push({ travado, arquivos: lido.arquivos, linhas, copiar, mudou, conferir, projecao });
     } catch (erro: unknown) {
       erros.push(e(erro instanceof Error ? erro.message : String(erro)));
     }
@@ -653,7 +659,26 @@ function instalar(ctx: Contexto, comando: 'apply' | 'update', opcoes: OpcoesDeIn
     // Tudo é verificado antes de gravar qualquer coisa: um erro em um pacote não deixa os outros pela metade.
     const { acoes, remocoes, erros } = await preparar(ctx, config, lock, opcoes, comando === 'update');
     if (erros.length > 0) return { code: 1, output: [], erros };
-    const saida = acoes.flatMap((a) => a.linhas);
+    // Empresa com hub (ADR-0065): só entra o que o gestor aprovou no painel, com o mesmo hash. Vale para o que vai ser
+    // gravado agora (pacote novo ou mudado) e só para origem de repositório; pacote local passa pela revisão do próprio PR.
+    let avisosDeAprovacao: string[] = [];
+    if (ctx.conferirPacotesDaEmpresa !== undefined) {
+      const aGravar = acoes
+        .filter((a) => a.conferir && a.travado.source.type === 'github')
+        .map((a) => ({
+          name: a.travado.name,
+          version: a.travado.version,
+          hash: a.travado.hash,
+          ...(a.travado.commit ? { commit: a.travado.commit } : {}),
+        }));
+      if (aGravar.length > 0) {
+        const recusas = await ctx.conferirPacotesDaEmpresa(aGravar);
+        // `--dry-run` não grava nada: a recusa vira aviso e o diff continua aparecendo.
+        if (recusas.length > 0 && !opcoes.dryRun) return { code: 1, output: [], erros: [...recusas] };
+        avisosDeAprovacao = recusas.map((m) => `aviso  ${m}`);
+      }
+    }
+    const saida = [...avisosDeAprovacao, ...acoes.flatMap((a) => a.linhas)];
     for (const r of remocoes)
       saida.push(`- ${e(r.travado.name)}  remover (saiu da configuração)`, ...r.projecao.linhas);
     if (saida.length === 0) saida.push('Nada a fazer.');

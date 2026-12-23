@@ -59,7 +59,7 @@
 | [guias/guia-do-aprovador.md](guias/guia-do-aprovador.md) | Como aprovar PR com aprovação própria: review no SHA da head, dois aprovadores, token de escopo mínimo e chamada do job |
 | [guias/runbook-langfuse.md](guias/runbook-langfuse.md) | Como subir o Langfuse self-host com Docker Compose (`ops/langfuse/`), ligar o `export` e operar |
 | [guias/runbook-assinatura.md](guias/runbook-assinatura.md) | Como publicar pacote assinado, gerar o SBOM do harness e renovar a raiz de confiança do Sigstore |
-| [guias/pacotes-da-empresa.md](guias/pacotes-da-empresa.md) | Como a empresa cria, assina (Sigstore público, privado ou chave), publica e instala pacotes próprios; GHES, espelho e catálogo |
+| [guias/pacotes-da-empresa.md](guias/pacotes-da-empresa.md) | Como a empresa cria, assina (Sigstore público, privado ou chave), publica e instala pacotes próprios; GHES, espelho, catálogo e aprovação pelo painel (`package submit`) |
 | [modelos/release-assinada.yml](modelos/release-assinada.yml) | Modelo de workflow de release: assina o hash do pacote (Sigstore) e, para o harness, SBOM + provenance (não ativo) |
 | [modelos/aprovacao.yml](modelos/aprovacao.yml) | Modelo do workflow do job de servidor e do ruleset ([modelos/ruleset.json](modelos/ruleset.json)) para copiar num projeto |
 | [specs/auditoria-e-evidencias.md](specs/auditoria-e-evidencias.md) | Evento de auditoria v0: envelope, tipos, evidência, consumo, encadeamento, aprovação própria e recusa de segredo |

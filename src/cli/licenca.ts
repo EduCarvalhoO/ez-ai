@@ -257,7 +257,8 @@ export function recursoExigido(a: Argumentos): Recurso | undefined {
       return a.sign && sub !== 'verify' ? 'relatorio-assinado' : undefined;
     case 'package':
       // Compartilhar pacote na empresa: assinar com a chave da empresa (ADR-0054). Criar, conferir e usar é grátis.
-      return sub === 'sign' ? 'pacotes-da-empresa' : undefined;
+      // Enviar para a fila de aprovação do hub (ADR-0065) é recurso do hub.
+      return sub === 'sign' ? 'pacotes-da-empresa' : sub === 'submit' ? 'hub' : undefined;
     case 'add':
       return a.posicionais.some(ehPacoteDeConformidade) ? 'pacotes-de-conformidade' : undefined;
     case 'setup':
