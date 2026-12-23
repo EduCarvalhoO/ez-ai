@@ -219,6 +219,7 @@ const AJUDA = [
   '- "quanto gastamos?" -> ez_custo',
   '- "criei a skill X e quero pôr nos pacotes da empresa" -> ez_pacote_adicionar (ou ez_pacote_criar se não houver pacote), depois ez_pacote_conferir, depois mostre ez_pacote_guia { topic: publish }',
   '- "como configuro/publico pacotes, assinatura, GitHub Enterprise?" -> ez_pacote_guia',
+  '- "aprenda o padrão do board" / "preencha a tarefa no padrão da empresa" -> ez_board_status (há board conectado?), ez_board_padrao_perguntas, faça as perguntas à pessoa, leia 1 ou 2 itens de exemplo do board (só leitura) e salve com ez_board_padrao_salvar (rascunho; quem publica é o Gestor). Conectar o board é só da pessoa: `ezproof board connect`',
   '- "aprove o plano" / "aprove a entrega" -> ez_aprovar { item, step: G1 ou G3 }: a pessoa vê um diálogo e clica; sem clique nada é gravado',
   'Só na CLI (exigem pessoa): add, remove, apply, update, export, import, audit repair e a decisão depois de uma escala.',
   'Os portões continuam valendo: a ferramenta recusa o que o comando recusaria.',

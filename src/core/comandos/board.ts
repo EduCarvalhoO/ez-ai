@@ -90,11 +90,37 @@ function mesclarPermissoes(
   return undefined;
 }
 
+/**
+ * Reconexão: tira a entrada que nós mesmos geramos para a conexão anterior (nunca uma editada à mão) e, se o board mudou,
+ * as regras de permissão do board antigo. Assim trocar de board ou de credencial não deixa servidor nem regra órfãos.
+ */
+function tirarConexaoAnterior(mcp: Objeto, config: Objeto, antes: Conexao, depois: Conexao): void {
+  const nome = SERVIDOR_POR_BOARD[antes.board];
+  if (ehObjeto(mcp.mcpServers) && nome in mcp.mcpServers) {
+    const atual = JSON.stringify(mcp.mcpServers[nome]);
+    if ([false, true].some((w) => atual === JSON.stringify(servidorMcpDoBoard(antes, w)))) {
+      const { [nome]: _removido, ...resto } = mcp.mcpServers;
+      mcp.mcpServers = resto;
+    }
+  }
+  if (antes.board === depois.board || !ehObjeto(config.permissions)) return;
+  const prefixo = `mcp__${nome}__`;
+  const permissoes: Objeto = { ...config.permissions };
+  for (const chave of ['allow', 'ask', 'deny']) {
+    const lista = permissoes[chave];
+    if (Array.isArray(lista))
+      permissoes[chave] = lista.filter((x) => !(typeof x === 'string' && x.startsWith(prefixo)));
+  }
+  config.permissions = permissoes;
+}
+
 export interface OpcoesDeConexao {
   readonly board: string;
   readonly organization: string;
   readonly project?: string;
   readonly tokenEnv?: string;
+  /** Windows nativo: o servidor local do Azure DevOps sobe com `cmd /c npx`. Só a CLI sabe o sistema. */
+  readonly windows?: boolean;
   readonly dryRun: boolean;
 }
 
@@ -117,8 +143,10 @@ export async function conectarBoard(ctx: Contexto, o: OpcoesDeConexao): Promise<
   const config = await lerObjetoJson(ctx, ARQUIVO_DE_PERMISSOES);
   if (!mcp.ok) return falha(mcp.erro);
   if (!config.ok) return falha(config.erro);
+  const anterior = await conexaoDoProjeto(ctx);
+  if (anterior.ok) tirarConexaoAnterior(mcp.valor, config.valor, anterior.conexao, c);
   const problema =
-    mesclarServidor(mcp.valor, SERVIDOR_POR_BOARD[c.board], servidorMcpDoBoard(c)) ??
+    mesclarServidor(mcp.valor, SERVIDOR_POR_BOARD[c.board], servidorMcpDoBoard(c, o.windows === true)) ??
     mesclarPermissoes(config.valor, permissoesDoBoard(c.board));
   if (problema) return falha(problema);
   const f = FERRAMENTAS_POR_BOARD[c.board];
@@ -130,9 +158,10 @@ export async function conectarBoard(ctx: Contexto, o: OpcoesDeConexao): Promise<
       : 'Credencial: login do próprio dev no board (nada guardado no projeto).',
   ];
   if (o.dryRun) return { code: 0, output: ['(simulação, nada gravado)', ...resumo], erros: [] };
-  await ctx.arquivos.gravar(CAMINHO_DA_CONEXAO, serializar(c));
-  await ctx.arquivos.gravar(ARQUIVO_MCP, serializar(mcp.valor));
+  // Ordem de falha fechada: primeiro as regras (ask/deny), depois o servidor, por último o registro da conexão.
   await ctx.arquivos.gravar(ARQUIVO_DE_PERMISSOES, serializar(config.valor));
+  await ctx.arquivos.gravar(ARQUIVO_MCP, serializar(mcp.valor));
+  await ctx.arquivos.gravar(CAMINHO_DA_CONEXAO, serializar(c));
   return {
     code: 0,
     output: [
@@ -160,21 +189,45 @@ export async function statusDoBoard(ctx: Contexto): Promise<ResultadoDoComando> 
   const c = await conexaoDoProjeto(ctx);
   if (!c.ok) return falha(c.erro);
   const { conexao } = c;
+  const avisos: string[] = [];
   const mcp = await lerObjetoJson(ctx, ARQUIVO_MCP);
-  const servidor =
-    mcp.ok && ehObjeto(mcp.valor.mcpServers) ? mcp.valor.mcpServers[SERVIDOR_POR_BOARD[conexao.board]] : undefined;
-  const rascunhos = (await ctx.arquivos.listar(PASTA_DO_RASCUNHO).catch(() => [])).filter(
-    (p) => p.endsWith('/padrao.json') || p.endsWith('padrao.json'),
-  );
+  const config = await lerObjetoJson(ctx, ARQUIVO_DE_PERMISSOES);
+  const nome = SERVIDOR_POR_BOARD[conexao.board];
+  if (!mcp.ok) avisos.push(mcp.erro);
+  else {
+    const atual = ehObjeto(mcp.valor.mcpServers) ? mcp.valor.mcpServers[nome] : undefined;
+    const texto = JSON.stringify(atual);
+    if (atual === undefined)
+      avisos.push('o servidor MCP do board não está no .mcp.json (rode `ezproof board connect` de novo).');
+    else if (![false, true].some((w) => texto === JSON.stringify(servidorMcpDoBoard(conexao, w)))) {
+      avisos.push('o servidor do board no .mcp.json foi alterado à mão e difere do oficial.');
+    }
+  }
+  if (!config.ok) avisos.push(config.erro);
+  else {
+    const p = ehObjeto(config.valor.permissions) ? config.valor.permissions : {};
+    const quer = permissoesDoBoard(conexao.board);
+    for (const chave of ['ask', 'deny'] as const) {
+      const tem = Array.isArray(p[chave]) ? (p[chave] as unknown[]) : [];
+      if (quer[chave].some((r) => !tem.includes(r))) avisos.push(`faltam regras "${chave}" do board no settings.json.`);
+    }
+  }
+  let rascunhos = 0;
+  try {
+    rascunhos = (await ctx.arquivos.listar(PASTA_DO_RASCUNHO)).filter((x) => x.endsWith('padrao.json')).length;
+  } catch (erro: unknown) {
+    const codigo = typeof erro === 'object' && erro !== null && 'code' in erro ? erro.code : undefined;
+    if (codigo !== 'ENOENT' && codigo !== 'ENOTDIR') avisos.push('não consegui ler a pasta dos rascunhos de padrão.');
+  }
   return {
-    code: 0,
+    code: avisos.length > 0 ? 1 : 0,
     output: [
       `Board: ${conexao.board} (${e(conexao.organization)}${conexao.project ? `, projeto ${e(conexao.project)}` : ''}).`,
-      `Servidor MCP no .mcp.json: ${servidor ? 'sim' : 'NÃO (rode `ezproof board connect` de novo)'}.`,
       `Credencial: ${conexao.tokenEnv ? `variável ${conexao.tokenEnv}` : 'login do próprio dev'}.`,
-      `Rascunhos de padrão: ${rascunhos.length}${rascunhos.length > 0 ? ' (publicar: `ezproof package add` e o Gestor aprova)' : ''}.`,
-    ],
-    erros: [],
+      `Rascunhos de padrão: ${rascunhos}${rascunhos > 0 ? ` (em ${PASTA_DO_RASCUNHO}/; publicar: \`ezproof package add\` e o Gestor aprova)` : ''}.`,
+      avisos.length === 0 ? 'Conexão conferida: servidor e regras de permissão estão como o EZProof gera.' : '',
+    ].filter(Boolean),
+    erros: avisos.map((x) => `aviso: ${x}`),
   };
 }
 
@@ -198,7 +251,10 @@ export async function salvarPadraoDoBoard(ctx: Contexto, texto: string, dryRun: 
   }
   const pasta = `${PASTA_DO_RASCUNHO}/${padrao.name}`;
   if (dryRun) return { code: 0, output: ['(simulação, nada gravado)', `Rascunho iria para ${pasta}/`], erros: [] };
-  await ctx.arquivos.gravar(`${pasta}/SKILL.md`, skillDoPadrao(padrao));
+  // Não sobrescreve rascunho existente (o Gestor pode já ter revisado o texto): criação exclusiva.
+  if (!(await ctx.arquivos.criarExclusivo(`${pasta}/SKILL.md`, skillDoPadrao(padrao)))) {
+    return falha(`já existe um rascunho em ${pasta}/; apague a pasta ou use outro "name" no padrão.`);
+  }
   await ctx.arquivos.gravar(`${pasta}/padrao.json`, serializar(padrao));
   return {
     code: 0,

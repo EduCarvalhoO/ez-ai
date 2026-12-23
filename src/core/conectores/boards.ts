@@ -3,12 +3,15 @@
 // "padrão da empresa" que vira rascunho de pacote. Nada aqui lê rede, arquivo ou segredo: o segredo fica com o dev
 // (login do board ou variável de ambiente) e o EZProof só guarda o NOME da variável.
 
+import { pareceSegredo } from '../auditoria/segredos.js';
+import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
 
 export const BOARDS = ['azure-devops', 'jira'] as const;
 export type NomeDoBoard = (typeof BOARDS)[number];
 export const CAMINHO_DA_CONEXAO = '.harness/board.json';
-export const PASTA_DO_RASCUNHO = '.harness/board/rascunho';
+/** Pasta visível (o `package add` recusa pasta oculta): o Gestor a usa como origem do pacote. Sem segredo, pode ir ao Git. */
+export const PASTA_DO_RASCUNHO = 'padrao-do-board';
 
 /** Versão fixa do servidor local oficial do Azure DevOps (o remoto ainda é preview e não serve o Claude Code). */
 export const VERSAO_DO_MCP_AZURE_DEVOPS = '2.11.1';
@@ -22,32 +25,20 @@ export interface FerramentasDoBoard {
   readonly bloqueadas: readonly string[];
 }
 
+// Nomes conferidos no pacote `@azure-devops/mcp@2.11.1` (domínio `work-items`): a partir da 2.x as ferramentas são
+// consolidadas e a operação vai no parâmetro `action`. Por isso "desvincular item" NÃO tem nome próprio: é uma ação de
+// `wit_work_item_link_write` e, por nome, só dá para PERGUNTAR (não bloquear). `wit_backlog` pergunta porque tem `reorder`.
 const AZURE: FerramentasDoBoard = {
-  leitura: [
-    'wit_my_work_items',
-    'wit_get_work_item',
-    'wit_get_work_items_batch_by_ids',
-    'wit_list_work_item_comments',
-    'wit_list_work_item_revisions',
-    'wit_get_work_items_for_iteration',
-    'wit_get_work_item_type',
-    'wit_get_query',
-    'wit_get_query_results_by_id',
-    'wit_list_backlogs',
-    'wit_list_backlog_work_items',
-    'search_workitem',
-  ],
+  leitura: ['wit_work_item', 'wit_query', 'wit_work_item_attachment'],
   escrita: [
-    'wit_add_work_item_comment',
-    'wit_update_work_item',
-    'wit_create_work_item',
-    'wit_update_work_items_batch',
-    'wit_work_items_link',
-    'wit_add_child_work_items',
-    'wit_link_work_item_to_pull_request',
-    'wit_add_artifact_link',
+    'wit_work_item_write',
+    'wit_work_item_comment_write',
+    'wit_work_item_link_write',
+    'wit_work_item_attachment_upload',
+    'wit_work_item_attachment_link',
+    'wit_backlog',
   ],
-  bloqueadas: ['wit_work_item_unlink'],
+  bloqueadas: [],
 };
 
 const JIRA: FerramentasDoBoard = {
@@ -117,7 +108,7 @@ export interface Conexao {
 const ORG_AZURE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,48}[A-Za-z0-9])?$/;
 const SITE_JIRA = /^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.atlassian\.net\/?$/i;
 const NOME_DE_VARIAVEL = /^[A-Z][A-Z0-9_]{0,63}$/;
-const PROJETO = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,79}$/u;
+const PROJETO = /^[\p{L}\p{N}][\p{L}\p{N} ._()&-]{0,79}$/u;
 
 export function ehBoard(v: string): v is NomeDoBoard {
   return (BOARDS as readonly string[]).includes(v);
@@ -142,7 +133,10 @@ export function montarConexao(p: PedidoDeConexao): { ok: true; conexao: Conexao 
   }
   if (p.project !== undefined && !PROJETO.test(p.project))
     erros.push('projeto: de 1 a 80 caracteres, sem símbolos especiais.');
-  if (p.tokenEnv !== undefined && !NOME_DE_VARIAVEL.test(p.tokenEnv)) {
+  if (p.board === 'jira' && p.tokenEnv !== undefined) {
+    erros.push('Jira: o login é OAuth feito no Claude Code (/mcp); --token-env vale só para Azure DevOps.');
+  }
+  if (p.tokenEnv !== undefined && (!NOME_DE_VARIAVEL.test(p.tokenEnv) || pareceSegredo(p.tokenEnv) !== undefined)) {
     erros.push('token: informe só o NOME da variável de ambiente (ex.: ADO_MCP_TOKEN), nunca o valor.');
   }
   if (erros.length > 0) return { ok: false, erros };
@@ -162,12 +156,9 @@ const CAMPOS_DA_CONEXAO = ['boardVersion', 'board', 'organization', 'project', '
 
 /** Lê `.harness/board.json`: só campos conhecidos, mesma validação do `connect`. */
 export function lerConexao(texto: string): { ok: true; conexao: Conexao } | { ok: false; erros: string[] } {
-  let bruto: unknown;
-  try {
-    bruto = JSON.parse(texto);
-  } catch {
-    return { ok: false, erros: ['board.json não é um JSON válido.'] };
-  }
+  const lido = lerJsonSeguro(texto, { bytes: 16 * 1024, profundidade: 4 });
+  if (!lido.ok) return { ok: false, erros: ['board.json não é um JSON válido.'] };
+  const bruto: unknown = lido.valor;
   if (typeof bruto !== 'object' || bruto === null || Array.isArray(bruto)) {
     return { ok: false, erros: ['board.json deve ser um objeto.'] };
   }
@@ -203,21 +194,23 @@ export interface ServidorMcp {
  * Entrada do `.mcp.json`. Azure DevOps: servidor local oficial com versão fixa, só o domínio de work items, login do
  * próprio dev (ou token por `${VAR}`). Jira: servidor remoto oficial (OAuth 2.1 feito pelo Claude Code, `/mcp`).
  */
-export function servidorMcpDoBoard(c: Conexao): ServidorMcp {
+export function servidorMcpDoBoard(c: Conexao, windows = false): ServidorMcp {
   if (c.board === 'jira') return { type: 'http', url: 'https://mcp.atlassian.com/v2/mcp' };
   // `pat`: o servidor lê PERSONAL_ACCESS_TOKEN (base64 de "email:pat"); sem token = login interativo da Microsoft.
   const autenticacao = c.tokenEnv ? ['--authentication', 'pat'] : [];
+  const pacote = [
+    '-y',
+    `@azure-devops/mcp@${VERSAO_DO_MCP_AZURE_DEVOPS}`,
+    c.organization,
+    '-d',
+    'work-items',
+    ...autenticacao,
+  ];
+  // Windows nativo: o Claude Code precisa de `cmd /c` para iniciar `npx` como servidor stdio.
   return {
     type: 'stdio',
-    command: 'npx',
-    args: [
-      '-y',
-      `@azure-devops/mcp@${VERSAO_DO_MCP_AZURE_DEVOPS}`,
-      c.organization,
-      '-d',
-      'work-items',
-      ...autenticacao,
-    ],
+    command: windows ? 'cmd' : 'npx',
+    args: windows ? ['/c', 'npx', ...pacote] : pacote,
     ...(c.tokenEnv ? { env: { PERSONAL_ACCESS_TOKEN: `\${${c.tokenEnv}}` } } : {}),
   };
 }
@@ -270,7 +263,22 @@ const TEXTO_LIVRE = 400;
 const TEM_SEGREDO = /(?:token|secret|senha|password|api[-_ ]?key|bearer\s+\S{8,})\s*[:=]/i;
 
 const limpo = (v: unknown, max: number): string | undefined =>
-  typeof v === 'string' && v.trim().length > 0 && v.length <= max && escaparInvisiveis(v) === v ? v.trim() : undefined;
+  typeof v === 'string' &&
+  v.trim().length > 0 &&
+  v.length <= max &&
+  !/[\r\n\t]/.test(v) &&
+  escaparInvisiveis(v) === v &&
+  pareceSegredo(v) === undefined &&
+  !TEM_SEGREDO.test(v)
+    ? v.trim()
+    : undefined;
+
+/** Nome de tipo ou de campo: sem Markdown nem quebra de linha. */
+const NOME_CURTO = /^[\p{L}\p{N}][\p{L}\p{N} ._()/-]{0,79}$/u;
+const nomeCurto = (v: unknown): string | undefined => {
+  const s = limpo(v, 80);
+  return s !== undefined && NOME_CURTO.test(s) ? s : undefined;
+};
 
 /** Valida o padrão que o agente reuniu com o dev. Recusa texto que pareça segredo: o padrão vai para um pacote. */
 export function validarPadrao(bruto: unknown): { ok: true; padrao: Padrao } | { ok: false; erros: string[] } {
@@ -288,7 +296,7 @@ export function validarPadrao(bruto: unknown): { ok: true; padrao: Padrao } | { 
   const tipos: TipoDoPadrao[] = [];
   tiposBrutos.slice(0, 30).forEach((t, i) => {
     const tt = typeof t === 'object' && t !== null ? (t as Record<string, unknown>) : {};
-    const tipo = limpo(tt.type, 80);
+    const tipo = nomeCurto(tt.type);
     const campos = Array.isArray(tt.fields) ? tt.fields : [];
     if (!tipo || campos.length === 0 || campos.length > 60) {
       erros.push(`/types/${i}: informe "type" e de 1 a 60 campos.`);
@@ -297,11 +305,13 @@ export function validarPadrao(bruto: unknown): { ok: true; padrao: Padrao } | { 
     const lista: CampoDoPadrao[] = [];
     campos.slice(0, 60).forEach((c, j) => {
       const cc = typeof c === 'object' && c !== null ? (c as Record<string, unknown>) : {};
-      const campo = limpo(cc.name, 80);
+      const campo = nomeCurto(cc.name);
       const regra = limpo(cc.rule, TEXTO_LIVRE);
       const exemplo = cc.example === undefined ? undefined : limpo(cc.example, TEXTO_LIVRE);
       if (!campo || !regra || typeof cc.required !== 'boolean' || (cc.example !== undefined && !exemplo)) {
-        erros.push(`/types/${i}/fields/${j}: "name", "rule" e "required" (verdadeiro/falso) são obrigatórios.`);
+        erros.push(
+          `/types/${i}/fields/${j}: "name", "rule" e "required" (verdadeiro/falso) são obrigatórios; uma linha só, sem Markdown e sem segredo.`,
+        );
         return;
       }
       if (TEM_SEGREDO.test(regra) || (exemplo !== undefined && TEM_SEGREDO.test(exemplo))) {
@@ -314,12 +324,16 @@ export function validarPadrao(bruto: unknown): { ok: true; padrao: Padrao } | { 
     });
     tipos.push({ type: tipo, fields: lista });
   });
-  const notas = Array.isArray(o.notes) ? o.notes : [];
-  const observacoes = notas
-    .map((n) => limpo(n, TEXTO_LIVRE))
-    .filter((n): n is string => n !== undefined)
-    .slice(0, 20);
-  if (observacoes.some((n) => TEM_SEGREDO.test(n))) erros.push('/notes: o texto parece conter segredo.');
+  if (o.notes !== undefined && (!Array.isArray(o.notes) || o.notes.length > 20))
+    erros.push('/notes: lista de até 20 textos.');
+  const observacoes: string[] = [];
+  (Array.isArray(o.notes) ? o.notes.slice(0, 20) : []).forEach((n, i) => {
+    const l = limpo(n, TEXTO_LIVRE);
+    if (l === undefined) erros.push(`/notes/${i}: uma linha de até ${TEXTO_LIVRE} caracteres, sem segredo.`);
+    else observacoes.push(l);
+  });
+  const conhecidos = ['board', 'name', 'types', 'notes'];
+  for (const k of Object.keys(o)) if (!conhecidos.includes(k)) erros.push(`/${k}: campo desconhecido`);
   if (erros.length > 0 || !board || !nome) return { ok: false, erros };
   return {
     ok: true,
