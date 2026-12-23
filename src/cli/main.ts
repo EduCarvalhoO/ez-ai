@@ -842,7 +842,20 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
     case 'usage':
       return gravarConsumoDoTranscript(ctx, a.posicionais[0], a.output, a.dryRun);
     case 'profile':
-      return a.posicionais[0] === 'check' ? conferirFichaDoProjeto(ctx) : gerarFicha(ctx, { dryRun: a.dryRun });
+      if (a.posicionais[0] === 'check') return conferirFichaDoProjeto(ctx);
+      if (a.posicionais[0] !== undefined && a.posicionais[0] !== 'ask')
+        return Promise.resolve({
+          code: 1,
+          output: [],
+          erros: ['uso: ezproof profile [check | ask] [--scale <txt> ...]'],
+        });
+      return gerarFicha(ctx, {
+        dryRun: a.dryRun,
+        respostas: a.respostasDaFicha,
+        interativo: a.posicionais[0] === 'ask',
+        perguntar:
+          deps.perguntarNoTerminal === undefined ? perguntarNoTerminalReal() : (deps.perguntarNoTerminal ?? undefined),
+      });
     case 'mcp':
       return Promise.resolve({ code: 1, output: [], erros: ['uso: ezproof mcp serve'] });
     case 'setup':

@@ -44,6 +44,12 @@ npx ezproof workflow status f-soma
 ```
 Gates (portões) G1 e G3 são **seus**; só passam com `verificado`. Desde a Sprint 30 (ADR-0048), pela CLI eles só funcionam em terminal interativo e pedem que você digite o nome do item (`f-soma`); agente, script e CI são recusados e nada é gravado. Na IDE, aprove pelo clique (ADR-0045). Reprovou: use `falhou` e o comando diz para onde voltar.
 
+**Ajuda dentro da CLI:** `npx ezproof` sem argumentos mostra o essencial; `ezproof help --all` lista tudo; `ezproof <comando> --help` explica um comando. Se você digitar um comando errado (por exemplo `delete`), a CLI sugere o certo (`remove`). Os resultados do workflow aceitam português (`verificado`, `falhou`) e os erros dizem o que faltou e o próximo passo. O `doctor` termina com um resumo (quantos pontos pedem ação), e o `list` traz uma legenda.
+
+**Ficha do projeto sem editar JSON:** `npx ezproof profile` detecta as stacks; `npx ezproof profile ask` pergunta no terminal o que o código não responde (escala, desempenho, disponibilidade, arquitetura; Enter pula). Sem terminal (CI, agente), passe as respostas por flags: `ezproof profile --scale "..." --performance "..." --availability "..." --architecture "..."`. Confira com `ezproof profile check`.
+
+**Atualizar a beta:** `npm i ezproof@beta` na pasta do projeto, depois `npx ezproof doctor`. A configuração, o lockfile, o log de auditoria e as pastas de evidência anteriores continuam válidos (testado da beta.0 para a beta.1). Notas: docs/guias/notas-da-versao-beta-1.md.
+
 **Dúvida sobre G1/G3 ou o que espera por você:** `npx ezproof explain gates` explica as etapas E0-E5 e os portões G0-G3; `npx ezproof workflow pending` lista os itens que aguardam sua aprovação, com o comando exato.
 
 **Modos leve, médio e complexo:** o agente sugere o modo conforme o tamanho da tarefa e você decide (ADR-0043). Tarefa pequena não precisa do rito completo.
