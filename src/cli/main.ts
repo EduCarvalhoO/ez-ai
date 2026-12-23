@@ -252,12 +252,13 @@ export async function main(
     saidas.stdout(AJUDA_CURTA);
     return 0;
   }
-  if (primeiro === 'help' || (args.length === 1 && (primeiro === '--help' || primeiro === '-h'))) {
-    if (args.includes('--all')) {
+  if (primeiro === 'help' || primeiro === '--help' || primeiro === '-h') {
+    const resto = args.slice(1);
+    if (resto.includes('--all')) {
       saidas.stdout(USO);
       return 0;
     }
-    const alvo = args[1];
+    const alvo = resto.find((x) => !x.startsWith('-')) ?? resto[0];
     const doComando = alvo === undefined ? undefined : ajudaDoComando(alvo);
     if (alvo !== undefined && doComando === undefined) {
       saidas.stderr(mensagemComandoDesconhecido(alvo));
@@ -266,7 +267,11 @@ export async function main(
     saidas.stdout(doComando ?? AJUDA_CURTA);
     return 0;
   }
-  if (primeiro !== undefined && (args.includes('--help') || args.includes('-h'))) {
+  // `<comando> --help`: só no fim da linha ou logo depois do comando (em outras posições pode ser valor de opção).
+  if (
+    primeiro !== undefined &&
+    (args[1] === '--help' || args[1] === '-h' || args.at(-1) === '--help' || args.at(-1) === '-h')
+  ) {
     const doComando = ajudaDoComando(primeiro);
     if (doComando !== undefined) {
       saidas.stdout(doComando);
@@ -277,11 +282,11 @@ export async function main(
   if (typeof lido === 'string') {
     const doComando = primeiro === undefined ? undefined : ajudaDoComando(primeiro);
     if (doComando !== undefined) {
-      saidas.stderr(`ezproof: ${lido}.\n${doComando}`);
+      saidas.stderr(`ezproof: ${escaparInvisiveis(lido)}.\n${doComando}`);
     } else if (primeiro !== undefined && !primeiro.startsWith('-')) {
       saidas.stderr(mensagemComandoDesconhecido(primeiro));
     } else {
-      saidas.stderr(`ezproof: ${lido}.\nVeja os comandos com: ezproof --help\n`);
+      saidas.stderr(`ezproof: ${escaparInvisiveis(lido)}.\nVeja os comandos com: ezproof --help\n`);
     }
     return 2;
   }

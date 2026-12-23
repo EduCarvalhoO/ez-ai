@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { COMANDOS } from '../../src/cli/args.js';
 import { lerVersao, main } from '../../src/cli/main.js';
 
 interface SaidasCapturadas {
@@ -47,7 +48,7 @@ describe('main', () => {
     expect(stdout.join('')).not.toMatch(usoEsperado);
   });
 
-  it('--help e -h mostram o uso no stdout e retornam 0', async () => {
+  it('--help e -h mostram a ajuda curta no stdout e retornam 0', async () => {
     for (const flag of ['--help', '-h']) {
       const { stdout, stderr, outputs: saidas } = capturar();
       expect(await main([flag], saidas)).toBe(0);
@@ -189,5 +190,55 @@ describe('validate --server (argumentos)', () => {
   it('a flag é só do validate', async () => {
     const a = capturar();
     expect(await main(['plan', '--server'], a.outputs)).toBe(2);
+  });
+});
+
+describe('ajuda: robustez', () => {
+  it('todo comando tem ajuda própria, sem o texto de fallback', async () => {
+    for (const c of COMANDOS) {
+      const { stdout, outputs } = capturar();
+      expect(await main([c, '--help'], outputs)).toBe(0);
+      const texto = stdout.join('');
+      expect(texto, c).toContain(`Uso do comando "${c}"`);
+      expect(texto, c).not.toContain('veja a lista completa');
+    }
+  });
+
+  it('caractere de controle e bidi no comando ou na opção saem escapados', async () => {
+    for (const args of [['\u001b[31mfoo'], ['list', '--x\u001b[2J'], ['\u202efoo']]) {
+      const { stderr, outputs } = capturar();
+      expect(await main(args, outputs)).toBe(2);
+      expect(stderr.join('')).not.toMatch(/[\u001b\u202e]/);
+    }
+  });
+
+  it('comando sem parecido não sugere nada; sinônimo comum sugere o certo', async () => {
+    const a = capturar();
+    await main(['xyzw'], a.outputs);
+    expect(a.stderr.join('')).not.toContain('Você quis dizer');
+    const b = capturar();
+    await main(['uninstall'], b.outputs);
+    expect(b.stderr.join('')).toContain('Você quis dizer "ezproof remove"');
+  });
+
+  it('comando inexistente com --help falha com 2', async () => {
+    const { stderr, outputs } = capturar();
+    expect(await main(['xyzw', '--help'], outputs)).toBe(2);
+    expect(stderr.join('')).toContain('xyzw');
+  });
+
+  it('--help e --all em qualquer ordem; -h no meio de um valor não vira ajuda', async () => {
+    for (const args of [
+      ['--help', '--all'],
+      ['-h', '--all'],
+      ['help', '--all'],
+    ]) {
+      const { stdout, outputs } = capturar();
+      expect(await main(args, outputs)).toBe(0);
+      expect(stdout.join('')).toMatch(usoEsperado);
+    }
+    const { stdout, outputs } = capturar();
+    await main(['workflow', 'suggest', '-h', 'texto'], outputs);
+    expect(stdout.join('')).not.toContain('Uso do comando');
   });
 });

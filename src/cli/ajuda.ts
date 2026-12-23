@@ -1,5 +1,27 @@
 // Ajuda por camadas (sem I/O): resumo curto, ajuda de um comando e sugestão para comando digitado errado.
+import { escaparInvisiveis } from '../core/seguranca/caminhos.js';
 import { COMANDOS, USO } from './args.js';
+
+/** Comandos que o USO completo só cita numa linha corrida; aqui ganham descrição própria. */
+const DESCRICAO_BASE: Readonly<Record<string, string>> = {
+  init: '  init [--environments claude-code,copilot]   cria a configuração do harness no projeto (o `setup` faz isso e mais)',
+  list: '  list                                        mostra o que está instalado e travado',
+  plan: '  plan [--details]                            mostra o que o apply faria, sem gravar nada',
+  doctor: '  doctor                                      confere a saúde do projeto e diz o que fazer',
+  validate:
+    '  validate [--ci | --server ...]               confere a configuração; --ci recalcula policy e aprovações; --server é o job de CI',
+};
+
+/** Palavras que outras ferramentas usam e o comando equivalente daqui. */
+const SINONIMOS: Readonly<Record<string, string>> = {
+  uninstall: 'remove',
+  delete: 'remove',
+  rm: 'remove',
+  status: 'state',
+  hel: 'help',
+  upgrade: 'update',
+  check: 'doctor',
+};
 
 export const AJUDA_CURTA = [
   'ezproof: governança de agentes de IA no seu projeto.',
@@ -53,8 +75,9 @@ function blocosDoUso(): Map<string, string[]> {
 export function ajudaDoComando(comando: string): string | undefined {
   if (!(COMANDOS as readonly string[]).includes(comando)) return undefined;
   const bloco = blocosDoUso().get(comando);
-  const corpo = bloco === undefined ? `  ${comando}   (veja a lista completa: ezproof help --all)` : bloco.join('\n');
-  return `Uso do comando "${comando}":\n${corpo}\n\nOpções comuns: --project <pasta>  --dry-run\nTodos os comandos: ezproof help --all\n`;
+  const corpo =
+    DESCRICAO_BASE[comando] ?? bloco?.join('\n') ?? `  ${comando}   (veja a lista completa: ezproof help --all)`;
+  return `Uso do comando "${comando}":\n${corpo}\n\nOpção geral: --project <pasta> (raiz do projeto). Opções de cada comando: ezproof help --all\n`;
 }
 
 function distancia(a: string, b: string): number {
@@ -70,7 +93,9 @@ function distancia(a: string, b: string): number {
 
 /** Comando mais parecido com o digitado (distância curta ou prefixo), ou `undefined`. */
 export function sugerirComando(digitado: string): string | undefined {
-  const d = digitado.toLowerCase();
+  const d = digitado.toLowerCase().slice(0, 40);
+  const sinonimo = SINONIMOS[d];
+  if (sinonimo !== undefined) return sinonimo;
   if (d.length < 2 || d.startsWith('-')) return undefined;
   let melhor: string | undefined;
   let menor = Number.POSITIVE_INFINITY;
@@ -88,5 +113,5 @@ export function sugerirComando(digitado: string): string | undefined {
 export function mensagemComandoDesconhecido(digitado: string): string {
   const s = sugerirComando(digitado);
   const dica = s === undefined ? '' : ` Você quis dizer "ezproof ${s}"?`;
-  return `ezproof: comando "${digitado}" não reconhecido.${dica}\nVeja os comandos com: ezproof --help   (lista completa: ezproof help --all)\n`;
+  return `ezproof: comando "${escaparInvisiveis(digitado.slice(0, 60))}" não reconhecido.${dica}\nVeja os comandos com: ezproof --help   (lista completa: ezproof help --all)\n`;
 }
