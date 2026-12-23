@@ -29,7 +29,8 @@ export function exigirCaminhoDoProjeto(caminho: string): string {
   return caminho;
 }
 
-const INVISIVEL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Co}\p{Cn}]/gu;
+const INVISIVEL =
+  /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Co}\p{Cn}\u2800\u3164\u115F\u1160\uFFA0]/gu;
 
 /**
  * Troca caracteres invisíveis, de controle e bidi por uma marca visível (`<U+202E>`) (T5), para o `plan` e as

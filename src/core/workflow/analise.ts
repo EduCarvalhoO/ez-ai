@@ -2,23 +2,16 @@
 // O `trace` só confere os documentos e os testes; aqui se confere a coerência com o diff: o plano promete um arquivo
 // que não mudou, mudou-se um arquivo que o plano não cita, um arquivo fora de escopo foi tocado, um critério com
 // código alterado não tem teste. Puro e determinístico: sem modelo de IA, mesmo insumo dá o mesmo laudo.
+import type { REGRAS_DA_ANALISE } from '../auditoria/schema.js';
 import { principiosCitados } from './principios.js';
 import { AC, blocos, corpoDa } from './spec.js';
 
 export interface AchadoDeAnalise {
   readonly severidade: 'erro' | 'aviso';
-  readonly rule:
-    | 'plano-fora-do-diff'
-    | 'criterio-sem-arquivo'
-    | 'arquivo-fora-do-plano'
-    | 'fora-de-escopo'
-    | 'criterio-sem-teste'
-    | 'teste-fora-do-diff'
-    | 'tarefa-aberta'
-    | 'tarefa-sem-mudanca'
-    | 'criterio-desconhecido'
-    | 'principio-desconhecido';
+  readonly rule: (typeof REGRAS_DA_ANALISE)[number];
   readonly mensagem: string;
+  /** Caminhos do projeto a que o achado se refere (sem texto livre): é o que a ficha de mudança grava. */
+  readonly caminhos?: readonly string[];
 }
 
 export interface EntradaDaAnalise {
@@ -36,7 +29,13 @@ export interface EntradaDaAnalise {
 export interface LaudoDaAnalise {
   readonly criterios: readonly string[];
   readonly achados: readonly AchadoDeAnalise[];
+  /** Caminhos que o plano e as tarefas citam (arquivos e pastas), para a ficha de mudança marcar o que está no plano. */
+  readonly citados: readonly string[];
 }
+
+/** O arquivo alterado está coberto por algum caminho citado no plano ou nas tarefas (igual ou dentro da pasta citada). */
+export const arquivoNoPlano = (citados: readonly string[], arquivo: string): boolean =>
+  citados.some((c) => cobre(c, normaliza(arquivo)));
 
 const CAMINHO = /`([^`\n]{1,200})`/g;
 const ARQUIVO_SEM_EXTENSAO = /^(Dockerfile|Makefile|Jenkinsfile|Procfile|Gemfile|Rakefile|LICENSE)$/;
@@ -101,8 +100,13 @@ function linhasPorCriterio(texto: string): Map<string, string[]> {
 
 export function analisarCoerencia(e: EntradaDaAnalise): LaudoDaAnalise {
   const achados: AchadoDeAnalise[] = [];
-  const add = (severidade: AchadoDeAnalise['severidade'], rule: AchadoDeAnalise['rule'], mensagem: string): void => {
-    achados.push({ severidade, rule, mensagem });
+  const add = (
+    severidade: AchadoDeAnalise['severidade'],
+    rule: AchadoDeAnalise['rule'],
+    mensagem: string,
+    caminhos: readonly string[] = [],
+  ): void => {
+    achados.push({ severidade, rule, mensagem, ...(caminhos.length > 0 ? { caminhos } : {}) });
   };
   const alterados = e.alterados.map(normaliza).filter((c) => !ARQUIVO_GERADO.test(c));
   const codigo = alterados.filter((c) => !ARQUIVO_DE_TESTE.test(c) && !SO_DOCUMENTO.test(c));
@@ -146,10 +150,11 @@ export function analisarCoerencia(e: EntradaDaAnalise): LaudoDaAnalise {
         'erro',
         'plano-fora-do-diff',
         `${id}: o plano promete ${citados.map((c) => `\`${c}\``).join(', ')}, mas nenhum desses arquivos mudou. Falta implementar, ou o plano está desatualizado.`,
+        citados,
       );
     } else {
       for (const c of citados.filter((x) => !alteradosDoCriterio.includes(x))) {
-        add('aviso', 'plano-fora-do-diff', `${id}: o plano cita \`${c}\`, que não mudou.`);
+        add('aviso', 'plano-fora-do-diff', `${id}: o plano cita \`${c}\`, que não mudou.`, [c]);
       }
       // Código (não só documento) do critério mudou: precisa de teste que cite o AC-n.
       const mudouCodigo = alterados.some(
@@ -159,12 +164,18 @@ export function analisarCoerencia(e: EntradaDaAnalise): LaudoDaAnalise {
       if (!mudouCodigo) {
         // critério só de documentação: não exige teste
       } else if (testesDoCriterio.length === 0) {
-        add('erro', 'criterio-sem-teste', `${id}: o código mudou, mas nenhum teste do item cita ${id}.`);
+        add(
+          'erro',
+          'criterio-sem-teste',
+          `${id}: o código mudou, mas nenhum teste do item cita ${id}.`,
+          alteradosDoCriterio,
+        );
       } else if (!testesDoCriterio.some((t) => testesAlterados.some((a) => cobre(normaliza(t.caminho), a)))) {
         add(
           'aviso',
           'teste-fora-do-diff',
           `${id}: os testes que o citam não mudaram neste diff. Eles ainda provam a mudança?`,
+          testesDoCriterio.map((t) => normaliza(t.caminho)),
         );
       }
     }
@@ -178,6 +189,7 @@ export function analisarCoerencia(e: EntradaDaAnalise): LaudoDaAnalise {
         'aviso',
         'arquivo-fora-do-plano',
         `\`${c}\` mudou, mas nenhum plano ou tarefa o cita. Atualize o plano ou tire a mudança.`,
+        [c],
       );
     }
   }
@@ -194,7 +206,7 @@ export function analisarCoerencia(e: EntradaDaAnalise): LaudoDaAnalise {
   }
   for (const a of alterados) {
     const casado = foraCitados.find((x) => cobre(x, a));
-    if (casado) add('erro', 'fora-de-escopo', `\`${a}\` mudou, mas a spec declara \`${casado}\` fora de escopo.`);
+    if (casado) add('erro', 'fora-de-escopo', `\`${a}\` mudou, mas a spec declara \`${casado}\` fora de escopo.`, [a]);
   }
 
   // Tarefas: concluída sem mudança no que cita; aberta enquanto o diff já existe.
@@ -209,6 +221,7 @@ export function analisarCoerencia(e: EntradaDaAnalise): LaudoDaAnalise {
         'erro',
         'tarefa-sem-mudanca',
         `tarefa marcada como feita, mas ${caminhos.map((c) => `\`${c}\``).join(', ')} não mudou: "${texto.slice(0, 60)}"`,
+        caminhos,
       );
     }
     if (!feita && alterados.length > 0 && caminhos.some((c) => alterados.some((a) => cobre(c, a)))) {
@@ -216,6 +229,7 @@ export function analisarCoerencia(e: EntradaDaAnalise): LaudoDaAnalise {
         'aviso',
         'tarefa-aberta',
         `tarefa ainda aberta, mas o arquivo que ela cita já mudou: "${texto.slice(0, 60)}"`,
+        caminhos,
       );
     }
   }
@@ -227,5 +241,5 @@ export function analisarCoerencia(e: EntradaDaAnalise): LaudoDaAnalise {
       add('erro', 'principio-desconhecido', `${id} é citado, mas não existe em specs/principios.md.`);
     }
   }
-  return { criterios, achados };
+  return { criterios, achados, citados: todosOsCitados };
 }

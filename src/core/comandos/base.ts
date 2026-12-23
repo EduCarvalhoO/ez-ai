@@ -3,6 +3,7 @@
 import type { EntradaDoMapa } from '../conhecimento/busca.js';
 import type { Adapter } from '../adaptadores/contrato.js';
 import type { VerificadorDeAssinatura } from '../assinatura/assinatura.js';
+import type { LeitorDeGit } from '../auditoria/ficha.js';
 import { type ContextoDeAuditoria, registrarEvento } from '../auditoria/registro.js';
 import type { COMANDOS_DA_CLI } from '../auditoria/schema.js';
 import { type Configuracao, validarConfiguracao } from '../configuracao/configuracao.js';
@@ -37,6 +38,11 @@ export interface Contexto extends ContextoDeAuditoria {
    * git: a CLI fornece. Ausente = só vale `--changed`.
    */
   readonly arquivosAlterados?: (base?: string) => Promise<readonly string[]>;
+  /**
+   * Leitura do Git para a ficha de mudança (ADR-0068): commits, arquivos com linhas e a lista de commits da branch
+   * principal (conciliação). O núcleo não executa git; ausente = sem ficha e sem conciliação.
+   */
+  readonly leitorDeGit?: LeitorDeGit;
   /**
    * Conferência da lista de pacotes aprovados pelo hub da empresa (ADR-0065). Só existe quando o projeto tem hub com
    * servidor e o pacote de empresa está instalado; devolve os motivos de recusa (vazio = pode instalar). Sem ele, nada muda.

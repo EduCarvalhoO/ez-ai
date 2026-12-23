@@ -147,6 +147,8 @@ export { validarNoServidor } from './comandos/servidor.js';
 export type { OpcoesDeExportacao } from './comandos/telemetria.js';
 export { exportarTelemetria } from './comandos/telemetria.js';
 export { analisarItem, clarificarSpec, rastrearSpec, verificarPrincipios } from './comandos/spec.js';
+export { fichaAutomaticaAtiva, gravarFicha, type OpcoesDaFicha } from './comandos/ficha.js';
+export type { CommitDaPrincipal, DadosDaFicha, LeitorDeGit, MudancaDoGit } from './auditoria/ficha.js';
 export { analisarCoerencia } from './workflow/analise.js';
 export type { AchadoDeAnalise, LaudoDaAnalise } from './workflow/analise.js';
 export { perguntasDeDominio } from './workflow/dominio.js';
@@ -330,3 +332,13 @@ export { lerLockfileApm } from './apm/lockfile-apm.js';
 export { gerarMatrizPublica } from './matriz/matriz.js';
 
 export { explicar } from './comandos/explicar.js';
+export {
+  type CorrenteDeEventos,
+  type FichaDeCorrente,
+  type FichaNoRelatorio,
+  juntarCorrentes,
+  montarMudancas,
+  type SecaoDeMudancas,
+  type SecaoDeMudancasDeCorrentes,
+} from './evidencia/mudancas.js';
+export { RefInexistente } from './auditoria/ficha.js';

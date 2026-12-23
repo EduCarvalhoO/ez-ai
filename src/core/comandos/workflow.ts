@@ -23,6 +23,7 @@ import {
 import { aplicarModo, DEFINICAO_DOS_MODOS, ehModo, sugerirModo, type ModoDeWorkflow } from '../workflow/modos.js';
 import { conferirSpecDoG1 } from './spec.js';
 import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
+import { fichaAutomaticaAtiva, gravarFicha } from './ficha.js';
 
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 
@@ -95,6 +96,8 @@ export interface OpcoesDeEtapa {
   readonly canal?: 'mcp-elicitation' | 'cli-tty' | 'webauthn';
   /** Assinatura da chave externa e a cabeça do log sobre a qual foi feita (ADR-0051). */
   readonly assinatura?: { readonly dados: AssinaturaDoGate; readonly cabeca: string | null };
+  /** Commit que a pessoa viu ao aprovar (G2/G3, projeto com hub): se o HEAD mudou até a gravação, nada é gravado. */
+  readonly headEsperado?: string;
 }
 
 const CICLO_DE_DOCUMENTACAO: readonly Etapa[] = ['E1', 'E2', 'G0'];
@@ -206,6 +209,15 @@ export async function registrarEtapa(ctx: Contexto, entrada: OpcoesDeEtapa): Pro
     const recusa = await conferirSaida(ctx, etapa, exigida, o);
     if (recusa.length > 0) return falha(...recusa);
   }
+  // Ficha de mudança (ADR-0068): em projeto com hub, G2/G3 guardam o commit exato em que foram dados.
+  const fichaAtiva = (etapa === 'G2' || etapa === 'G3') && (await fichaAutomaticaAtiva(ctx));
+  const cabeca = fichaAtiva ? await ctx.leitorDeGit?.cabeca() : undefined;
+  if (cabeca !== undefined && o.headEsperado !== undefined && cabeca.commit !== o.headEsperado) {
+    return falha(
+      `o commit mudou enquanto você confirmava (era ${o.headEsperado.slice(0, 7)}, agora ${cabeca.commit.slice(0, 7)}); nada foi gravado.`,
+      'Rode o comando de novo para aprovar o commit atual.',
+    );
+  }
   const consumo = await lerConsumo(ctx, o.consumoArquivo);
   if (typeof consumo === 'string') return falha(consumo);
   const agora = ctx.relogio.agora().toISOString();
@@ -230,6 +242,7 @@ export async function registrarEtapa(ctx: Contexto, entrada: OpcoesDeEtapa): Pro
         ...(primeiro && ehModo(o.suggestedMode) ? { suggestedMode: o.suggestedMode } : {}),
         ...(o.canal ? { channel: o.canal } : {}),
         ...(o.assinatura ? { keyApproval: o.assinatura.dados } : {}),
+        ...(cabeca ? { headCommit: cabeca.commit } : {}),
         cycle: ciclo,
         round: antes.round,
         start: agora,
@@ -247,7 +260,28 @@ export async function registrarEtapa(ctx: Contexto, entrada: OpcoesDeEtapa): Pro
       : await lerAuditoria(ctx.arquivos).then((r) => (r.ok ? r.eventos : []));
   await gravarEstado(ctx, false, todos).catch(() => undefined);
   const depois = estadoDoItem(todos, o.item, cfg.cfg);
-  return { code: 0, output: [`registrado: ${etapa} ${resultado}`, ...descrever(depois, cfg.cfg)], erros: [] };
+  // G3 de pessoa aprovado: a ficha da mudança vai para o log logo depois. Se não der, a aprovação já registrada fica e o aviso explica.
+  const avisos: string[] = [];
+  if (cabeca !== undefined && etapa === 'G3' && resultado === 'verified') {
+    const ficha = await gravarFicha(ctx, {
+      item: o.item,
+      trigger: 'g3',
+      aprovacao: { seq: gravado.seq },
+      headEsperado: cabeca.commit,
+    }).catch((e: unknown) => ({ code: 1 as const, output: [], erros: [e instanceof Error ? e.message : String(e)] }));
+    avisos.push(
+      ...(ficha.code === 0
+        ? ficha.output
+        : [
+            `aviso: a aprovação foi registrada, mas a ficha de mudança não: ${escaparInvisiveis(ficha.erros.join('; '))}. Rode: ezproof workflow analyze ${escaparInvisiveis(o.item)} --record`,
+          ]),
+    );
+  }
+  return {
+    code: 0,
+    output: [`registrado: ${etapa} ${resultado}`, ...descrever(depois, cfg.cfg), ...avisos],
+    erros: [],
+  };
 }
 
 /**
@@ -284,11 +318,16 @@ export async function registrarEtapaPelaCli(
       'Peça à pessoa responsável que rode o comando no terminal dela (ou que aprove pelo clique na IDE).',
     );
   }
+  // Projeto com hub: o commit aprovado é o HEAD de AGORA, mostrado antes da confirmação e conferido depois dela.
+  const cabeca = o.step === 'G3' && (await fichaAutomaticaAtiva(ctx)) ? await ctx.leitorDeGit?.cabeca() : undefined;
   const resposta = await perguntar(
-    `Registrar ${o.step} ${o.result} do item "${item}" como decisão SUA, gravada no log de auditoria.\nPara confirmar, digite o nome do item (${item}): `,
+    `Registrar ${o.step} ${o.result} do item "${item}" como decisão SUA, gravada no log de auditoria.${cabeca ? `\nCommit aprovado: ${cabeca.commit.slice(0, 12)} (HEAD de agora).` : ''}\nPara confirmar, digite o nome do item (${item}): `,
   );
   if (resposta?.trim() !== o.item) return falha('a confirmação não confere com o nome do item; nada foi gravado.');
-  return registrarEtapa({ ...ctx, tipoDeAtor: 'human' }, { ...o, canal: 'cli-tty' });
+  return registrarEtapa(
+    { ...ctx, tipoDeAtor: 'human' },
+    { ...o, canal: 'cli-tty', ...(cabeca ? { headEsperado: cabeca.commit } : {}) },
+  );
 }
 
 /** Lê um arquivo do projeto numa só operação (sem checar antes), com mensagem clara quando falha. */

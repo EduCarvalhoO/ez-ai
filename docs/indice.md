@@ -95,7 +95,7 @@
 | [guias/automacao-do-dev.md](guias/automacao-do-dev.md) | O que o EZProof faz sozinho (setup, atualização dos oficiais, envio com push, arquivar, custo por sessão) e o que continua com a pessoa |
 | [guias/auditoria-central.md](guias/auditoria-central.md) | Criar e proteger o hub de auditoria da empresa, enviar o log, conferir, gerar a evidência da empresa e arquivar meses |
 | [guias/recursos-para-empresas.md](guias/recursos-para-empresas.md) | Destino do envio (Git, servidor, S3), envio automático, servidor do hub, painel, `ezproof login` (OIDC) e aprovação com chave física ou celular |
-| [guias/relatorio-de-evidencia.md](guias/relatorio-de-evidencia.md) | Gerar e conferir o relatório de evidência, pacotes por norma, lockfile do APM e trabalho com vários repositórios |
+| [guias/relatorio-de-evidencia.md](guias/relatorio-de-evidencia.md) | Gerar e conferir o relatório de evidência, ficha de mudança por commit (itens do board, conciliação com o Git, `--redact-paths`), pacotes por norma, lockfile do APM e trabalho com vários repositórios |
 | [matriz-publica.md](matriz-publica.md) | Matriz pública do que cada ambiente bloqueia (gerada dos adapters por `npm run matrix`) |
 | [guias/catalogo-de-pacotes.md](guias/catalogo-de-pacotes.md) | Catálogo de pacotes: fixar na configuração, pesquisar com `search`, publicar e assinar o `catalogo.json` |
 | [guias/visao-geral-do-ezproof.md](guias/visao-geral-do-ezproof.md) | Visão geral: memória, regras, gates de aprovação, qualidade e segurança, diferença para agentes genéricos e limites conhecidos |
@@ -118,5 +118,6 @@
 | [adr/0062-guarda-das-ferramentas-nativas-do-ambiente.md](adr/0062-guarda-das-ferramentas-nativas-do-ambiente.md) | ADR-0062: hook `PreToolUse` (`ezproof hook guard`) e `permissions.deny` barram Bash, Edit e Write pela policy; recusas no log (`tool-denied`) |
 | [adr/0060-aprovacao-de-pacote-so-por-pessoa.md](adr/0060-aprovacao-de-pacote-so-por-pessoa.md) | ADR-0060: `--approve` e `--accept-permissions` só com terminal real e frase de confirmação |
 | [adr/0061-regras-iso-e-soc2-por-espelho-no-servidor-de-licencas.md](adr/0061-regras-iso-e-soc2-por-espelho-no-servidor-de-licencas.md) | ADR-0061: regras ISO 27001 e SOC 2 pagas chegam por espelho Git do servidor de licenças (licença como senha) |
+| [adr/0068-ficha-de-mudanca-no-relatorio-do-auditor.md](adr/0068-ficha-de-mudanca-no-relatorio-do-auditor.md) | ADR-0068: ficha de mudança (evento `change`) no relatório do auditor: commit, arquivos, aprovação, mudança após aprovação, itens do board, conciliação com o Git, `--redact-paths` e pendências |
 | [adr/0064-conectores-de-board.md](adr/0064-conectores-de-board.md) | ADR-0064: conectores de board (Azure DevOps, Jira) por MCP oficial, credencial com o dev, escrita com confirmação, padrão da empresa como rascunho de pacote publicado pelo Gestor |
 | [guias/conectores-de-board.md](guias/conectores-de-board.md) | Conectar o board (`ezproof board connect`), o que o agente lê e escreve, aprender o padrão e publicar o pacote |

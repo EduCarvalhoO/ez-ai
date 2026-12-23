@@ -1,6 +1,6 @@
 # Relatório de evidência, pacotes por norma e vários repositórios
 
-> Status: Estável · Atualizado: 2026-12-20 · Relacionados: [ADR-0047](../adr/0047-evidencia-conformidade-e-workspace.md), [matriz pública](../matriz-publica.md), [criar pacotes](criar-pacotes.md), [spec de auditoria](../specs/auditoria-e-evidencias.md), [auditoria central da empresa](auditoria-central.md)
+> Status: Estável · Atualizado: 2026-12-23 · Relacionados: [ADR-0047](../adr/0047-evidencia-conformidade-e-workspace.md), [ADR-0068](../adr/0068-ficha-de-mudanca-no-relatorio-do-auditor.md), [matriz pública](../matriz-publica.md), [criar pacotes](criar-pacotes.md), [spec de auditoria](../specs/auditoria-e-evidencias.md), [auditoria central da empresa](auditoria-central.md)
 >
 > Gerar e conferir o relatório simples é grátis. Assinar (`--sign`) e conferir evidência da empresa (vários repositórios) usam o pacote `@ezproof/empresa`, que exige licença ([guia](licenca.md), ADR-0054). Os pacotes de norma também.
 
@@ -41,3 +41,71 @@ Cada repositório precisa de `ezproof init` próprio; policy, lockfile e auditor
 
 ## 6. Matriz pública
 `ezproof matrix` imprime a matriz do que cada ambiente bloqueia; o arquivo versionado é [matriz-publica.md](../matriz-publica.md), gerado por `npm run matrix` e conferido por teste. Refaça a cada release.
+
+## 7. Ficha de mudança
+> Decisão: [ADR-0068](../adr/0068-ficha-de-mudanca-no-relatorio-do-auditor.md). O mapeamento ISO 27001 A.8.32 e SOC 2 CC8.1 continua **rascunho não revisado por auditor**.
+
+A ficha responde "mostre a mudança X do começo ao fim": o commit exato, os arquivos e as linhas, o que o plano prometia, os achados fora do combinado, os testes e revisões do mesmo commit, quem aprovou e se o código mudou depois. Ela nunca leva código, diff nem mensagem de commit.
+
+**Gravar.** No terminal, com o commit feito: `ezproof workflow analyze <item> --record [--base <ref>] [--pr <link-do-pr>] [--board-items <arquivo.json>]`. Em projeto com hub, o G3 de pessoa grava a ficha sozinho (e G2/G3 guardam o commit). Mudança não commitada não entra: o aviso diz quantos arquivos ficaram de fora.
+
+**Itens do Jira ou Azure DevOps.** O ezproof não acessa o board (a credencial é sua, [ADR-0064](../adr/0064-conectores-de-board.md)). Peça ao agente (pelo conector de board já configurado) ou copie à mão os itens da demanda para um JSON, por exemplo `.tmp/itens.json`, e passe em `--board-items`:
+```json
+{ "items": [ { "id": "PAY-7", "board": "jira", "url": "https://empresa.atlassian.net/browse/PAY-7", "kind": "Story",
+  "title": "Exportar CSV", "status": "Done", "summary": "uma frase",
+  "history": [ { "status": "In Progress", "at": "2026-11-02T10:00:00Z" } ], "capturedAt": "2026-11-12T10:00:00Z" } ] }
+```
+Só ficam esses campos (até 20 itens); descrição completa e comentários são descartados e texto com cara de segredo é recusado. O relatório mostra "cópia do momento da captura" e, sem item, "sem item vinculado".
+
+**Gerar.** `ezproof evidence --from 2026-10-01 --to 2026-12-31 [--redact-paths] [--reconcile [--main origin/main]]`. A seção "Mudanças" abre com o resumo (total, tudo ligado, fora do plano, alteradas depois da aprovação, sem aprovação, sem revisor diferente do autor, sem item de board) e traz uma ficha por mudança. `--redact-paths` troca cada caminho por hash no relatório e no trecho do log (`evidence verify` continua fechando a corrente e recusa relatório que diz ter ocultado mas não ocultou). `--reconcile` lista os commits da branch principal no período que não estão em nenhuma ficha; rode também no CI (precisa de histórico completo, `fetch-depth: 0`).
+
+**O que o relatório NÃO prova.**
+- Autor e aprovador são **autodeclarados** (identidade Git local): "revisor diferente do autor" compara o nome e a chave do e-mail do autor (o e-mail em si não entra no log) com o ator da aprovação; sem como comparar (lista de commits parcial, ficha sem a chave), o campo vale `null` e conta como "não comprovado".
+- `keySigned: true` quer dizer **assinatura de chave externa presente no evento, não conferida aqui**; a conferência é do pacote empresa.
+- A seção "Mudanças" usa **só os eventos do período** (é o que o trecho do log entregue ao auditor contém e o que `evidence verify` refaz): aprovação, teste ou ficha fora do período não contam. A conta é por corrente (log de uma máquina); a junção de várias máquinas é a função `juntarCorrentes` (abaixo).
+- Após **reaprovar um item já concluído** o motor recusa novas etapas: refazer a aprovação em outro commit é abrir um item novo.
+- O log é local: quem controla a máquina pode refazê-lo inteiro. Guarde o hash do manifesto fora, ou assine (`--sign`), e confira no CI.
+- Mudança feita **fora do fluxo do ezproof** só aparece na conciliação; squash e rebase mudam o hash (cobertura por número do PR ou árvore; sem isso aparece como órfão para conferir à mão).
+- "Aprovada em X, hoje está em Y" só enxerga fichas registradas.
+- Itens do board são cópia de um momento; o PR é o link informado, não conferido; a verificação só liga ao commit se quem a gravou informou `commit`.
+- Caminho oculto é SHA-256 do nome: adivinhável para nomes comuns (ocultação de leitura casual, não sigilo forte).
+
+**Formato JSON (estável, só acrescenta).** `evidence-report.json` ganha `changes` (e `reconciliation` com `--reconcile`); `reportVersion` continua 0. Exemplo (fictício, abreviado):
+```json
+{ "changes": {
+  "summary": { "total": 1, "fullyLinked": 0, "withFindingsOutsidePlan": 1, "changedAfterApproval": 1,
+               "superseded": 0, "withoutDistinctReviewer": 0, "distinctReviewerNotComparable": 0, "withoutBoardItem": 0,
+               "withoutApproval": 0, "approvedCommitNotRecorded": 0, "withoutSpec": 0 },
+  "redactedPaths": false,
+  "items": [ {
+    "seq": 312, "at": "2026-11-12T15:50:00.000Z", "recordedBy": "human:Marina Souza", "item": "pagamentos-csv", "trigger": "g3",
+    "baseRef": "origin/develop", "baseCommit": "a1b2…", "headCommit": "9f3c2ab…", "headTree": "7e1d…", "dirtyFiles": 0,
+    "commits": { "total": 3, "items": [ { "hash": "3d1e0a7…", "author": "Carlos Lima", "authorKey": "sha256:…", "at": "2026-11-10T13:00:00.000Z" } ] },
+    "files": { "total": 3, "added": 204, "deleted": 1, "digest": "sha256:…",
+      "items": [ { "path": "src/relatorios/csv.ts", "status": "A", "added": 148, "deleted": 0, "blob": "5d2e…", "inPlan": true },
+                 { "path": "src/pagamentos/conciliacao.ts", "status": "M", "added": 5, "deleted": 1, "blob": "8a0c…", "inPlan": false } ] },
+    "planned": [ "src/relatorios/csv.ts", "test/relatorios/csv.test.ts" ],
+    "findings": [ { "rule": "arquivo-fora-do-plano", "severity": "aviso", "paths": [ "src/pagamentos/conciliacao.ts" ] } ],
+    "spec": { "spec": "sha256:a41f…", "plan": "sha256:…", "tasks": "sha256:…", "criteria": 4 },   // ausente em item sem spec
+    "omitted": { "files": 12 },   // só quando a linha do log passou do limite: o que foi cortado
+    "superseded": false,
+    "pr": { "url": "https://github.com/exemplo/pagamentos-api/pull/142", "number": 142 },
+    "approval": { "seq": 311, "headCommit": "9f3c2ab…" },
+    "boardItems": [ { "id": "PAY-7", "board": "jira", "status": "Done", "history": [ { "status": "In Progress", "at": "2026-11-02T10:00:00.000Z" } ], "capturedAt": "2026-11-12T10:00:00.000Z" } ],
+    "links": { "verifications": [ { "seq": 310, "name": "testes", "result": "verified", "level": "external-validator", "ciRun": "8841" } ], "reviews": [ { "seq": 309, "name": "G2", "actor": "human:Rafael Pires" } ] },
+    "state": { "approval": { "status": "approved", "seq": 311, "actor": "human:Marina Souza", "channel": "webauthn", "keySigned": true, "commit": "9f3c2ab…" },
+      "changedAfterApproval": { "currentCommit": "e44d1c0…", "laterSeq": 340, "commits": 1, "files": [ { "path": "src/relatorios/csv.ts", "status": "M", "added": 152, "deleted": 0 } ] },
+      "distinctReviewer": true, "authors": [ "Carlos Lima" ], "outsidePlan": 1, "boardItems": 1, "fullyLinked": false } } ],
+  "approvalsWithoutChange": [ { "item": "…", "at": "…", "actor": "…", "reason": "…" } ], "notice": "…" },
+  "reconciliation": { "ref": "origin/main", "refCommit": "…", "population": 40, "covered": 39, "coveredStrong": 38, "coveredWeak": 1, "coveredWithoutApproval": 2,
+    "orphans": [ { "hash": "…", "author": "…", "at": "…", "committedAt": "…" } ],
+    "coveredBy": [ { "hash": "…", "item": "…", "changeSeq": 312, "via": "commit", "approved": true } ] } }
+```
+
+**O que mudou no JSON em relação à primeira versão do PR (a seção ainda não foi publicada).**
+- `changes.summary`: novos `superseded`, `distinctReviewerNotComparable`, `approvedCommitNotRecorded`, `withoutSpec`. `fullyLinked` agora exige teste (último de cada nome) e G2 com resultado `verified`, sem arquivo fora do commit e sem alteração depois.
+- `changes.beforeChangeRecord` virou `changes.approvalsWithoutChange` (cada linha com `reason`).
+- `changes.items[]`: `superseded`, `omitted?`; `spec` passou a ser opcional (item sem spec); `commits.items[].authorKey?`; `state.distinctReviewer` pode ser `null`; `state.approval.status` ganhou `approved-commit-not-recorded`; `state.approval.chain?` só na junção de correntes; `state.outsidePlan` conta arquivos distintos; `state.changedAfterApproval.files[].status` pode ser `revertido`.
+- `reconciliation`: novos `refCommit`, `coveredStrong`, `coveredWeak`, `coveredWithoutApproval`, `orphans[].committedAt`, `coveredBy[].approved`; `via` agora também diz `merge`/`tree`/`pr` (os dois últimos são cobertura fraca). O período usa a data do **committer**.
+
+**Várias máquinas (hub).** A ficha de uma máquina só vê os eventos do próprio log. Para o caso "o dev grava a ficha e outra pessoa aprova em outra máquina", o núcleo exporta `juntarCorrentes(correntes, ocultar)` (exportada em `src/core/index.ts`): recebe `{ chain, eventos }[]` de **um** repositório (o hub identifica o repositório pelo nome cadastrado nele, não pelo remoto do Git) e devolve as fichas com `state.approval` resolvido por **item + commit exato** (`headCommit` do G3 igual ao da ficha, sem tolerância), `state.approval.chain` com a corrente do G3, ligações (`links`) com `chain` e o alerta "alterada depois da aprovação" olhando as fichas posteriores de qualquer corrente. Limites, por desenho: dois cadastros do mesmo repositório no hub não se juntam; após squash ou rebase o hash muda e a ficha precisa ser regravada com o commit novo; ordem entre correntes é por `at` (relógio de cada máquina, autodeclarado).

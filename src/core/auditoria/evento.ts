@@ -1,10 +1,11 @@
 // Validação do evento de auditoria v0 (docs/specs/auditoria-e-evidencias.md): bytes → JSON seguro → schema →
 // recusa de segredo → regras semânticas. Sem I/O: recebe uma linha do JSONL já lida.
-import { lerJsonSeguro } from '../contratos/json-seguro.js';
+import { bytesUtf8, lerJsonSeguro } from '../contratos/json-seguro.js';
 import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
 import { criarValidador } from '../contratos/validar-schema.js';
 import { type Falha, procurarInvisiveis } from '../manifesto/manifesto.js';
 import { problemaNoId } from './aprovacoes.js';
+import { type DadosDaFicha, problemasDaFicha } from './ficha.js';
 import type {
   CODIGOS_DO_MOTIVO,
   COMANDOS_DA_CLI,
@@ -54,6 +55,7 @@ export interface DadosDeVerificacao {
   readonly outputHash?: string;
   readonly durationMs?: number;
   readonly level: NivelDeEvidencia;
+  readonly commit?: string;
   readonly ciRun?: string;
 }
 
@@ -65,6 +67,7 @@ export interface DadosDeEtapa {
   readonly suggestedMode?: (typeof MODOS_DE_WORKFLOW)[number];
   readonly channel?: 'mcp-elicitation' | 'cli-tty' | 'webauthn';
   readonly keyApproval?: AssinaturaDoGate;
+  readonly headCommit?: string;
   readonly cycle: number;
   readonly round: number;
   readonly start: string;
@@ -167,6 +170,9 @@ function regrasSemanticas(e: EventoDeAuditoria): ErroDeContrato[] {
   });
   if (e.type === 'verification') regrasDeVerificacao(e, e.data as unknown as DadosDeVerificacao, falha);
   if (e.type === 'step') regrasDeEtapa(e.data as unknown as DadosDeEtapa, falha);
+  if (e.type === 'change') {
+    for (const p of problemasDaFicha(e.data as unknown as DadosDaFicha)) falha(p.caminho, p.regra, p.mensagem);
+  }
   return erros;
 }
 
@@ -180,7 +186,23 @@ export function validarEvento(linha: string): Resultado<EventoDeAuditoria> {
     profundidade: LIMITES_DA_AUDITORIA.profundidade,
   });
   if (!lido.ok) return lido;
+  const tipo = (lido.valor as { type?: unknown } | null)?.type;
+  const tamanho = bytesUtf8(linha);
+  if (tipo !== 'change' && tamanho > LIMITES_DA_AUDITORIA.bytesDaLinhaPadrao) {
+    return {
+      ok: false,
+      erros: [
+        {
+          caminho: '',
+          rule: 'tamanho',
+          mensagem: `a linha tem ${tamanho} bytes e o limite é ${LIMITES_DA_AUDITORIA.bytesDaLinhaPadrao} (só a ficha de mudança passa disso)`,
+        },
+      ],
+    };
+  }
   const erros: ErroDeContrato[] = [...validarSchema(lido.valor)];
+  // Texto longo e fora do schema não passa pelas regex de segredo (custo): o schema já recusou.
+  if (erros.length > 0 && tamanho > LIMITES_DA_AUDITORIA.bytesDaLinhaPadrao) return { ok: false, erros };
   procurarInvisiveis(lido.valor, '', erros);
   procurarSegredos(lido.valor, '', erros);
   if (erros.length > 0) return { ok: false, erros };
