@@ -367,7 +367,7 @@ export function diagnosticar(ctx: Contexto): Promise<ResultadoDoComando> {
     if (config.ok && config.valor.packages.length > 0 && config.valor.approvers.length === 0) {
       pedemAcao++;
       saida.push(
-        'aviso  ninguém está cadastrado para aprovar pacotes (`approvers` vazio em ${nomeDaConfig}); cadastre quem pode aprovar e ligue o job de servidor (`ezproof validate --server`) para a aprovação valer.',
+        `aviso  ninguém está cadastrado para aprovar pacotes (\`approvers\` vazio em ${nomeDaConfig}); cadastre quem pode aprovar e ligue o job de servidor (\`ezproof validate --server\`) para a aprovação valer.`,
       );
     } else if (config.ok && config.valor.packages.length > 0 && config.valor.approvers.length === 1) {
       pedemAcao++;
