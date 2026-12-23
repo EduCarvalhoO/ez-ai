@@ -54,7 +54,17 @@ export type SituacaoDaAprovacao =
       /** Só na junção de várias correntes: corrente do G3. */
       readonly chain?: string;
     }
-  | { readonly status: 'not-approved' };
+  | {
+      readonly status: 'not-approved';
+      /** A última decisão de pessoa neste item e commit foi uma REPROVAÇÃO (pode ter havido aprovação antes). */
+      readonly rejected?: {
+        readonly seq: number;
+        readonly at: string;
+        readonly actor: string;
+        /** Só na junção de várias correntes: corrente do G3. */
+        readonly chain?: string;
+      };
+    };
 
 export interface FichaNoRelatorio extends Omit<DadosDaFicha, 'links'> {
   readonly seq: number;
@@ -68,6 +78,9 @@ export interface FichaNoRelatorio extends Omit<DadosDaFicha, 'links'> {
     readonly reviews: readonly EventoLigado[];
     readonly verificationsTotal: number;
     readonly reviewsTotal: number;
+    /** Reprovados entre TODOS os eventos ligados (não só os da lista cortada). */
+    readonly verificationsFailed: number;
+    readonly reviewsFailed: number;
   };
   readonly state: {
     /** Situação da aprovação (G3 de pessoa) para o commit desta ficha. */
@@ -77,7 +90,10 @@ export interface FichaNoRelatorio extends Omit<DadosDaFicha, 'links'> {
       readonly currentCommit: string;
       readonly laterSeq: number;
       readonly commits: number;
-      /** Arquivos tocados depois da aprovação; a lista abaixo guarda só os primeiros `ARQUIVOS_DEPOIS`. */
+      /**
+       * Arquivos tocados depois da aprovação. A lista abaixo guarda só os primeiros `ARQUIVOS_DEPOIS` e para de ser
+       * preenchida quando a seção inteira chega a `ARQUIVOS_DEPOIS_NA_SECAO` (o total continua exato).
+       */
       readonly filesTotal: number;
       readonly files: readonly {
         readonly path: string;
@@ -144,6 +160,8 @@ const decisaoDePessoa = (e: EventoDeAuditoria): boolean =>
 export const LIGACOES_POR_FICHA = 50;
 /** Quantos arquivos o alerta "alterada depois da aprovação" lista por ficha; o total vai ao lado. */
 export const ARQUIVOS_DEPOIS = 100;
+/** Teto de arquivos listados em "alterada depois da aprovação" somando todas as fichas de uma seção. */
+export const ARQUIVOS_DEPOIS_NA_SECAO = 5_000;
 /** Quantas pessoas distintas entram na comparação revisor × autor de uma ficha. */
 const PESSOAS_COMPARADAS = 50;
 
@@ -178,7 +196,14 @@ type ArquivoDaFicha = DadosDaFicha['files']['items'][number];
 function arquivosDepois(
   aprovada: readonly ArquivoDaFicha[],
   ultima: readonly ArquivoDaFicha[],
+  /** Quantos arquivos a seção ainda pode listar; é gasto aqui. */
+  orcamento: { resta: number },
 ): Pick<NonNullable<FichaNoRelatorio['state']['changedAfterApproval']>, 'files' | 'filesTotal'> {
+  const cabe = (): boolean => files.length < ARQUIVOS_DEPOIS && orcamento.resta > 0;
+  const guardar = (a: { path: string; status: string; added: number; deleted: number }): void => {
+    files.push(a);
+    orcamento.resta -= 1;
+  };
   const antes = new Map(aprovada.map((a) => [a.path, a.blob]));
   const agora = new Set(ultima.map((a) => a.path));
   const files: { path: string; status: string; added: number; deleted: number }[] = [];
@@ -186,14 +211,13 @@ function arquivosDepois(
   for (const a of ultima) {
     if (antes.has(a.path) && antes.get(a.path) === a.blob) continue;
     filesTotal += 1;
-    if (files.length < ARQUIVOS_DEPOIS)
-      files.push({ path: a.path, status: a.status, added: a.added, deleted: a.deleted });
+    if (cabe()) guardar({ path: a.path, status: a.status, added: a.added, deleted: a.deleted });
   }
   // Voltou ao conteúdo da base: o arquivo sumiu da lista, mas mudou em relação ao que foi aprovado.
   for (const a of aprovada) {
     if (agora.has(a.path)) continue;
     filesTotal += 1;
-    if (files.length < ARQUIVOS_DEPOIS) files.push({ path: a.path, status: 'revertido', added: 0, deleted: 0 });
+    if (cabe()) guardar({ path: a.path, status: 'revertido', added: 0, deleted: 0 });
   }
   return { files, filesTotal };
 }
@@ -238,6 +262,7 @@ export function montarMudancas(noPeriodo: readonly EventoDeAuditoria[], ocultar:
     ultimaDoCommit.set(`${texto(d.item)}\u0000${texto(d.headCommit)}`, x.seq);
   }
   const itens: FichaNoRelatorio[] = [];
+  const orcamento = { resta: ARQUIVOS_DEPOIS_NA_SECAO };
   for (const ev of fichas) {
     const f = ev.data as unknown as DadosDaFicha;
     const doItem = decisoes.get(f.item);
@@ -261,7 +286,7 @@ export function montarMudancas(noPeriodo: readonly EventoDeAuditoria[], ocultar:
           currentCommit: p.headCommit,
           laterSeq: ultima.seq,
           commits: p.commits.items.filter((c) => !jaTinha.has(c.hash)).length,
-          ...arquivosDepois(f.files.items, p.files.items),
+          ...arquivosDepois(f.files.items, p.files.items, orcamento),
         };
       }
     }
@@ -278,6 +303,8 @@ export function montarMudancas(noPeriodo: readonly EventoDeAuditoria[], ocultar:
       reviews: todasAsRevisoes.slice(-LIGACOES_POR_FICHA),
       verificationsTotal: todasAsVerificacoes.length,
       reviewsTotal: todasAsRevisoes.length,
+      verificationsFailed: todasAsVerificacoes.filter((x) => x.result === 'failed').length,
+      reviewsFailed: todasAsRevisoes.filter((x) => x.result === 'failed').length,
     };
     const autores = [...new Set(f.commits.items.map((c) => autorSeguro(c.author)))];
     const pessoas = [g3, ...[...new Set(f.links.reviews)].map((s) => porSeq.get(s))].filter(
@@ -322,7 +349,9 @@ export function montarMudancas(noPeriodo: readonly EventoDeAuditoria[], ocultar:
               channel: texto(dados(semCommit).channel) || null,
               keySigned: dados(semCommit).keyApproval !== undefined,
             }
-          : { status: 'not-approved' },
+          : decisao?.result === 'failed'
+            ? { status: 'not-approved', rejected: { seq: decisao.seq, at: decisao.at, actor: ator(decisao) } }
+            : { status: 'not-approved' },
       changedAfterApproval: depois,
       distinctReviewer: distinto,
       authors: autores,
@@ -473,6 +502,8 @@ export function juntarCorrentes(correntes: readonly CorrenteDeEventos[], ocultar
     readonly reviews: readonly EventoLigado[];
     readonly verificationsTotal: number;
     readonly reviewsTotal: number;
+    readonly verificationsFailed: number;
+    readonly reviewsFailed: number;
     readonly testesOk: boolean;
     readonly g2Ok: boolean;
     /** Pessoas (sem o prefixo `human:`) que revisaram e aprovaram, sem repetição e até o limite da comparação. */
@@ -497,6 +528,8 @@ export function juntarCorrentes(correntes: readonly CorrenteDeEventos[], ocultar
       reviews: revisoes.slice(-LIGACOES_POR_FICHA).map(ligar),
       verificationsTotal: verificacoes.length,
       reviewsTotal: revisoes.length,
+      verificationsFailed: verificacoes.filter((x) => x.ev.result === 'failed').length,
+      reviewsFailed: revisoes.filter((x) => x.ev.result === 'failed').length,
       testesOk: ultimaPorNome.size > 0 && [...ultimaPorNome.values()].every((r) => r === 'verified'),
       g2Ok: revisoes.filter((r) => dados(r.ev).step === 'G2').at(-1)?.ev.result === 'verified',
       revisores: [...revisores],
@@ -504,6 +537,7 @@ export function juntarCorrentes(correntes: readonly CorrenteDeEventos[], ocultar
     ligacoesProntas.set(chave, feita);
     return feita;
   };
+  const orcamento = { resta: ARQUIVOS_DEPOIS_NA_SECAO };
   const itens = fichas.map((f, n): FichaDeCorrente => {
     const doItem = decisoes.get(f.item);
     // Vale a ÚLTIMA decisão de pessoa do item neste commit, em qualquer corrente: reprovar depois desfaz a aprovação.
@@ -531,7 +565,12 @@ export function juntarCorrentes(correntes: readonly CorrenteDeEventos[], ocultar
             keySigned: dados(semCommit.ev).keyApproval !== undefined,
             chain: semCommit.chain,
           }
-        : { status: 'not-approved' };
+        : decisao?.ev.result === 'failed'
+          ? {
+              status: 'not-approved',
+              rejected: { seq: decisao.ev.seq, at: decisao.ev.at, actor: ator(decisao.ev), chain: decisao.chain },
+            }
+          : { status: 'not-approved' };
     const ultimaFicha = ultimaDoItem.get(f.item);
     const ultima = ultimaFicha !== undefined && (posicao.get(ultimaFicha) ?? n) > n ? ultimaFicha : undefined;
     const superada = (ultimaDoCommit.get(`${f.chain}\u0000${f.item}\u0000${f.headCommit}`) ?? n) > n;
@@ -547,7 +586,7 @@ export function juntarCorrentes(correntes: readonly CorrenteDeEventos[], ocultar
         currentCommit: ultima.headCommit,
         laterSeq: ultima.seq,
         commits: ultima.commits.items.filter((c) => !jaTinha.has(c.hash)).length,
-        ...arquivosDepois(f.files.items, ultima.files.items),
+        ...arquivosDepois(f.files.items, ultima.files.items, orcamento),
       };
     }
     // Ligações por item + commit exato em QUALQUER corrente (as da ficha são do seq local de quem gravou).
@@ -572,6 +611,8 @@ export function juntarCorrentes(correntes: readonly CorrenteDeEventos[], ocultar
         reviews: l.reviews,
         verificationsTotal: l.verificationsTotal,
         reviewsTotal: l.reviewsTotal,
+        verificationsFailed: l.verificationsFailed,
+        reviewsFailed: l.reviewsFailed,
       },
       state: {
         ...f.state,
@@ -637,9 +678,11 @@ export function conciliar(todos: readonly EventoDeAuditoria[], e: EntradaDeConci
   const fichas = todos
     .filter((x) => x.type === 'change')
     .map((x) => ({ seq: x.seq, d: x.data as unknown as DadosDaFicha }));
-  const aprovados = new Set(
-    todos.filter(gateDePessoaAprovado).map((g) => `${texto(dados(g).item)}@${texto(dados(g).headCommit)}`),
-  );
+  // A mesma regra das fichas: vale a ÚLTIMA decisão de pessoa do item no commit.
+  const decisoes = indexarDecisoes(todos.filter(decisaoDePessoa), (e) => e);
+  const aprovados = {
+    has: (item: string, commit: string): boolean => decisoes.get(item)?.porCommit.get(commit)?.result === 'verified',
+  };
   interface Dono {
     item: string;
     seq: number;
@@ -691,7 +734,7 @@ export function conciliar(todos: readonly EventoDeAuditoria[], e: EntradaDeConci
         item: d.dono.item,
         changeSeq: d.dono.seq,
         via: d.via,
-        approved: aprovados.has(`${d.dono.item}@${d.dono.headCommit}`),
+        approved: aprovados.has(d.dono.item, d.dono.headCommit),
       });
     } else {
       orfaos.push({ hash: c.hash, author: autorSeguro(c.author), at: c.at, committedAt: c.committedAt });

@@ -54,5 +54,9 @@ Revisão Opus da ligação no hub (ezproof-empresa, PRs 44 e 45) achou contas qu
 - **Vale a última decisão de pessoa.** G3 de pessoa aprovado e depois reprovado no mesmo item e commit deixa a ficha `not-approved`. Reprovação de outro commit não interfere.
 - **Substituição só na mesma corrente.** Na junção, ficha mais nova do mesmo item e commit só marca `superseded` a ficha da MESMA corrente: outra máquina não tira a ficha de ninguém das contagens.
 - **Origem da aprovação sem commit.** O estado `approved-commit-not-recorded` passa a trazer `channel`, `keySigned` e, na junção, `chain`.
+- **Reprovação visível.** O estado `not-approved` traz `rejected` (seq, data, ator e, na junção, corrente) quando a última decisão foi reprovação. A conciliação usa a mesma regra da última decisão.
+- **Reprovados contados sobre tudo.** `links.verificationsFailed` e `links.reviewsFailed` contam todos os eventos ligados, não só os da lista cortada.
+- **Teto por seção.** Somando todas as fichas, `changedAfterApproval.files` lista no máximo 5.000 arquivos; depois disso só `filesTotal`.
+- **Conferência de pacote antigo.** `evidence verify` refaz a conta com a regra nova: um pacote gerado antes, com G3 aprovado e depois reprovado no mesmo commit, passa a acusar diferença. A seção ainda não tinha saído em versão publicada.
 
 Fica aberto: a ordem entre correntes usa o `at` declarado por cada máquina (data no futuro ganha a vez; o hub marca o registro); o desafio da chave externa não cobre commit, repositório nem corrente (pacote empresa).

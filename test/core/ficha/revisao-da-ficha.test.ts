@@ -12,7 +12,7 @@ import {
 import { pareceSegredo } from '../../../src/core/auditoria/segredos.js';
 import { lerFotografiaDoBoard } from '../../../src/core/conectores/fotografia.js';
 import { type Contexto, gravarFicha, juntarCorrentes, lerAuditoria, registrarEvento } from '../../../src/core/index.js';
-import { ARQUIVOS_DEPOIS, LIGACOES_POR_FICHA } from '../../../src/core/evidencia/mudancas.js';
+import { ARQUIVOS_DEPOIS, ARQUIVOS_DEPOIS_NA_SECAO, LIGACOES_POR_FICHA } from '../../../src/core/evidencia/mudancas.js';
 import { conferirEvidencia, montarArquivos, montarRelatorio } from '../../../src/core/evidencia/relatorio.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa } from '../../helpers/memoria.js';
 
@@ -528,7 +528,12 @@ describe('junção de várias correntes do mesmo repositório', () => {
       ],
       false,
     );
-    expect(junto.items[0]?.state.approval.status).toBe('not-approved');
+    // A ficha diz quem reprovou e de qual corrente veio, em vez de parecer que ninguém decidiu.
+    expect(junto.items[0]?.state.approval).toMatchObject({
+      status: 'not-approved',
+      rejected: { actor: 'human:ana@x.com', chain: 'z' },
+    });
+    expect(sozinho.items[0]?.state.approval).toMatchObject({ rejected: { actor: 'human:Marina Souza' } });
     // Reprovação de OUTRO commit não desfaz a aprovação deste.
     const outro = projeto({ m: mudanca(C1, [arq('src/csv.ts')]) });
     await gravar(outro.ctx);
@@ -586,6 +591,17 @@ describe('junção de várias correntes do mesmo repositório', () => {
     const primeira = s.items[0];
     expect(primeira?.links.verifications.length).toBe(LIGACOES_POR_FICHA);
     expect(primeira?.links.verificationsTotal).toBe(LIGACOES_POR_FICHA + 5);
+    expect(primeira?.links.verificationsFailed).toBe(0);
+    // Uma reprovação antiga sai da lista cortada, mas continua contada.
+    const r = { m: mudanca(C1, [arq('src/csv.ts')]) };
+    const comFalha = projeto(r);
+    await gravar(comFalha.ctx);
+    await teste(comFalha.ctx, C1, 'failed', 'lint');
+    for (let n = 0; n < LIGACOES_POR_FICHA; n += 1) await teste(comFalha.ctx, C1, 'verified', `t${n}`);
+    const cortada = juntarCorrentes([{ chain: 'a', eventos: await eventos(comFalha.ctx) }], false).items[0];
+    expect(cortada?.links.verifications.some((v) => v.result === 'failed')).toBe(false);
+    expect(cortada?.links.verificationsFailed).toBe(1);
+    expect(cortada?.state.fullyLinked).toBe(false);
     expect(primeira?.state.changedAfterApproval?.files.length).toBe(ARQUIVOS_DEPOIS);
     // Os 130 novos mais o `src/csv.ts`, que saiu da lista.
     expect(primeira?.state.changedAfterApproval?.filesTotal).toBe(ARQUIVOS_DEPOIS + 31);
@@ -645,5 +661,11 @@ describe('junção de várias correntes do mesmo repositório', () => {
     // Sem os tetos, a saída passava de 1 GB (lista de arquivos e de testes repetida em cada ficha).
     expect(texto.length).toBeLessThan(150_000_000);
     expect(s.summary.changedAfterApproval).toBeGreaterThan(3000);
+    // A lista de arquivos tem teto na seção inteira; o total de cada ficha continua exato.
+    const listados = s.items.reduce((n, i) => n + (i.state.changedAfterApproval?.files.length ?? 0), 0);
+    expect(listados).toBe(ARQUIVOS_DEPOIS_NA_SECAO);
+    expect(s.items.filter((i) => i.state.changedAfterApproval).at(-1)?.state.changedAfterApproval?.filesTotal).toBe(
+      401,
+    );
   }, 60_000);
 });
