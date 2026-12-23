@@ -742,7 +742,7 @@ export function atualizar(ctx: Contexto, opcoes: OpcoesDeInstalacao): Promise<Re
 /** Id legível de um item de aprovação: o `%2F` da codificação vira `/` (só para ler; o comando usa o id original). */
 function idLegivel(id: string): string {
   try {
-    return decodeURIComponent(id);
+    return decodeURIComponent(id).replace(/[\r\n\t]/g, ' ');
   } catch {
     return id;
   }
@@ -752,7 +752,7 @@ function idLegivel(id: string): string {
 export function mensagemDeAprovacaoPendente(nome: string, ids: readonly string[], pasta: string): string {
   const flags = ids.map((id) => `--approve ${e(id)}`).join(' ');
   return [
-    `${nome}: aprovação própria pendente. O pacote pede ${ids.length} permissão(ões) que só uma pessoa pode liberar; falta só essa etapa para terminar.`,
+    `${nome}: aprovação própria pendente. Há ${ids.length} item(ns) que só uma pessoa pode aprovar; falta só essa etapa para terminar.`,
     'O que está pedindo:',
     ...ids.map((id) => `  - ${e(idLegivel(id))}`),
     passoAPasso(

@@ -16,6 +16,7 @@ import {
   configurarProjeto,
   garantirPacotes,
   migrar,
+  normalizarResultado,
   voltarVersao,
   atualizar,
   avaliarBase,
@@ -405,7 +406,7 @@ export async function main(
 }
 
 const USO_DO_WORKFLOW = [
-  'uso: ezproof workflow status <item>',
+  'uso: ezproof workflow status [<item>]   (sem item, lista os itens abertos)',
   '     ezproof workflow docs <arquivo>',
   '     ezproof workflow resume',
   '     ezproof workflow clarify <item> [--round <n>]   (nota da spec em specs/<item>/spec.md e perguntas)',
@@ -427,6 +428,8 @@ export function faltouNoWorkflow(posicionais: readonly string[], agente: string 
   }
   if (sub === 'suggest')
     return ['ezproof workflow suggest: faltou o pedido. Exemplo: ezproof workflow suggest "adicionar login"', ''];
+  if (sub === 'docs' && item === undefined)
+    return ['ezproof workflow docs: faltou o arquivo do documento (por exemplo specs/login/spec.md).', ''];
   if (comItem.includes(sub) && item === undefined) {
     return [`ezproof workflow ${sub}: faltou o item (o nome do trabalho, por exemplo "login").`, ''];
   }
@@ -538,7 +541,7 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
     const o: OpcoesDeEtapa = {
       item,
       step: etapa,
-      result: resultado,
+      result: normalizarResultado(resultado),
       agent: a.agent,
       ...(a.usage ? { consumoArquivo: a.usage } : {}),
       ...(a.document ? { document: a.document } : {}),

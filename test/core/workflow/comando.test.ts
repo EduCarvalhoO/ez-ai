@@ -110,7 +110,29 @@ describe('comandos de workflow', () => {
   });
 
   it('aceita o resultado em português e grava o valor em inglês', async () => {
+    const pares: Array<[string, string]> = [
+      ['solicitado', 'requested'],
+      ['executado', 'executed'],
+      ['verificado', 'verified'],
+      ['falhou', 'failed'],
+      ['ignorado', 'skipped'],
+    ];
+    for (const [pt, en] of pares) {
+      const c = ctx();
+      expect((await etapa(c, 'E1', pt)).code).toBe(0);
+      const log = await lerAuditoria(c.arquivos);
+      const eventos = log.ok ? log.eventos : [];
+      expect(JSON.stringify(eventos)).toContain(`"result":"${en}"`);
+      expect(JSON.stringify(eventos)).not.toContain(pt);
+    }
+  });
+
+  it('resultado com nome de propriedade do protótipo é só "desconhecido", sem quebrar', async () => {
     const c = ctx();
-    expect((await etapa(c, 'E1', 'solicitado')).code).toBe(0);
+    for (const r of ['constructor', '__proto__', 'toString']) {
+      const x = await etapa(c, 'E1', r);
+      expect(x.code).toBe(1);
+      expect(x.erros.join('\n')).toContain('resultado desconhecido');
+    }
   });
 });

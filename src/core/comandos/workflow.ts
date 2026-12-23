@@ -123,8 +123,13 @@ const APELIDOS_DE_RESULTADO: Readonly<Record<string, ResultadoDaEtapa>> = {
   ignorado: 'skipped',
 };
 
+/** Resultado em português vira o valor em inglês do log; qualquer outro texto passa como veio. */
+export function normalizarResultado(resultado: string): string {
+  return Object.hasOwn(APELIDOS_DE_RESULTADO, resultado) ? (APELIDOS_DE_RESULTADO[resultado] as string) : resultado;
+}
+
 export async function registrarEtapa(ctx: Contexto, entrada: OpcoesDeEtapa): Promise<ResultadoDoComando> {
-  const o: OpcoesDeEtapa = { ...entrada, result: APELIDOS_DE_RESULTADO[entrada.result] ?? entrada.result };
+  const o: OpcoesDeEtapa = { ...entrada, result: normalizarResultado(entrada.result) };
   if (!(ETAPAS as readonly string[]).includes(o.step)) {
     return falha(`etapa desconhecida: ${escaparInvisiveis(o.step)}`, `Etapas válidas: ${ETAPAS.join(', ')}.`);
   }
@@ -264,6 +269,7 @@ export async function registrarEtapaPelaCli(
   o: OpcoesDeEtapa,
   perguntar: PerguntarNoTerminal | undefined,
 ): Promise<ResultadoDoComando> {
+  o = { ...o, result: normalizarResultado(o.result) };
   if (!ETAPAS_DE_PESSOA.includes(o.step) || o.result === 'requested') return registrarEtapa(ctx, o);
   const item = escaparInvisiveis(o.item);
   if (ctx.tipoDeAtor !== 'human') {
