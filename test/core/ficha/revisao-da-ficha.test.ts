@@ -12,6 +12,7 @@ import {
 import { pareceSegredo } from '../../../src/core/auditoria/segredos.js';
 import { lerFotografiaDoBoard } from '../../../src/core/conectores/fotografia.js';
 import { type Contexto, gravarFicha, juntarCorrentes, lerAuditoria, registrarEvento } from '../../../src/core/index.js';
+import { ARQUIVOS_DEPOIS, LIGACOES_POR_FICHA } from '../../../src/core/evidencia/mudancas.js';
 import { conferirEvidencia, montarArquivos, montarRelatorio } from '../../../src/core/evidencia/relatorio.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa } from '../../helpers/memoria.js';
 
@@ -503,4 +504,146 @@ describe('junção de várias correntes do mesmo repositório', () => {
     expect(junto.summary).toEqual(sozinho.summary);
     expect(junto.items[0]?.state.approval.status).toBe(sozinho.items[0]?.state.approval.status);
   });
+
+  it('aprovou e depois reprovou o mesmo commit: vale a última decisão, numa corrente só e entre correntes', async () => {
+    const dev = projeto({ m: mudanca(C1, [arq('src/csv.ts')]) });
+    await gravar(dev.ctx);
+    await passo(dev.ctx, 'G3', { headCommit: C1 });
+    expect((await gerar(dev.ctx)).relatorio.changes.items[0]?.state.approval.status).toBe('approved');
+    await passo(dev.ctx, 'G3', { headCommit: C1 }, 'failed');
+    const sozinho = (await gerar(dev.ctx)).relatorio.changes;
+    expect(sozinho.items[0]?.state.approval.status).toBe('not-approved');
+    expect(sozinho.items[0]?.state.fullyLinked).toBe(false);
+    expect(sozinho.summary.withoutApproval).toBe(1);
+    // A reprovação veio de outra corrente (ordem: mesmo horário, corrente "z" depois de "a").
+    const a = projeto({ m: mudanca(C1, [arq('src/csv.ts')]) });
+    await gravar(a.ctx);
+    await passo(a.ctx, 'G3', { headCommit: C1 });
+    const z = projeto({ m: mudanca(C1, [arq('src/csv.ts')]) }, { ator: 'ana@x.com' });
+    await passo(z.ctx, 'G3', { headCommit: C1 }, 'failed');
+    const junto = juntarCorrentes(
+      [
+        { chain: 'a', eventos: await eventos(a.ctx) },
+        { chain: 'z', eventos: await eventos(z.ctx) },
+      ],
+      false,
+    );
+    expect(junto.items[0]?.state.approval.status).toBe('not-approved');
+    // Reprovação de OUTRO commit não desfaz a aprovação deste.
+    const outro = projeto({ m: mudanca(C1, [arq('src/csv.ts')]) });
+    await gravar(outro.ctx);
+    await passo(outro.ctx, 'G3', { headCommit: C1 });
+    await passo(outro.ctx, 'G3', { headCommit: C2 }, 'failed');
+    expect((await gerar(outro.ctx)).relatorio.changes.items[0]?.state.approval.status).toBe('approved');
+  });
+  it('ficha do mesmo item e commit em OUTRA corrente não substitui a de ninguém; na mesma corrente substitui', async () => {
+    const dev = projeto({ m: mudanca(C1, [arq('src/csv.ts')]) });
+    await gravar(dev.ctx);
+    const outra = projeto({ m: mudanca(C1, [arq('src/csv.ts')]) }, { ator: 'mallory' });
+    await gravar(outra.ctx);
+    const junto = juntarCorrentes(
+      [
+        { chain: 'a', eventos: await eventos(dev.ctx) },
+        { chain: 'z', eventos: await eventos(outra.ctx) },
+      ],
+      false,
+    );
+    expect(junto.items.map((i) => i.superseded)).toEqual([false, false]);
+    expect(junto.summary).toMatchObject({ total: 2, superseded: 0 });
+    await gravar(dev.ctx);
+    const denovo = juntarCorrentes([{ chain: 'a', eventos: await eventos(dev.ctx) }], false);
+    expect(denovo.items.map((i) => i.superseded)).toEqual([true, false]);
+  });
+  it('aprovação sem commit gravado vinda de outra corrente diz a corrente, o canal e se usou chave', async () => {
+    const dev = projeto({ m: mudanca(C1, [arq('src/csv.ts')]) });
+    await gravar(dev.ctx);
+    const chefe = projeto({ m: mudanca(C1, [arq('src/csv.ts')]) }, { ator: 'ana@x.com' });
+    await passo(chefe.ctx, 'G3', { channel: 'cli-tty' });
+    const a = juntarCorrentes(
+      [
+        { chain: 'maquina-dev', eventos: await eventos(dev.ctx) },
+        { chain: 'maquina-chefe', eventos: await eventos(chefe.ctx) },
+      ],
+      false,
+    ).items[0]?.state.approval;
+    expect(a).toMatchObject({
+      status: 'approved-commit-not-recorded',
+      chain: 'maquina-chefe',
+      channel: 'cli-tty',
+      keySigned: false,
+    });
+  });
+  it('listas ligadas e arquivos alterados depois têm teto por ficha, com o total ao lado', async () => {
+    const muitos = Array.from({ length: ARQUIVOS_DEPOIS + 30 }, (_, n) => arq(`src/a${n}.ts`, '7'));
+    const e = { m: mudanca(C1, [arq('src/csv.ts')]) };
+    const dev = projeto(e);
+    await gravar(dev.ctx);
+    await passo(dev.ctx, 'G3', { headCommit: C1 });
+    for (let n = 0; n < LIGACOES_POR_FICHA + 5; n += 1) await teste(dev.ctx, C1, 'verified', `t${n}`);
+    e.m = mudanca(C2, muitos);
+    await gravar(dev.ctx);
+    const s = juntarCorrentes([{ chain: 'a', eventos: await eventos(dev.ctx) }], false);
+    const primeira = s.items[0];
+    expect(primeira?.links.verifications.length).toBe(LIGACOES_POR_FICHA);
+    expect(primeira?.links.verificationsTotal).toBe(LIGACOES_POR_FICHA + 5);
+    expect(primeira?.state.changedAfterApproval?.files.length).toBe(ARQUIVOS_DEPOIS);
+    // Os 130 novos mais o `src/csv.ts`, que saiu da lista.
+    expect(primeira?.state.changedAfterApproval?.filesTotal).toBe(ARQUIVOS_DEPOIS + 31);
+  });
+  it('volume hostil no mesmo item não trava: milhares de fichas e dezenas de milhares de decisões em segundos', async () => {
+    const e = { m: mudanca(C1, [arq('src/csv.ts')]) };
+    const dev = projeto(e);
+    await gravar(dev.ctx);
+    await passo(dev.ctx, 'G3', { headCommit: C1 });
+    await passo(dev.ctx, 'G3');
+    await teste(dev.ctx, C1);
+    // A última ficha do item tem 400 arquivos: era ela que se repetia inteira em cada ficha aprovada.
+    e.m = mudanca(
+      C3,
+      Array.from({ length: 400 }, (_, n) => arq(`src/a${n}.ts`)),
+    );
+    await gravar(dev.ctx);
+    const base = await eventos(dev.ctx);
+    const grande = base.filter((x) => x.type === 'change').at(-1);
+    const [ficha, g3, g3SemCommit, verificacao] = [
+      base.find((x) => x.type === 'change'),
+      base.find((x) => x.type === 'step' && (x.data as { headCommit?: string }).headCommit === C1),
+      base.find((x) => x.type === 'step' && (x.data as { headCommit?: string }).headCommit === undefined),
+      base.find((x) => x.type === 'verification'),
+    ];
+    if (!ficha || !g3 || !g3SemCommit || !verificacao) throw new Error('eventos de base ausentes');
+    let seq = 0;
+    const copia = (x: typeof ficha, data: Record<string, unknown> = {}) => {
+      seq += 1;
+      return { ...x, seq, data: { ...(x.data as Record<string, unknown>), ...data } } as typeof ficha;
+    };
+    const commit = (n: number) => n.toString(16).padStart(40, '0');
+    const hostis = [
+      // 3.000 fichas aprovadas do mesmo item, cada uma num commit, e 2.000 no MESMO commit.
+      ...Array.from({ length: 3000 }, (_, n) => [
+        copia(ficha, { headCommit: commit(n) }),
+        copia(g3, { headCommit: commit(n) }),
+      ]).flat(),
+      ...Array.from({ length: 2000 }, () => copia(ficha)),
+      ...Array.from({ length: 30000 }, () => copia(verificacao)),
+      ...Array.from({ length: 20000 }, () => copia(g3)),
+      ...Array.from({ length: 20000 }, () => copia(g3SemCommit)),
+      // A última ficha do item, sem aprovação: todas as aprovadas viram "alterada depois".
+      ...(grande ? [copia(grande)] : []),
+    ];
+    const antes = Date.now();
+    const s = juntarCorrentes(
+      [
+        { chain: 'z', eventos: hostis },
+        { chain: 'a', eventos: hostis.slice(0, 20000) },
+      ],
+      false,
+    );
+    const texto = JSON.stringify(s);
+    expect(Date.now() - antes).toBeLessThan(20_000);
+    expect(s.items.length).toBeGreaterThan(5000);
+    // Sem os tetos, a saída passava de 1 GB (lista de arquivos e de testes repetida em cada ficha).
+    expect(texto.length).toBeLessThan(150_000_000);
+    expect(s.summary.changedAfterApproval).toBeGreaterThan(3000);
+  }, 60_000);
 });
