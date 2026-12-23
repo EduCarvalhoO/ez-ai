@@ -92,6 +92,7 @@ describe('evidence: relatório para auditor', () => {
     const ok = await verificarEvidencia(de);
     expect(ok.code).toBe(0);
     expect(ok.output.join('\n')).toContain('confere');
+    expect(ok.output.join('\n')).toContain('Escopo: isto confere a pasta contra o próprio manifesto');
 
     // Segunda geração na mesma pasta não sobrescreve.
     const de2 = await gerarEvidencia(p.ctx, { dryRun: false, output: 'ev' });

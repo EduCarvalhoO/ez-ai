@@ -284,6 +284,7 @@ async function verificarEvidenciaDoProjeto(
     code: 0,
     output: [
       `Evidência confere: ${mapa.size} arquivo(s) com hash correto e corrente do log fechada (${r.eventos} evento(s)).`,
+      'Escopo: isto confere a pasta contra o próprio manifesto. Para provar que o log atual não foi alterado depois, gere a evidência de novo (`ezproof evidence`) e compare, ou use --expect sha256:<hex> com o hash que você guardou.',
       `Hash do manifesto: ${hash}${esperado === undefined ? ' (compare com o que foi anotado na entrega; use --expect para conferir sozinho)' : ' (igual ao esperado)'}`,
     ],
     erros: [],

@@ -44,7 +44,7 @@ export async function relatarCusto(ctx: Contexto): Promise<ResultadoDoComando> {
     };
   const saida = agentes.map((a) => {
     if (a.etapasComMedida === 0)
-      return `${escaparInvisiveis(a.agent)}: ${a.etapas} etapa(s), consumo e custo indisponíveis (nenhuma etapa trouxe medida)`;
+      return `${escaparInvisiveis(a.agent)}: ${a.etapas} etapa(s), consumo e custo indisponíveis (nenhuma etapa trouxe medida). Para medir: gere o arquivo com \`ezproof usage <transcript.jsonl>\` e passe-o em \`ezproof workflow step ... --usage <arquivo.json>\``;
     const base = `${escaparInvisiveis(a.agent)}: ${a.etapas} etapa(s), entrada ${a.inputTokens}, saída ${a.outputTokens}, cache lido ${a.cacheReadTokens}, cache gravado ${a.cacheWriteTokens}, custo ${formatarUsd(a.costMicroUsd)}`;
     const avisos = [
       a.etapasSemMedida > 0 ? `${a.etapasSemMedida} etapa(s) sem medida` : '',

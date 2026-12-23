@@ -86,7 +86,9 @@ describe('knowledge', () => {
     const r = await buscarNaBase(c, 'licença', 1000);
     expect(r.output).toEqual(['docs/licenca.md [mapa C0]']);
     expect((await buscarNaBase(c, 'de a o')).code).toBe(1);
-    expect((await buscarNaBase(c, 'zzzzqq')).output).toEqual(['nenhum resultado.']);
+    expect((await buscarNaBase(c, 'zzzzqq')).output).toEqual([
+      'nenhum resultado. Se a base ainda não foi indexada, rode "ezproof knowledge index" e tente de novo.',
+    ]);
   });
 
   it('buscar com índice vazio avisa e usa o C0', async () => {

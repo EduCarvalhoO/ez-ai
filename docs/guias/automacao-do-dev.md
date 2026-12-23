@@ -14,7 +14,7 @@ npx ezproof setup
 ```
 Com pacotes de norma: `npx ezproof setup --with policy-iso27001,policy-soc2` (também `policy-owasp-agentic`).
 
-Esperado: o setup cria `.harness/config.json`, liga o catálogo oficial e `"autoUpdate": "official"`, registra `educarvalhoo/workflow-feature` com `>=0.1.0 <1.0.0` (a versão mais nova assinada da série 0.x), roda o `apply` e termina em "Pronto.". Não precisa mexer em `allowedSources`: as origens oficiais (workflow-feature e `policy-*`) já vêm liberadas, e o catálogo vale pela configuração `catalog`. `ezproof list` mostra `confiança: official` quando a assinatura confere.
+Esperado: o setup cria `.harness/ezproof.yaml`, liga o catálogo oficial e `"autoUpdate": "official"`, registra `educarvalhoo/workflow-feature` com `>=0.1.0 <1.0.0` (a versão mais nova assinada da série 0.x), roda o `apply` e termina em "Pronto.". Não precisa mexer em `allowedSources`: as origens oficiais (workflow-feature e `policy-*`) já vêm liberadas, e o catálogo vale pela configuração `catalog`. `ezproof list` mostra `confiança: official` quando a assinatura confere.
 
 Se o apply pedir aprovação própria ou permissão nova, o setup para e mostra o comando: é decisão da pessoa, no terminal.
 

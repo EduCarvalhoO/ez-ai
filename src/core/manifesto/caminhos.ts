@@ -14,7 +14,8 @@ export function problemaNoCaminho(caminho: string, ehGlob: boolean): string | un
   }
   for (const segmento of segmentos) {
     if (segmento === '') return 'segmento vazio (barra dupla ou barra no fim)';
-    if (segmento === '.' || segmento === '..') return 'usa "." ou ".." como pasta; aponte direto para o arquivo';
+    if (segmento === '.' || segmento === '..')
+      return 'usa "." ou ".." como pasta; use um caminho dentro do projeto, sem "." nem ".." (por exemplo pacotes/meu-pacote)';
     if (segmento.endsWith('.')) return `"${segmento}" termina em ponto (o Windows remove e o nome muda)`;
     if (RESERVADO_WINDOWS.test(segmento)) return `"${segmento}" é nome reservado do Windows`;
     if (ehGlob && segmento.includes('**') && segmento !== '**') return '"**" precisa ocupar o segmento inteiro';

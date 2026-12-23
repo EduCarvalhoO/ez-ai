@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { lerJsonSeguro } from '../../../src/core/contratos/json-seguro.js';
 import { criarValidador } from '../../../src/core/contratos/validar-schema.js';
+import { problemaNoCaminho } from '../../../src/core/manifesto/caminhos.js';
 import { type Manifesto, validarManifesto } from '../../../src/core/index.js';
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'fixtures', 'manifestos');
@@ -160,5 +161,12 @@ describe('desempenho com entrada adversarial (ReDoS)', () => {
     const inicio = performance.now();
     expect(validarManifesto(JSON.stringify(m)).ok).toBe(false);
     expect(performance.now() - inicio).toBeLessThan(50);
+  });
+});
+
+describe('problemaNoCaminho: mensagem de pasta com ponto', () => {
+  it('diz o que usar no lugar de ".."', () => {
+    expect(problemaNoCaminho('../x', false)).toContain('use um caminho dentro do projeto');
+    expect(problemaNoCaminho('pacotes/ok', false)).toBeUndefined();
   });
 });

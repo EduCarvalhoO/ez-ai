@@ -97,7 +97,14 @@ export async function buscarNaBase(ctx: Contexto, consulta: string, limite?: num
   if (saida.length === 0) {
     for (const a of buscarNoMapa(await mapaAtual(ctx), consulta, n)) saida.push(`${escaparInvisiveis(a)} [mapa C0]`);
   }
-  return { code: 0, output: saida.length > 0 ? saida : ['nenhum resultado.'], erros: avisos };
+  return {
+    code: 0,
+    output:
+      saida.length > 0
+        ? saida
+        : ['nenhum resultado. Se a base ainda não foi indexada, rode "ezproof knowledge index" e tente de novo.'],
+    erros: avisos,
+  };
 }
 
 export async function mapaDaBase(ctx: Contexto, pasta?: string): Promise<ResultadoDoComando> {
