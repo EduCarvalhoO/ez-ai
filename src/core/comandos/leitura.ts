@@ -26,6 +26,7 @@ import {
   CAMINHO_DA_CONFIGURACAO,
   CAMINHO_DO_LOCKFILE,
   type Contexto,
+  type PacoteParaConferir,
   carregarConfigELock,
   carregarConfiguracao,
   carregarLockfile,
@@ -207,6 +208,7 @@ export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } =
     const reservados = new Map<string, string>();
     const compartilhados = new Map<string, string>();
     const cacheDaOrganizacao: CacheDaOrganizacao = new Map();
+    const aConferirNoHub: PacoteParaConferir[] = [];
     for (const p of config.packages) {
       const origemTexto = p.source.type === 'local' ? `local:${p.source.caminho}` : p.source.url;
       if (!origemPermitida(config, origemTexto)) {
@@ -255,6 +257,16 @@ export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } =
         saida.push(
           `${estado === 'inalterado' ? '=' : '~'} ${e(p.name)}@${e(versao)}  ${estado}${lido.commit ? `  commit ${lido.commit.slice(0, 12)}` : ''}`,
         );
+        // Mesmo critério do `apply`: confere o que mudou e o que não está em disco com o conteúdo certo (clone novo,
+        // `git pull` que trouxe o lockfile atualizado).
+        const emDiscoIgual = hashInstalado?.ok === true && hashInstalado.valor === lido.hash;
+        if ((estado !== 'inalterado' || !emDiscoIgual) && p.source.type === 'github')
+          aConferirNoHub.push({
+            name: p.name,
+            version: versao,
+            hash: lido.hash,
+            ...(lido.commit ? { commit: lido.commit } : {}),
+          });
         if (estado !== 'inalterado') {
           saida.push(`    hash ${lido.hash}`);
           saida.push(`    componentes: ${lido.manifesto.components.map((c) => `${e(c.id)} (${c.type})`).join(', ')}`);
@@ -316,6 +328,26 @@ export function planejar(ctx: Contexto, opcoes: { readonly details?: boolean } =
     }
     for (const d of diferencaDeConfiguracao(config, lock)) {
       if (d.estado === 'removido') saida.push(`- ${e(d.name)}  remover (saiu da configuração)`);
+    }
+    // Empresa que exige aprovação de pacote no painel (ADR-0065): o `plan` avisa agora o que o `apply` vai recusar.
+    // É só aviso: hub fora do ar ou pacote de empresa ausente não falham o `plan`; quem barra é o `apply`.
+    if (ctx.conferirPacotesDaEmpresa !== undefined && aConferirNoHub.length > 0) {
+      let recusas: readonly string[];
+      try {
+        const r: unknown = await ctx.conferirPacotesDaEmpresa(aConferirNoHub);
+        recusas = Array.isArray(r) ? r.map(String) : ['a conferência com o hub respondeu fora do formato'];
+      } catch (erro: unknown) {
+        recusas = [
+          `não foi possível conferir a aprovação no hub: ${erro instanceof Error ? erro.message : String(erro)}`,
+        ];
+      }
+      const motivos = recusas.filter((m) => m.trim() !== 'Nada foi instalado.');
+      if (motivos.length === 0) saida.push('aprovação da empresa: os pacotes a instalar estão aprovados no painel.');
+      else {
+        // Uma linha por motivo: texto vindo do hub ou do Git não consegue forjar outra linha do plano.
+        saida.push(...motivos.map((m) => `aviso  aprovação da empresa: ${e(m.replace(/[\r\n]+/g, ' '))}`));
+        saida.push('aviso  enquanto isso não for resolvido, o apply será recusado.');
+      }
     }
     if (saida.length === 0 && erros.length === 0) saida.push('Nada a fazer.');
     if (config.packages.length > 0) {

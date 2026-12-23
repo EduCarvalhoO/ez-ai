@@ -31,6 +31,8 @@ export async function init(ctx: Contexto, opcoes: OpcoesDeInit): Promise<Resulta
     environments: [...new Set(ambientes)] as Ambiente[],
     allowedSources: [],
     packages: {},
+    // Projeto novo já nasce gravando a ficha de mudança a cada entrega aprovada (ADR-0069).
+    changeRecord: 'auto' as const,
   };
   const texto = `${JSON.stringify(config, null, 2)}\n`;
   const valido = validarConfiguracao(texto);
@@ -45,5 +47,13 @@ export async function init(ctx: Contexto, opcoes: OpcoesDeInit): Promise<Resulta
   }
   await ctx.arquivos.gravar(CAMINHO_DA_CONFIGURACAO, texto);
   await ctx.arquivos.gravar(`${PASTA_DA_AUDITORIA}/.gitignore`, '*\n');
-  return { code: 0, output: ['Projeto inicializado:', ...alvos.map((a) => `  ${a}`)], erros: [] };
+  return {
+    code: 0,
+    output: [
+      'Projeto inicializado:',
+      ...alvos.map((a) => `  ${a}`),
+      'Ficha de mudança automática ligada (changeRecord: auto). Quem for trabalhar neste projeto precisa de um ezproof que conheça essa chave (mais novo que a 0.1.0-beta.2); para desligar, troque para "manual".',
+    ],
+    erros: [],
+  };
 }

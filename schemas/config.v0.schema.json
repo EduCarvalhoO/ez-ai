@@ -78,6 +78,9 @@
     "autoUpdate": {
       "enum": ["off", "notify", "official"]
     },
+    "changeRecord": {
+      "enum": ["auto", "manual"]
+    },
     "approvers": {
       "type": "array",
       "maxItems": 50,
