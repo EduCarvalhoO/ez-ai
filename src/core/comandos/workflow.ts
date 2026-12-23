@@ -114,10 +114,36 @@ async function lerConsumo(ctx: Contexto, caminho: string | undefined): Promise<C
   return lido.valor as Consumo; // o contrato do evento confere os campos ao gravar
 }
 
-export async function registrarEtapa(ctx: Contexto, o: OpcoesDeEtapa): Promise<ResultadoDoComando> {
-  if (!(ETAPAS as readonly string[]).includes(o.step)) return falha(`etapa desconhecida: ${escaparInvisiveis(o.step)}`);
+/** Apelidos em português que a ajuda mostra; o log guarda sempre o valor em inglês. */
+const APELIDOS_DE_RESULTADO: Readonly<Record<string, ResultadoDaEtapa>> = {
+  solicitado: 'requested',
+  executado: 'executed',
+  verificado: 'verified',
+  falhou: 'failed',
+  ignorado: 'skipped',
+};
+
+/** Resultado em português vira o valor em inglês do log; qualquer outro texto passa como veio. */
+export function normalizarResultado(resultado: string): string {
+  return Object.hasOwn(APELIDOS_DE_RESULTADO, resultado) ? (APELIDOS_DE_RESULTADO[resultado] as string) : resultado;
+}
+
+export async function registrarEtapa(ctx: Contexto, entrada: OpcoesDeEtapa): Promise<ResultadoDoComando> {
+  const o: OpcoesDeEtapa = { ...entrada, result: normalizarResultado(entrada.result) };
+  if (!(ETAPAS as readonly string[]).includes(o.step)) {
+    return falha(`etapa desconhecida: ${escaparInvisiveis(o.step)}`, `Etapas válidas: ${ETAPAS.join(', ')}.`);
+  }
   if (!(RESULTADOS as readonly string[]).includes(o.result)) {
-    return falha(`resultado desconhecido: ${escaparInvisiveis(o.result)}`);
+    return falha(
+      `resultado desconhecido: ${escaparInvisiveis(o.result)}`,
+      `Resultados válidos: ${RESULTADOS.join(', ')} (também aceitos em português: ${Object.keys(APELIDOS_DE_RESULTADO).join(', ')}).`,
+    );
+  }
+  if (!/^[a-z0-9][a-z0-9._/-]{0,63}$/.test(o.item)) {
+    return falha(
+      `item inválido: "${escaparInvisiveis(o.item)}". Use só letras minúsculas, números, ponto, hífen, barra ou sublinhado, começando por letra ou número (até 64 caracteres).`,
+      'Exemplos: login, 1.1, pagamento-pix',
+    );
   }
   const etapa = o.step as Etapa;
   const resultado = o.result as ResultadoDaEtapa;
@@ -243,6 +269,7 @@ export async function registrarEtapaPelaCli(
   o: OpcoesDeEtapa,
   perguntar: PerguntarNoTerminal | undefined,
 ): Promise<ResultadoDoComando> {
+  o = { ...o, result: normalizarResultado(o.result) };
   if (!ETAPAS_DE_PESSOA.includes(o.step) || o.result === 'requested') return registrarEtapa(ctx, o);
   const item = escaparInvisiveis(o.item);
   if (ctx.tipoDeAtor !== 'human') {

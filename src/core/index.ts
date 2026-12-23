@@ -154,6 +154,7 @@ export type { OpcoesDeEtapa } from './comandos/workflow.js';
 export {
   gravarEstado,
   motivoDeSoPessoa,
+  normalizarResultado,
   registrarEtapa,
   registrarEtapaPelaCli,
   type PerguntarNoTerminal,

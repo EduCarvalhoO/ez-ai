@@ -17,6 +17,7 @@ import {
   configurarProjeto,
   garantirPacotes,
   migrar,
+  normalizarResultado,
   voltarVersao,
   atualizar,
   avaliarBase,
@@ -454,7 +455,7 @@ export async function main(
 }
 
 const USO_DO_WORKFLOW = [
-  'uso: ezproof workflow status <item>',
+  'uso: ezproof workflow status [<item>]   (sem item, lista os itens abertos)',
   '     ezproof workflow docs <arquivo>',
   '     ezproof workflow resume',
   '     ezproof workflow clarify <item> [--round <n>]   (nota da spec em specs/<item>/spec.md e perguntas)',
@@ -463,8 +464,33 @@ const USO_DO_WORKFLOW = [
   '     ezproof workflow analyze <item> [--base <ref>] [--changed <a,b>]   (spec, plano e tarefas contra o código alterado)',
   '     ezproof workflow principles                     (valida specs/principios.md)',
   '     ezproof workflow suggest "<pedido>"',
-  '     ezproof workflow step <item> <E0..E5|G0..G3> <solicitado|executado|verificado|falhou|ignorado> --agent <id> [--usage <arquivo.json>] [--document <arquivo>] [--evidence <arquivo>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
+  '     ezproof workflow step <item> <E0..E5|G0..G3> <requested|executed|verified|failed|skipped>  (também em português: solicitado, executado, verificado, falhou, ignorado) --agent <id> [--usage <arquivo.json>] [--document <arquivo>] [--evidence <arquivo>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
 ];
+
+/** Diz o que faltou no comando `workflow` digitado, para o erro não ser só a lista de usos. */
+export function faltouNoWorkflow(posicionais: readonly string[], agente: string | undefined): string[] {
+  const [sub, item, etapa, resultado] = posicionais;
+  const comItem = ['status', 'docs', 'clarify', 'trace', 'analyze', 'step'];
+  if (sub === undefined) return ['ezproof workflow: informe o que fazer (status, step, resume, suggest...).', ''];
+  if (!['status', 'docs', 'resume', 'clarify', 'trace', 'analyze', 'principles', 'suggest', 'step'].includes(sub)) {
+    return [`ezproof workflow: subcomando "${escaparInvisiveis(sub)}" não existe.`, ''];
+  }
+  if (sub === 'suggest')
+    return ['ezproof workflow suggest: faltou o pedido. Exemplo: ezproof workflow suggest "adicionar login"', ''];
+  if (sub === 'docs' && item === undefined)
+    return ['ezproof workflow docs: faltou o arquivo do documento (por exemplo specs/login/spec.md).', ''];
+  if (comItem.includes(sub) && item === undefined) {
+    return [`ezproof workflow ${sub}: faltou o item (o nome do trabalho, por exemplo "login").`, ''];
+  }
+  if (sub === 'step') {
+    if (etapa === undefined) return ['ezproof workflow step: faltou a etapa (E0..E5 ou G0..G3).', ''];
+    if (resultado === undefined) {
+      return ['ezproof workflow step: faltou o resultado (requested, executed, verified, failed ou skipped).', ''];
+    }
+    if (!agente) return ['ezproof workflow step: faltou --agent <id> (quem executou a etapa).', ''];
+  }
+  return ['ezproof workflow: argumentos sobrando ou combinação inválida.', ''];
+}
 
 /** Pergunta no terminal real, só quando há um: stdin e stderr TTY. Senão `undefined` (agente, pipe, CI). */
 export function perguntarNoTerminalReal(
@@ -564,7 +590,7 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
     const o: OpcoesDeEtapa = {
       item,
       step: etapa,
-      result: resultado,
+      result: normalizarResultado(resultado),
       agent: a.agent,
       ...(a.usage ? { consumoArquivo: a.usage } : {}),
       ...(a.document ? { document: a.document } : {}),
@@ -584,7 +610,9 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
     if (cfg?.carga.ok) return cfg.carga.extensao.envioAutomatico(ctx, o, gravado, d);
     return cfg?.aviso ? { ...gravado, erros: [...gravado.erros, cfg.aviso] } : gravado;
   }
-  return { code: 1, output: [], erros: USO_DO_WORKFLOW };
+  // Sem item, `status` lista os itens abertos (mesma visão do `resume`).
+  if (sub === 'status' && item === undefined && a.posicionais.length === 1) return retomarWorkflow(ctx);
+  return { code: 1, output: [], erros: [...faltouNoWorkflow(a.posicionais, a.agent), ...USO_DO_WORKFLOW] };
 }
 
 const USO_DO_CONHECIMENTO = [
