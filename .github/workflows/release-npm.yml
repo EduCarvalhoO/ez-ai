@@ -62,7 +62,7 @@ jobs:
         with:
           subject-path: '*.tgz'
       - name: Publicar o mesmo .tgz atestado, com provenance
-        run: npm publish ./*.tgz --provenance --access public --ignore-scripts
+        run: npm publish ./*.tgz --tag latest --provenance --access public --ignore-scripts
       - name: Release no GitHub com SBOM
         env:
           GH_TOKEN: ${{ github.token }}
