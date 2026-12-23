@@ -167,6 +167,15 @@ export interface OpcoesDeRollback extends OpcoesDeInstall {
 
 /** `ezproof rollback <pacote> [--to <versão>]`: volta o pacote a uma versão anterior, com as mesmas conferências do `update`. */
 export async function voltarVersao(ctx: Contexto, o: OpcoesDeRollback): Promise<ResultadoDoComando> {
+  if (o.nome.trim() === '') {
+    return {
+      code: 1,
+      output: [],
+      erros: [
+        'rollback precisa do nome do pacote, por exemplo: ezproof rollback educarvalhoo/workflow-feature (rode `ezproof list` para ver os nomes).',
+      ],
+    };
+  }
   const c = await carregarConfigELock(ctx.arquivos);
   if (!c.ok) return { code: 1, output: [], erros: [...c.erros] };
   const p = c.config.packages.find((x) => x.name === o.nome);
