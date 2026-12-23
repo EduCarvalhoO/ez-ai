@@ -117,3 +117,5 @@
 | [adr/0062-guarda-das-ferramentas-nativas-do-ambiente.md](adr/0062-guarda-das-ferramentas-nativas-do-ambiente.md) | ADR-0062: hook `PreToolUse` (`ezproof hook guard`) e `permissions.deny` barram Bash, Edit e Write pela policy; recusas no log (`tool-denied`) |
 | [adr/0060-aprovacao-de-pacote-so-por-pessoa.md](adr/0060-aprovacao-de-pacote-so-por-pessoa.md) | ADR-0060: `--approve` e `--accept-permissions` só com terminal real e frase de confirmação |
 | [adr/0061-regras-iso-e-soc2-por-espelho-no-servidor-de-licencas.md](adr/0061-regras-iso-e-soc2-por-espelho-no-servidor-de-licencas.md) | ADR-0061: regras ISO 27001 e SOC 2 pagas chegam por espelho Git do servidor de licenças (licença como senha) |
+| [adr/0064-conectores-de-board.md](adr/0064-conectores-de-board.md) | ADR-0064: conectores de board (Azure DevOps, Jira) por MCP oficial, credencial com o dev, escrita com confirmação, padrão da empresa como rascunho de pacote publicado pelo Gestor |
+| [guias/conectores-de-board.md](guias/conectores-de-board.md) | Conectar o board (`ezproof board connect`), o que o agente lê e escreve, aprender o padrão e publicar o pacote |
