@@ -114,4 +114,15 @@ describe('ficha do projeto e perfis de stack', () => {
     const v = await gerarFicha(c, { dryRun: false, respostas: { 'nonFunctional.scale': '  ' } });
     expect(v.code).toBe(1);
   });
+
+  it('cancelar o ask não grava nada; texto longo ou invisível é recusado', async () => {
+    const c = ctx({ 'package.json': NODE });
+    const r = await gerarFicha(c, { dryRun: false, interativo: true, perguntar: async () => undefined });
+    expect(r.code).toBe(1);
+    expect(await c.arquivos.existe('.harness/project-profile.json')).toBe(false);
+    const longo = await gerarFicha(c, { dryRun: false, respostas: { 'nonFunctional.scale': 'x'.repeat(501) } });
+    expect(longo.code).toBe(1);
+    const invisivel = await gerarFicha(c, { dryRun: false, respostas: { 'nonFunctional.scale': 'a\u202eb' } });
+    expect(invisivel.code).toBe(1);
+  });
 });

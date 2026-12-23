@@ -99,16 +99,22 @@ export async function gerarFicha(ctx: Contexto, o: OpcoesDaFicha): Promise<Resul
   }
   const respostas: Record<string, string> = { ...(o.respostas ?? {}) };
   if (o.interativo === true && o.perguntar !== undefined) {
-    const atual = JSON.parse(JSON.stringify(nova)) as FichaDoProjeto;
-    const faltando = conferirFicha(JSON.stringify(atual)).pendentes;
+    const faltando = conferirFicha(JSON.stringify(nova)).pendentes;
+    if (faltando.length === 0) return { code: 0, output: ['A ficha já está completa; nada a perguntar.'], erros: [] };
     for (const [campo, pergunta] of PERGUNTAS) {
       if (!faltando.includes(campo) || respostas[campo] !== undefined) continue;
       const r = await o.perguntar(`${pergunta} (ex.: ${EXEMPLOS[campo] ?? 'uma frase'}; Enter pula): `);
-      if (r === undefined) break;
+      if (r === undefined) return { code: 1, output: [], erros: ['Perguntas interrompidas; nada foi gravado.'] };
       if (r.trim().length > 0) respostas[campo] = r.trim();
     }
   }
   for (const [campo, texto] of Object.entries(respostas)) {
+    if (texto.length > 500 || escaparInvisiveis(texto) !== texto)
+      return {
+        code: 1,
+        output: [],
+        erros: [`${campo}: use até 500 caracteres, sem caracteres de controle ou invisíveis.`],
+      };
     if (texto.trim().length === 0) return { code: 1, output: [], erros: [`${campo}: a resposta não pode ser vazia.`] };
     nova = aplicar(nova, campo, texto.trim());
   }

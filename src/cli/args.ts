@@ -404,6 +404,9 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
       const modo = resto[++i] ?? '';
       if (!(SEVERIDADES as readonly string[]).includes(modo)) return '--block aceita baixa, media ou alta';
       bloquear = modo as ModoDeBloqueio;
+    } else if (cmd === 'profile' && Object.hasOwn(CAMPOS_DA_FICHA, a)) {
+      if (valor === undefined) return `${a} precisa de um texto (ex.: ${a} "até 1.000 usuários por dia")`;
+      respostasDaFicha[CAMPOS_DA_FICHA[a] ?? a] = resto[++i] ?? '';
     } else if (a === '--package' && valor !== undefined && cmd === 'import') pacote = resto[++i];
     else if (
       a === '--output' &&
