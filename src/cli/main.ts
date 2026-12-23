@@ -418,6 +418,23 @@ const USO_DO_WORKFLOW = [
   '     ezproof workflow step <item> <E0..E5|G0..G3> <requested|executed|verified|failed|skipped>  (também em português: solicitado, executado, verificado, falhou, ignorado) --agent <id> [--usage <arquivo.json>] [--document <arquivo>] [--evidence <arquivo>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
 ];
 
+/** Lembretes (login vencido, envio que falhou) entram antes do `Resumo:`, que continua a última linha. */
+export function juntarLembretes(saida: readonly string[], extra: readonly string[]): string[] {
+  const i = saida.findLastIndex((l) => l.startsWith('Resumo:'));
+  const resumo = i === -1 ? undefined : saida[i];
+  const base = i === -1 ? [...saida] : saida.filter((_, k) => k !== i);
+  const aviso = `${extra.length} lembrete(s) acima pedem atenção.`;
+  if (resumo === undefined) return [...base, ...extra, aviso];
+  const sem = resumo.replace(/^Resumo: /, '').replace(/\.$/, '');
+  return [
+    ...base,
+    ...extra,
+    sem.startsWith('tudo certo')
+      ? `Resumo: o projeto está certo, mas ${aviso}`
+      : `Resumo: ${sem}; além disso, ${aviso}`,
+  ];
+}
+
 /** Diz o que faltou no comando `workflow` digitado, para o erro não ser só a lista de usos. */
 export function faltouNoWorkflow(posicionais: readonly string[], agente: string | undefined): string[] {
   const [sub, item, etapa, resultado] = posicionais;
@@ -693,7 +710,7 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
     case 'doctor':
       return diagnosticar(ctx).then(async (r) => {
         const extra = await lembretes(ctx, deps.pastaDoEstado, deps);
-        return extra.length > 0 ? { ...r, output: [...r.output, ...extra] } : r;
+        return extra.length > 0 ? { ...r, output: juntarLembretes(r.output, extra) } : r;
       });
     case 'add':
       return adicionar(ctx, {

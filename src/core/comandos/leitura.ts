@@ -353,9 +353,9 @@ export function diagnosticar(ctx: Contexto): Promise<ResultadoDoComando> {
     if (config.ok && config.valor.packages.length > 0 && config.valor.approvers.length === 0) {
       pedemAcao++;
       saida.push(
-        'aviso  ninguém está cadastrado para aprovar pacotes (`approvers` vazio em .harness/ezproof.yaml); cadastre quem pode aprovar e ligue o job de servidor (`ezproof validate --server`) para a aprovação valer.',
+        'aviso  ninguém está cadastrado para aprovar pacotes (`approvers` vazio em ${nomeDaConfig}); cadastre quem pode aprovar e ligue o job de servidor (`ezproof validate --server`) para a aprovação valer.',
       );
-    } else if (config.ok && config.valor.approvers.length === 1) {
+    } else if (config.ok && config.valor.packages.length > 0 && config.valor.approvers.length === 1) {
       pedemAcao++;
       saida.push(
         'aviso  só um aprovador cadastrado: itens que executam código ou mexem em arquivo do ambiente precisam de um segundo aprovador; cadastre mais um em `approvers`.',
@@ -370,14 +370,16 @@ export function diagnosticar(ctx: Contexto): Promise<ResultadoDoComando> {
     if (await ctx.arquivos.existe(`${PASTA_DA_AUDITORIA}/.gitignore`)) {
       saida.push('ok     o log de auditoria não é versionado (.gitignore na pasta)');
     } else if (await ctx.arquivos.existe(CAMINHO_DA_CONFIGURACAO)) {
-      pedemAcao++;
-      saida.push(`aviso  falta ${PASTA_DA_AUDITORIA}/.gitignore; ele é criado na primeira operação auditada`);
+      saida.push(`nota   falta ${PASTA_DA_AUDITORIA}/.gitignore; ele é criado na primeira operação auditada`);
     }
     saida.push(
       'nota   o log detecta edição no meio, mas não a remoção das últimas linhas (a assinatura do log vem em versão futura).',
     );
-    if (erros.length > 0) saida.push(`Resumo: ${erros.length} problema(s) a corrigir (linhas "erro").`);
-    else if (pedemAcao > 0) saida.push(`Resumo: ${pedemAcao} ponto(s) pedem ação (linhas "aviso" sobre o projeto).`);
+    if (erros.length > 0) {
+      saida.push(
+        `Resumo: ${erros.length} problema(s) a corrigir (linhas "erro", logo abaixo)${pedemAcao > 0 ? ` e ${pedemAcao} ponto(s) que pedem ação` : ''}.`,
+      );
+    } else if (pedemAcao > 0) saida.push(`Resumo: ${pedemAcao} ponto(s) pedem ação (linhas "aviso" sobre o projeto).`);
     else saida.push('Resumo: tudo certo. Avisos de ambiente e notas acima são limites conhecidos e não pedem ação.');
     return { code: erros.length > 0 ? 1 : 0, output: saida, erros };
   });
