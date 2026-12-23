@@ -50,6 +50,7 @@ Conferido de ponta a ponta com dados de exemplo (conectar, salvar o padrão, `pa
 O rascunho **não está publicado**. O Gestor confere o texto e usa o fluxo de [pacotes da empresa](pacotes-da-empresa.md): `ezproof package add <pasta-do-pacote> padrao-do-board/<nome>`, `package check`, `package sign` e sobe no hub/catálogo (recurso do plano Empresa). Os próximos devs instalam o pacote e o agente já preenche no padrão. Aprovar o pacote exige terminal real e a frase de confirmação (ADR-0060).
 
 ## Problemas comuns
+- Os comandos `board` e o evento `board-connected` só existem a partir da `0.1.0-beta.1` (a `beta.0` do npm não tem). O hub (`@ezproof/empresa`) precisa estar nessa versão ou mais nova ANTES dos devs: uma versão antiga que lê o evento acusa "log de auditoria quebrado". Se isso acontecer, **não rode `ezproof audit repair`** (ele selaria eventos legítimos): atualize o ezproof e o hub.
 - `servidor "ezproof-..." diferente do oficial`: há uma entrada antiga no `.mcp.json`; remova-a à mão.
 - Azure DevOps remoto (`mcp.dev.azure.com`) não funciona no Claude Code hoje; usamos o servidor local oficial.
 - Já existe rascunho com o mesmo nome: o EZProof não sobrescreve; apague a pasta `padrao-do-board/<nome>` ou use outro `name`.
