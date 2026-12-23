@@ -13,7 +13,16 @@ export const NOME_DO_FRAMEWORK: Readonly<Record<Framework, string>> = {
 };
 
 /** Seções do relatório que servem de evidência. */
-export const SECOES = ['installed', 'approvals', 'policy', 'blocked', 'verifications', 'audit-log', 'apm'] as const;
+export const SECOES = [
+  'installed',
+  'approvals',
+  'policy',
+  'blocked',
+  'verifications',
+  'audit-log',
+  'apm',
+  'changes',
+] as const;
 export type Secao = (typeof SECOES)[number];
 
 export interface Controle {
@@ -33,6 +42,13 @@ export const CONTROLES: readonly Controle[] = [
   { framework: 'iso27001', control: 'A.8.32', label: 'gestão de mudanças', secao: 'approvals' },
   { framework: 'soc2', control: 'CC8.1', label: 'mudanças autorizadas e rastreadas', secao: 'approvals' },
   { framework: 'owasp-ast', control: 'AST09', label: 'governança (quem aprovou o quê)', secao: 'approvals' },
+  { framework: 'iso27001', control: 'A.8.32', label: 'gestão de mudanças (fichas de mudança)', secao: 'changes' },
+  {
+    framework: 'soc2',
+    control: 'CC8.1',
+    label: 'mudanças autorizadas, testadas e rastreadas (fichas)',
+    secao: 'changes',
+  },
   { framework: 'iso27001', control: 'A.5.36', label: 'conformidade com políticas e regras', secao: 'policy' },
   { framework: 'iso27001', control: 'A.8.3', label: 'restrição de acesso à informação', secao: 'policy' },
   { framework: 'soc2', control: 'CC6.1', label: 'controle de acesso lógico', secao: 'policy' },

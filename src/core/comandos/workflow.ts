@@ -23,6 +23,7 @@ import {
 import { aplicarModo, DEFINICAO_DOS_MODOS, ehModo, sugerirModo, type ModoDeWorkflow } from '../workflow/modos.js';
 import { conferirSpecDoG1 } from './spec.js';
 import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
+import { fichaAutomaticaAtiva, gravarFicha } from './ficha.js';
 
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 
@@ -206,6 +207,9 @@ export async function registrarEtapa(ctx: Contexto, entrada: OpcoesDeEtapa): Pro
     const recusa = await conferirSaida(ctx, etapa, exigida, o);
     if (recusa.length > 0) return falha(...recusa);
   }
+  // Ficha de mudança (ADR-0068): em projeto com hub, G2/G3 guardam o commit exato em que foram dados.
+  const fichaAtiva = (etapa === 'G2' || etapa === 'G3') && (await fichaAutomaticaAtiva(ctx));
+  const cabeca = fichaAtiva ? await ctx.leitorDeGit?.cabeca() : undefined;
   const consumo = await lerConsumo(ctx, o.consumoArquivo);
   if (typeof consumo === 'string') return falha(consumo);
   const agora = ctx.relogio.agora().toISOString();
@@ -230,6 +234,7 @@ export async function registrarEtapa(ctx: Contexto, entrada: OpcoesDeEtapa): Pro
         ...(primeiro && ehModo(o.suggestedMode) ? { suggestedMode: o.suggestedMode } : {}),
         ...(o.canal ? { channel: o.canal } : {}),
         ...(o.assinatura ? { keyApproval: o.assinatura.dados } : {}),
+        ...(cabeca ? { headCommit: cabeca.commit } : {}),
         cycle: ciclo,
         round: antes.round,
         start: agora,
@@ -247,7 +252,25 @@ export async function registrarEtapa(ctx: Contexto, entrada: OpcoesDeEtapa): Pro
       : await lerAuditoria(ctx.arquivos).then((r) => (r.ok ? r.eventos : []));
   await gravarEstado(ctx, false, todos).catch(() => undefined);
   const depois = estadoDoItem(todos, o.item, cfg.cfg);
-  return { code: 0, output: [`registrado: ${etapa} ${resultado}`, ...descrever(depois, cfg.cfg)], erros: [] };
+  // G3 de pessoa aprovado: a ficha da mudança vai para o log logo depois. Se não der, a aprovação já registrada fica e o aviso explica.
+  const avisos: string[] = [];
+  if (cabeca !== undefined && etapa === 'G3' && resultado === 'verified') {
+    const ficha = await gravarFicha(ctx, { item: o.item, trigger: 'g3', aprovacao: { seq: gravado.seq } }).catch(
+      (e: unknown) => ({ code: 1 as const, output: [], erros: [e instanceof Error ? e.message : String(e)] }),
+    );
+    avisos.push(
+      ...(ficha.code === 0
+        ? ficha.output
+        : [
+            `aviso: a aprovação foi registrada, mas a ficha de mudança não: ${escaparInvisiveis(ficha.erros.join('; '))}. Rode: ezproof workflow analyze ${escaparInvisiveis(o.item)} --record`,
+          ]),
+    );
+  }
+  return {
+    code: 0,
+    output: [`registrado: ${etapa} ${resultado}`, ...descrever(depois, cfg.cfg), ...avisos],
+    erros: [],
+  };
 }
 
 /**

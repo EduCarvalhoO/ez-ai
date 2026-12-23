@@ -147,6 +147,8 @@ export { validarNoServidor } from './comandos/servidor.js';
 export type { OpcoesDeExportacao } from './comandos/telemetria.js';
 export { exportarTelemetria } from './comandos/telemetria.js';
 export { analisarItem, clarificarSpec, rastrearSpec, verificarPrincipios } from './comandos/spec.js';
+export { fichaAutomaticaAtiva, gravarFicha, type OpcoesDaFicha } from './comandos/ficha.js';
+export type { DadosDaFicha, LeitorDeGit, MudancaDoGit } from './auditoria/ficha.js';
 export { analisarCoerencia } from './workflow/analise.js';
 export type { AchadoDeAnalise, LaudoDaAnalise } from './workflow/analise.js';
 export { perguntasDeDominio } from './workflow/dominio.js';

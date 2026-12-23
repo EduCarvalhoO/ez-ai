@@ -11,7 +11,7 @@ Inclui o contrato e as funções puras do núcleo. Não inclui: gravar o arquivo
 ## Especificação
 
 ### Envelope
-Uma linha JSONL por evento, até 16 KiB, lida com a mesma leitura segura dos outros contratos (chave duplicada, profundidade, invisíveis, `__proto__`). Schema: [`schemas/audit-event.v0.schema.json`](../../schemas/audit-event.v0.schema.json), gerado de `src/core/auditoria/schema.ts`.
+Uma linha JSONL por evento, até 128 KiB (a ficha de mudança é o evento maior; os demais ficam muito abaixo), lida com a mesma leitura segura dos outros contratos (chave duplicada, profundidade, invisíveis, `__proto__`). Schema: [`schemas/audit-event.v0.schema.json`](../../schemas/audit-event.v0.schema.json), gerado de `src/core/auditoria/schema.ts`.
 
 ```json
 {"eventVersion":0,"seq":12,"at":"2026-11-02T14:20:01.123Z","type":"operation",
@@ -38,7 +38,10 @@ Uma linha JSONL por evento, até 16 KiB, lida com a mesma leitura segura dos out
 | `owner-change` | [ADR-0017](../adr/0017-propriedade-de-pacotes-por-identidade-github.md) D2 | pacote, `oldSource`, `newSource` (sem credencial) |
 | `verification` | **Registro de evidência**: cada verificação de um gate | `name`, `command` `{programa, argumentos}`, `exitCode`, `outputHash`, `durationMs`, `level`, `ciRun?` |
 | `step` | Etapa ou gate do pipeline ([spec do pipeline](pipeline-agentico.md)) | item, etapa, agente, ciclo, rodada, início, fim, `consumo?` |
+| `change` | [ADR-0068](../adr/0068-ficha-de-mudanca-no-relatorio-do-auditor.md): ficha de mudança, gravada por `workflow analyze --record` ou ao registrar o G3 (só com hub) | `item`, `trigger`, `baseRef`/`baseCommit`/`headCommit`/`headTree`, `dirtyFiles`, `commits` `{total, items[hash, author, at]}`, `files` `{total, added, deleted, digest, items[path, status A/M/D, added, deleted, binary?, blob?, inPlan]}`, `planned[]`, `findings[rule, severity, paths]`, `spec` `{spec, plan, tasks, criteria}`, `links` `{verifications[], reviews[]}`, `pr?`, `approval?`, `boardItems?` (fotografia). Sem código, diff nem mensagem de commit |
 | `board-connected` | [ADR-0064](../adr/0064-conectores-de-board.md): pessoa conecta o board da empresa; só com hub configurado | `board`, `organization`, `project?` (sem token nem nome de variável) |
+
+Campos opcionais acrescentados em ADR-0068: `step.headCommit` (G2/G3, só com hub) e `verification.commit` (quem grava a verificação informa). No `change`, o hash do evento usa o **hash SHA-256 de cada caminho** (`files.items[].path`, `planned[]`, `findings[].paths[]`), para o relatório poder ocultar nomes sem quebrar a corrente; valor que já é `sha256:<64 hex>` conta como caminho oculto.
 
 `data` é fechado por tipo (campo extra é erro). `comando.argumentos` recusa atribuição `VAR=valor` e flag que nomeia segredo (`--*token*`, `--*password*`, `--*secret*`, `--*key*`, `--*credential*`).
 

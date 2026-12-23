@@ -5,7 +5,7 @@ import type { EventoDeAuditoria } from '../auditoria/evento.js';
 import { escaparInvisiveis, problemaNoCaminhoDoProjeto } from '../seguranca/caminhos.js';
 import { ehModo, type ModoDeWorkflow } from '../workflow/modos.js';
 import { modoDoItem, type ConfiguracaoDoWorkflow } from '../workflow/motor.js';
-import { analisarCoerencia } from '../workflow/analise.js';
+import { analisarCoerencia, type LaudoDaAnalise } from '../workflow/analise.js';
 import { perguntasDeDominio } from '../workflow/dominio.js';
 import { CAMINHO_DOS_PRINCIPIOS, lerPrincipios } from '../workflow/principios.js';
 import { caminhoDaSpec, clarificar, rastrear, SPEC_PADRAO } from '../workflow/spec.js';
@@ -13,7 +13,7 @@ import type { Contexto, ResultadoDoComando } from './base.js';
 import { carregarConfiguracaoDoWorkflow } from './workflow.js';
 
 const falha = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
-const NOME_DO_ITEM = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+export const NOME_DO_ITEM = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const PASTAS_DE_TESTE = ['test', 'tests', '__tests__'];
 const ARQUIVO_DE_TESTE = /(\.test\.|\.spec\.|_test\.|(^|\/)test_[^/]*$)/;
 const LIMITE_DE_ARQUIVOS = 2000;
@@ -221,20 +221,40 @@ export async function analisarItem(
   item: string,
   alterados: readonly string[],
 ): Promise<ResultadoDoComando> {
-  if (!NOME_DO_ITEM.test(item)) return falha(`item inválido: ${escaparInvisiveis(item)}`);
+  const r = await laudoDoItem(ctx, item, alterados);
+  if ('falha' in r) return r.falha;
+  return resultadoDaAnalise(item, alterados, r.laudo, r.principios);
+}
+
+export interface LaudoCompleto {
+  readonly laudo: LaudoDaAnalise;
+  readonly principios: readonly { readonly id: string; readonly texto: string }[];
+  /** Textos lidos, para a ficha de mudança gravar o hash deles. */
+  readonly textos: { readonly spec: string; readonly plano: string; readonly tarefas: string };
+}
+
+/** Lê spec, plano, tarefas e princípios do item e roda a análise de coerência contra os arquivos alterados. */
+export async function laudoDoItem(
+  ctx: Contexto,
+  item: string,
+  alterados: readonly string[],
+): Promise<LaudoCompleto | { readonly falha: ResultadoDoComando }> {
+  if (!NOME_DO_ITEM.test(item)) return { falha: falha(`item inválido: ${escaparInvisiveis(item)}`) };
   const [spec, plano, tarefas] = await Promise.all(
     (['spec', 'plano', 'tarefas'] as const).map((a) => ler(ctx, caminhoDaSpec(item, a))),
   );
   if (spec === undefined || plano === undefined || tarefas === undefined) {
-    return falha(
-      `faltam arquivos da spec: ${(['spec', 'plano', 'tarefas'] as const)
-        .filter((_, i) => [spec, plano, tarefas][i] === undefined)
-        .map((a) => caminhoDaSpec(item, a))
-        .join(', ')}. Crie-os e rode: ezproof workflow analyze ${escaparInvisiveis(item)}`,
-    );
+    return {
+      falha: falha(
+        `faltam arquivos da spec: ${(['spec', 'plano', 'tarefas'] as const)
+          .filter((_, i) => [spec, plano, tarefas][i] === undefined)
+          .map((a) => caminhoDaSpec(item, a))
+          .join(', ')}. Crie-os e rode: ezproof workflow analyze ${escaparInvisiveis(item)}`,
+      ),
+    };
   }
   const lidoP = await lerComEstado(ctx, CAMINHO_DOS_PRINCIPIOS);
-  if (lidoP.tipo === 'ilegivel') return falha(PRINCIPIOS_ILEGIVEIS);
+  if (lidoP.tipo === 'ilegivel') return { falha: falha(PRINCIPIOS_ILEGIVEIS) };
   const principios = lidoP.tipo === 'ok' ? lerPrincipios(lidoP.texto).principios : [];
   const laudo = analisarCoerencia({
     spec,
@@ -244,6 +264,15 @@ export async function analisarItem(
     testes: await testesDoProjeto(ctx, item),
     principios: principios.map((p) => p.id),
   });
+  return { laudo, principios, textos: { spec, plano, tarefas } };
+}
+
+function resultadoDaAnalise(
+  item: string,
+  alterados: readonly string[],
+  laudo: LaudoDaAnalise,
+  principios: readonly { readonly id: string; readonly texto: string }[],
+): ResultadoDoComando {
   const erros = laudo.achados.filter((a) => a.severidade === 'erro');
   const avisos = laudo.achados.filter((a) => a.severidade === 'aviso');
   const linha = (a: { severidade: string; rule: string; mensagem: string }): string =>

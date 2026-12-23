@@ -5,6 +5,7 @@ import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
 import { criarValidador } from '../contratos/validar-schema.js';
 import { type Falha, procurarInvisiveis } from '../manifesto/manifesto.js';
 import { problemaNoId } from './aprovacoes.js';
+import { type DadosDaFicha, problemasDaFicha } from './ficha.js';
 import type {
   CODIGOS_DO_MOTIVO,
   COMANDOS_DA_CLI,
@@ -54,6 +55,7 @@ export interface DadosDeVerificacao {
   readonly outputHash?: string;
   readonly durationMs?: number;
   readonly level: NivelDeEvidencia;
+  readonly commit?: string;
   readonly ciRun?: string;
 }
 
@@ -65,6 +67,7 @@ export interface DadosDeEtapa {
   readonly suggestedMode?: (typeof MODOS_DE_WORKFLOW)[number];
   readonly channel?: 'mcp-elicitation' | 'cli-tty' | 'webauthn';
   readonly keyApproval?: AssinaturaDoGate;
+  readonly headCommit?: string;
   readonly cycle: number;
   readonly round: number;
   readonly start: string;
@@ -167,6 +170,9 @@ function regrasSemanticas(e: EventoDeAuditoria): ErroDeContrato[] {
   });
   if (e.type === 'verification') regrasDeVerificacao(e, e.data as unknown as DadosDeVerificacao, falha);
   if (e.type === 'step') regrasDeEtapa(e.data as unknown as DadosDeEtapa, falha);
+  if (e.type === 'change') {
+    for (const p of problemasDaFicha(e.data as unknown as DadosDaFicha)) falha(p.caminho, p.regra, p.mensagem);
+  }
   return erros;
 }
 

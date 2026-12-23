@@ -5,7 +5,15 @@ import type { LockfileApm } from '../apm/lockfile-apm.js';
 import { verificarCadeia } from '../auditoria/cadeia.js';
 import type { EventoDeAuditoria } from '../auditoria/evento.js';
 import type { Lockfile } from '../lockfile/lockfile.js';
+import { ehHashDeCaminho, ocultarCaminhosDaFicha } from '../auditoria/ficha.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
+import {
+  type Conciliacao,
+  conciliar,
+  type EntradaDeConciliacao,
+  montarMudancas,
+  type SecaoDeMudancas,
+} from './mudancas.js';
 import { AVISO_DO_MAPA, CONTROLES, FRAMEWORKS, type Framework, NOME_DO_FRAMEWORK, type Secao } from './controles.js';
 
 export const VERSAO_DO_RELATORIO = 0;
@@ -50,6 +58,10 @@ export interface EntradaDoRelatorio {
   readonly to?: string;
   readonly geradoEm: string;
   readonly harness: string;
+  /** `--redact-paths`: caminhos viram hash no relatório e no trecho do log (a corrente continua fechando). */
+  readonly redactPaths?: boolean;
+  /** Commits da branch principal lidos do Git (`--reconcile`); a CLI lê, o relatório só cruza. */
+  readonly conciliacao?: EntradaDeConciliacao;
 }
 
 type Json = Record<string, unknown>;
@@ -136,6 +148,10 @@ export interface Relatorio {
         }[];
       };
   readonly controls: readonly StatusDoControle[];
+  /** Fichas de mudança (ADR-0068). Acrescentado ao formato v0: relatórios antigos não têm. */
+  readonly changes: SecaoDeMudancas;
+  /** Só com `--reconcile`. */
+  readonly reconciliation?: Conciliacao;
 }
 
 /** Os pacotes de packs/ nomeiam as regras com o controle no início do id. */
@@ -247,7 +263,9 @@ export function montarRelatorio(e: EntradaDoRelatorio): {
             })),
           };
 
+  const mudancas = montarMudancas(e.eventos, noPeriodo, e.redactPaths === true);
   const contagem: Record<Secao, number> = {
+    changes: mudancas.items.length,
     installed: e.lockfile.packages.length,
     approvals: aprovacoes.length + portoes.length,
     policy: e.regras.length,
@@ -288,6 +306,8 @@ export function montarRelatorio(e: EntradaDoRelatorio): {
     blocked: bloqueios,
     verifications: verificacoes,
     apm,
+    changes: mudancas,
+    ...(e.conciliacao ? { reconciliation: conciliar(e.eventos, e.conciliacao) } : {}),
     controls: CONTROLES.map((c) => ({
       framework: c.framework,
       control: c.control,
@@ -306,6 +326,150 @@ export function limpar(t: string): string {
     .replace(/[\r\n]+/g, ' ')
     .replace(/[|`<>]/g, '·')
     .slice(0, 300);
+}
+
+const curto = (c: string): string => (/^sha256:[0-9a-f]{64}$/.test(c) ? `${c.slice(0, 19)}…` : c);
+const hora = (t: string): string => t.replace('T', ' ').replace(/\.\d{3}Z$/, 'Z');
+
+type Tabela = (cabecalho: readonly string[], linhas: readonly (readonly string[])[]) => void;
+
+function renderizarMudancas(r: Relatorio, L: string[], tabela: Tabela): void {
+  const m = r.changes;
+  L.push('## Mudanças', '', `> ${m.notice}`, '');
+  if (m.redactedPaths)
+    L.push(
+      'Caminhos ocultos (--redact-paths): cada nome aparece como hash SHA-256; a empresa guarda a tabela e a abre para o auditor.',
+      '',
+    );
+  const s = m.summary;
+  tabela(
+    ['Resumo do período', 'Mudanças'],
+    [
+      ['Total de mudanças com ficha', String(s.total)],
+      [
+        'Com tudo ligado (aprovação no mesmo commit, teste e revisão G2 ligados, sem alteração depois)',
+        String(s.fullyLinked),
+      ],
+      ['Com arquivo fora do plano ou fora de escopo', String(s.withFindingsOutsidePlan)],
+      ['Alteradas depois da aprovação, sem nova aprovação', String(s.changedAfterApproval)],
+      ['Sem aprovação de pessoa no mesmo commit', String(s.withoutApproval)],
+      ['Sem revisor ou aprovador diferente do autor declarado', String(s.withoutDistinctReviewer)],
+      ['Sem item de board vinculado', String(s.withoutBoardItem)],
+    ],
+  );
+  if (m.beforeChangeRecord.length > 0) {
+    L.push('### Aprovações anteriores à ficha (sem detalhe da mudança)', '');
+    tabela(
+      ['Item', 'Aprovado em', 'Quem'],
+      m.beforeChangeRecord.map((b) => [b.item, hora(b.at), b.actor]),
+    );
+  }
+  for (const f of m.items) {
+    const st = f.state;
+    L.push(`### Mudança ${f.item} (evento ${f.seq}, ${hora(f.at)})`, '');
+    if (st.changedAfterApproval) {
+      L.push(
+        `**ALERTA: aprovada em ${st.approval.status === 'approved' ? curto(st.approval.commit ?? '-').slice(0, 12) : '-'}, hoje está em ${st.changedAfterApproval.currentCommit.slice(0, 12)} sem nova aprovação** (${st.changedAfterApproval.commits} commit(s), ${st.changedAfterApproval.files.length} arquivo(s) tocado(s) depois).`,
+        '',
+      );
+    }
+    const aprov = st.approval;
+    tabela(
+      ['Campo', 'Valor'],
+      [
+        [
+          'Commit da ficha',
+          `${f.headCommit} (árvore ${f.headTree.slice(0, 12)}, base ${f.baseRef} em ${f.baseCommit.slice(0, 12)})`,
+        ],
+        ['Gravada por', `${f.recordedBy} (${f.trigger === 'g3' ? 'ao registrar o G3' : 'workflow analyze --record'})`],
+        [
+          'Aprovação (G3)',
+          aprov.status === 'approved'
+            ? `${aprov.actor} em ${hora(aprov.at)}, canal ${aprov.channel ?? 'não informado'}${aprov.keySigned ? ', com chave externa' : ''}, commit aprovado ${aprov.commit ?? 'não informado'} (evento ${aprov.seq})`
+            : 'sem aprovação de pessoa registrada neste commit',
+        ],
+        ['Autor(es) declarado(s) dos commits', st.authors.join(', ') || '-'],
+        ['Aprovador ou revisor diferente do autor (autodeclarado)', st.distinctReviewer ? 'sim' : 'não'],
+        [
+          'Commits',
+          `${f.commits.total}${f.commits.items.length < f.commits.total ? ` (lista parcial: ${f.commits.items.length})` : ''}: ${f.commits.items.map((c) => c.hash.slice(0, 7)).join(', ') || '-'}`,
+        ],
+        [
+          'PR',
+          f.pr
+            ? `${f.pr.url}${f.pr.number !== undefined ? ` (#${f.pr.number})` : ''} (informado, não conferido)`
+            : 'não informado',
+        ],
+        ['Tamanho', `${f.files.total} arquivo(s), +${f.files.added} linhas, -${f.files.deleted} linhas`],
+        [
+          'Spec, plano e tarefas',
+          `hashes ${curto(f.spec.spec)}, ${curto(f.spec.plan)}, ${curto(f.spec.tasks)}; ${f.spec.criteria} critério(s)`,
+        ],
+        ['Mudança não commitada na hora', f.dirtyFiles > 0 ? `${f.dirtyFiles} arquivo(s) fora do commit` : 'nenhuma'],
+      ],
+    );
+    L.push('**Itens do board** (cópia do momento da captura, não consulta ao board)', '');
+    if (f.boardItems === undefined || f.boardItems.length === 0) L.push('_Sem item vinculado._', '');
+    else {
+      tabela(
+        ['Item', 'Tipo', 'Título', 'Situação', 'Histórico de situação', 'Capturado em'],
+        f.boardItems.map((b) => [
+          `${b.id} ${b.url}`,
+          b.kind,
+          b.title + (b.summary ? ` — ${b.summary}` : ''),
+          b.status,
+          b.history.map((h) => `${h.status} (${hora(h.at)})`).join(' → ') || '-',
+          `${hora(b.capturedAt)} (${b.board})`,
+        ]),
+      );
+    }
+    L.push(
+      `**Arquivos alterados** (só nomes e contagens, sem código)${f.files.total > f.files.items.length ? ` — LISTA PARCIAL: ${f.files.items.length} de ${f.files.total}; hash da lista completa ${curto(f.files.digest)}` : ''}`,
+      '',
+    );
+    tabela(
+      ['Arquivo', 'Status', '+', '-', 'No plano?'],
+      f.files.items.map((a) => [
+        a.path,
+        a.status === 'A' ? 'novo' : a.status === 'D' ? 'apagado' : 'modificado',
+        String(a.added),
+        String(a.deleted),
+        a.inPlan ? 'sim' : 'não',
+      ]),
+    );
+    L.push(`**Fora do combinado (${f.findings.length})**`, '');
+    if (f.findings.length === 0) L.push('_Nenhum achado._', '');
+    else
+      tabela(
+        ['Regra', 'Severidade', 'Arquivos'],
+        f.findings.map((a) => [a.rule, a.severity, a.paths.join(', ') || '-']),
+      );
+    L.push('**Testes e revisão ligados a este commit**', '');
+    tabela(
+      ['Evento', 'Quando', 'O quê', 'Resultado', 'Nível', 'CI', 'Quem'],
+      [...f.links.verifications, ...f.links.reviews].map((v) => [
+        String(v.seq),
+        hora(v.at),
+        v.name,
+        v.result,
+        v.level ?? '-',
+        v.ciRun ?? '-',
+        v.actor,
+      ]),
+    );
+  }
+  if (r.reconciliation) {
+    const c = r.reconciliation;
+    L.push('## Conciliação com o Git', '', `> ${c.notice}`, '');
+    L.push(
+      `Branch ${limpar(c.ref)}: ${c.population} commit(s) no período, ${c.covered} cobertos por ficha, **${c.orphans.length} sem ficha**.${c.shallow ? ' **Clone raso: a população pode estar incompleta.**' : ''}${c.truncated ? ' **Lista truncada.**' : ''}`,
+      '',
+    );
+    tabela(
+      ['Commit sem ficha', 'Autor declarado', 'Data'],
+      c.orphans.map((o) => [o.hash, o.author, hora(o.at)]),
+    );
+  }
 }
 
 export function renderizarMarkdown(r: Relatorio): string {
@@ -358,6 +522,7 @@ export function renderizarMarkdown(r: Relatorio): string {
     ['Quando', 'Quem', 'Item', 'Gate', 'Resultado'],
     r.approvals.gates.map((g) => [g.at, g.actor, g.item, g.step, g.result]),
   );
+  renderizarMudancas(r, L, tabela);
   L.push('## Policy em vigor', '');
   tabela(
     ['Regra', 'Efeito', 'Categoria', 'Nível', 'Fonte'],
@@ -432,7 +597,12 @@ export function montarArquivos(r: Relatorio, eventos: readonly EventoDeAuditoria
   const arquivos = new Map<string, string>();
   arquivos.set(ARQUIVO_DO_RELATORIO, `${JSON.stringify(r, null, 2)}\n`);
   arquivos.set(ARQUIVO_LEGIVEL, renderizarMarkdown(r));
-  arquivos.set(ARQUIVO_DO_LOG, eventos.map((v) => `${JSON.stringify(v)}\n`).join(''));
+  // Com --redact-paths a ficha sai com o hash dos caminhos; o hash do evento já é o dos caminhos (ADR-0068), a corrente fecha.
+  const noLog = (v: EventoDeAuditoria): EventoDeAuditoria =>
+    r.changes.redactedPaths && v.type === 'change'
+      ? { ...v, data: ocultarCaminhosDaFicha(v.data as Record<string, unknown>) }
+      : v;
+  arquivos.set(ARQUIVO_DO_LOG, eventos.map((v) => `${JSON.stringify(noLog(v))}\n`).join(''));
   const entradas: EntradaDoManifesto[] = [...arquivos.entries()].map(([path, conteudo]) => ({
     path,
     sha256: sha256(conteudo),
@@ -503,6 +673,31 @@ export function conferirEvidencia(arquivos: ReadonlyMap<string, string>): Result
     eventos = cadeia.eventos.length;
     if (cab && (cab.events !== eventos || cab.headHash !== (cadeia.eventos.at(-1)?.hash ?? null))) {
       problemas.push('o relatório não bate com o trecho do log (contagem ou cabeça da corrente)');
+    }
+    // Fichas de mudança (ADR-0068): o relatório mostra tantas fichas quantos eventos `change` o trecho tem, e o relatório
+    // que se declara oculto não pode trazer caminho claro no trecho do log.
+    const secao = ehObjeto(relatorio) && ehObjeto(relatorio.changes) ? relatorio.changes : undefined;
+    const fichas = cadeia.eventos.filter((v) => v.type === 'change');
+    if (secao !== undefined) {
+      if (!Array.isArray(secao.items) || secao.items.length !== fichas.length) {
+        problemas.push('o relatório não bate com o trecho do log (número de fichas de mudança)');
+      }
+      if (secao.redactedPaths === true) {
+        const claros = fichas.some((v) => {
+          const claro = (c: unknown): boolean => typeof c === 'string' && !ehHashDeCaminho(c);
+          const d = v.data as Json;
+          const arquivos = ehObjeto(d.files) && Array.isArray(d.files.items) ? d.files.items : [];
+          const achados = Array.isArray(d.findings) ? d.findings : [];
+          return (
+            arquivos.some((a) => ehObjeto(a) && claro(a.path)) ||
+            (Array.isArray(d.planned) && d.planned.some(claro)) ||
+            achados.some((a) => ehObjeto(a) && Array.isArray(a.paths) && a.paths.some(claro))
+          );
+        });
+        if (claros) problemas.push('o relatório diz ter ocultado os caminhos, mas o trecho do log traz caminho claro');
+      }
+    } else if (fichas.length > 0) {
+      problemas.push('o trecho do log tem fichas de mudança e o relatório não tem a seção "changes"');
     }
   }
   return { ok: problemas.length === 0, problemas, eventos };

@@ -2,6 +2,7 @@
 // aprovadores, policy do projeto, config e lockfile mudados exigem review de aprovador da BASE; os checks do CI
 // são conferidos na API do provedor em vez do log local (que o agente escreve).
 
+import { CAMINHO_DO_DESTINO_DO_HUB } from '../auditoria/ficha.js';
 import { assinanteEstavel } from '../assinatura/assinatura.js';
 import { NIVEIS_DE_CONFIANCA } from '../configuracao/confianca.js';
 import { validarConfiguracao } from '../configuracao/configuracao.js';
@@ -34,7 +35,6 @@ export const CAMINHO_DA_POLICY_DO_PROJETO = '.harness/policy.json';
  * exige review (ADR-0050).
  */
 // Caminhos dos arquivos dos recursos de empresa (o código que os lê vive em @ezproof/empresa, ADR-0054).
-const CAMINHO_DO_DESTINO_DO_HUB = '.harness/audit-hub.json';
 const CAMINHO_DAS_CHAVES = '.harness/approver-keys.json';
 
 export const ARQUIVOS_DE_ENFORCEMENT = [

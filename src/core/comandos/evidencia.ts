@@ -12,6 +12,7 @@ import {
   type RegraAtiva,
   sha256,
 } from '../evidencia/relatorio.js';
+import type { EntradaDeConciliacao } from '../evidencia/mudancas.js';
 import type { Lockfile } from '../lockfile/lockfile.js';
 import { validarManifesto } from '../manifesto/manifesto.js';
 import { validarPolicy } from '../policy/policy.js';
@@ -51,6 +52,12 @@ export interface OpcoesDeEvidencia {
   /** Pasta de saída, relativa ao projeto. Padrão: `.harness/evidence/<instante>`. */
   readonly output?: string;
   readonly dryRun: boolean;
+  /** Caminhos viram hash no relatório e no trecho do log (ADR-0068). */
+  readonly redactPaths?: boolean;
+  /** Concilia os commits da branch principal no período com as fichas; precisa de git (ADR-0068). */
+  readonly reconcile?: boolean;
+  /** Branch principal da conciliação; padrão: origin/main, depois main. */
+  readonly main?: string;
 }
 
 export const PADRAO_DE_DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -126,6 +133,21 @@ export async function gerarEvidencia(ctx: Contexto, opcoes: OpcoesDeEvidencia): 
       ? { ok: true, valor: lido.valor }
       : { ok: false, erro: lido.erros.map((e) => `${e.caminho} ${e.mensagem}`.trim()).join('; ') };
   }
+  let conciliacao: EntradaDeConciliacao | undefined;
+  if (opcoes.reconcile) {
+    if (ctx.leitorDeGit === undefined) return erro('--reconcile precisa ler o git, que este ambiente não tem.');
+    let falhaDaLeitura = '';
+    for (const ref of opcoes.main !== undefined ? [opcoes.main] : ['origin/main', 'main']) {
+      try {
+        conciliacao = { ref, ...(await ctx.leitorDeGit.commitsDaPrincipal(ref, opcoes.from, opcoes.to)) };
+        break;
+      } catch (e) {
+        falhaDaLeitura = e instanceof Error ? e.message : String(e);
+      }
+    }
+    if (conciliacao === undefined)
+      return erro(`--reconcile: ${escaparInvisiveis(falhaDaLeitura)} Informe --main <branch>.`);
+  }
   const agora = ctx.relogio.agora().toISOString();
   const { relatorio, eventos } = montarRelatorio({
     eventos: log.eventos,
@@ -134,6 +156,8 @@ export async function gerarEvidencia(ctx: Contexto, opcoes: OpcoesDeEvidencia): 
     ...(apm ? { apm } : {}),
     ...(opcoes.from ? { from: opcoes.from } : {}),
     ...(opcoes.to ? { to: opcoes.to } : {}),
+    ...(opcoes.redactPaths ? { redactPaths: true } : {}),
+    ...(conciliacao ? { conciliacao } : {}),
     geradoEm: agora,
     harness: ctx.harness,
   });
