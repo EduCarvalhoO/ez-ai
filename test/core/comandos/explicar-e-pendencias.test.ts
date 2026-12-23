@@ -18,7 +18,15 @@ describe('explain gates e "Aguardando você"', () => {
     const r = explicar('gates');
     expect(r.code).toBe(0);
     const t = r.output.join('\n');
-    for (const s of ['E0', 'E5', 'G0', 'G1', 'G3', 'workflow pending']) expect(t).toContain(s);
+    for (const s of [
+      'E2  Revisão da documentação',
+      'E4  Code review',
+      'E5  Entrega',
+      'G3',
+      'ADR-0048',
+      'workflow pending',
+    ])
+      expect(t).toContain(s);
   });
 
   it('recusa tópico faltando ou desconhecido', () => {
@@ -42,7 +50,7 @@ describe('explain gates e "Aguardando você"', () => {
     await registrarEtapa(c, { item: 'f-b', step: 'E1', result: 'executed', agent: 'arq' });
     const t = (await aguardandoVoce(c)).output.join('\n');
     expect(t).toContain('f-a: aguarda G1');
-    expect(t).toContain('ezproof workflow step f-a G1 verified --agent <seu-nome>');
+    expect(t).toContain('ezproof workflow step f-a G1 verified --agent human');
     expect(t).not.toContain('f-b');
   });
 });

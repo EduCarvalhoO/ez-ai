@@ -459,7 +459,7 @@ export async function main(
 const USO_DO_WORKFLOW = [
   'uso: ezproof workflow status [<item>]   (sem item, lista os itens abertos)',
   '     ezproof workflow docs <arquivo>',
-  '     ezproof workflow resume',
+  '     ezproof workflow resume | workflow pending',
   '     ezproof workflow clarify <item> [--round <n>]   (nota da spec em specs/<item>/spec.md e perguntas)',
   '     ezproof workflow clarify <item> --domain        (acrescenta perguntas de negócio, opcionais, fora da nota)',
   '     ezproof workflow trace <item>                   (critério AC-n → plano → tarefas → testes)',

@@ -460,21 +460,31 @@ export async function aguardandoVoce(ctx: Contexto): Promise<ResultadoDoComando>
     const item = e.type === 'step' ? (e.data as { item?: unknown }).item : undefined;
     if (typeof item === 'string' && !itens.includes(item)) itens.push(item);
   }
+  const chave = cfg.cfg.approval?.requireKey === true ? ' --with-key' : '';
   const saida: string[] = [];
   for (const item of itens) {
     const estado = estadoDoItem(lido.eventos, item, cfg.cfg);
     if (estado.situacao === 'concluido') continue;
+    const nome = escaparInvisiveis(item);
     for (const p of estado.permitidas) {
       if (p !== 'G1' && p !== 'G3') continue;
-      const nome = escaparInvisiveis(item);
       saida.push(`${nome}: aguarda ${p} (${p === 'G1' ? 'aprovar o plano' : 'aprovar a entrega'})`);
-      saida.push(`  aprovar:  ezproof workflow step ${nome} ${p} verified --agent <seu-nome>`);
-      saida.push(`  reprovar: ezproof workflow step ${nome} ${p} failed --agent <seu-nome>`);
+      const s = cfg.cfg.outputs?.[p];
+      const pedidos = [s?.document ? ' --document <arquivo>' : '', s?.evidence ? ' --evidence <arquivo>' : ''].join('');
+      saida.push(`  aprovar:  ezproof workflow step ${nome} ${p} verified --agent human${pedidos}${chave}`);
+      saida.push(`  reprovar: ezproof workflow step ${nome} ${p} failed --agent human${pedidos}${chave}`);
+      if (p === 'G1') saida.push(`  antes de aprovar, confira as dúvidas da spec: ezproof workflow clarify ${nome}`);
+    }
+    if (estado.situacao === 'aguarda-decisao-humana' && !estado.permitidas.some((p) => p === 'G1' || p === 'G3')) {
+      saida.push(
+        `${nome}: parado à espera de decisão sua (próximas etapas aceitas: ${estado.permitidas.join(' ou ') || 'nenhuma'})`,
+      );
+      saida.push(`  veja o motivo: ezproof workflow status ${nome}`);
     }
   }
   if (saida.length === 0)
     return { code: 0, output: ['Aguardando você: nada. Nenhum item espera por G1 ou G3.'], erros: [] };
-  saida.push('Rode no terminal (decisão de pessoa, ADR-0060). O que são G1/G3: ezproof explain gates');
+  saida.push('Pela CLI só em terminal real (ADR-0048); na IDE, pelo clique. O que são G1/G3: ezproof explain gates');
   return { code: 0, output: ['Aguardando você:', ...saida], erros: [] };
 }
 
