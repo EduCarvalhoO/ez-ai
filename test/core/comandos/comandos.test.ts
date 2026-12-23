@@ -107,7 +107,9 @@ describe('init', () => {
 
   it('não sobrescreve config existente e recusa ambiente desconhecido', async () => {
     const ctx = contexto({ '.harness/config.json': '{}' });
-    expect((await init(ctx, { dryRun: false })).erros[0]).toMatch(/já existe/);
+    const jaExiste = (await init(ctx, { dryRun: false })).erros[0];
+    expect(jaExiste).toContain('já foi iniciado');
+    expect(jaExiste).toContain('ezproof doctor');
     expect((await init(contexto({}), { dryRun: false, environments: ['vim'] })).erros[0]).toMatch(/desconhecido/);
   });
 });

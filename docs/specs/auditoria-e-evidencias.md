@@ -38,6 +38,7 @@ Uma linha JSONL por evento, até 16 KiB, lida com a mesma leitura segura dos out
 | `owner-change` | [ADR-0017](../adr/0017-propriedade-de-pacotes-por-identidade-github.md) D2 | pacote, `oldSource`, `newSource` (sem credencial) |
 | `verification` | **Registro de evidência**: cada verificação de um gate | `name`, `command` `{programa, argumentos}`, `exitCode`, `outputHash`, `durationMs`, `level`, `ciRun?` |
 | `step` | Etapa ou gate do pipeline ([spec do pipeline](pipeline-agentico.md)) | item, etapa, agente, ciclo, rodada, início, fim, `consumo?` |
+| `board-connected` | [ADR-0064](../adr/0064-conectores-de-board.md): pessoa conecta o board da empresa; só com hub configurado | `board`, `organization`, `project?` (sem token nem nome de variável) |
 
 `data` é fechado por tipo (campo extra é erro). `comando.argumentos` recusa atribuição `VAR=valor` e flag que nomeia segredo (`--*token*`, `--*password*`, `--*secret*`, `--*key*`, `--*credential*`).
 

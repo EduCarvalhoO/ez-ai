@@ -3,6 +3,8 @@
 // `.harness/board.json` (sem segredo), a entrada do servidor MCP oficial em `.mcp.json` e as regras `permissions` em
 // `.claude/settings.json` (leitura livre, escrita pergunta, apagar bloqueia). `pattern` pode ser chamado pelo agente,
 // mas só grava rascunho; aprovar e publicar o pacote é decisão do Gestor (ADR-0060).
+
+import { registrarEvento } from '../auditoria/registro.js';
 import {
   BOARDS,
   CAMINHO_DA_CONEXAO,
@@ -21,9 +23,9 @@ import {
 } from '../conectores/boards.js';
 import { lerJsonSeguro } from '../contratos/json-seguro.js';
 import { FERRAMENTA_DE_VINCULO_DO_AZURE_DEVOPS } from '../policy/guarda-de-ferramentas.js';
-import { manterArranque } from './arranque-do-projeto.js';
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
-import { type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
+import { manterArranque } from './arranque-do-projeto.js';
+import { CAMINHO_DA_CONFIGURACAO, type Contexto, lerSeExiste, type ResultadoDoComando } from './base.js';
 
 const e = escaparInvisiveis;
 const ARQUIVO_MCP = '.mcp.json';
@@ -116,6 +118,35 @@ function tirarConexaoAnterior(mcp: Objeto, config: Objeto, antes: Conexao, depoi
   config.permissions = permissoes;
 }
 
+/** Destino do hub (ADR-0051): a existência dele diz que a empresa envia a auditoria; só então o evento é gravado. */
+const CAMINHO_DO_DESTINO_DO_HUB = '.harness/audit-hub.json';
+
+/**
+ * Registra `board-connected` (ADR-0064) para o painel da empresa. Só com projeto do EZProof e hub configurado: um log
+ * com tipo de evento novo não é lido por versão antiga do ezproof (ela o acusa como quebrado), e quem tem hub é cliente
+ * Empresa, que atualiza o servidor do hub antes dos devs. Falha ao auditar vira aviso e nunca desfaz a conexão.
+ */
+async function registrarConexao(ctx: Contexto, c: Conexao): Promise<string[]> {
+  try {
+    if (!(await ctx.arquivos.existe(CAMINHO_DA_CONFIGURACAO))) return [];
+    if (!(await ctx.arquivos.existe(CAMINHO_DO_DESTINO_DO_HUB))) return [];
+    await registrarEvento(ctx, {
+      type: 'board-connected',
+      result: 'executed',
+      data: {
+        board: c.board,
+        organization: c.organization,
+        ...(c.project ? { project: c.project } : {}),
+      },
+    });
+    return ['Conexão registrada no log de auditoria (o painel da empresa a mostra depois do envio ao hub).'];
+  } catch (erro: unknown) {
+    return [
+      `aviso: não consegui registrar a conexão na auditoria: ${e(erro instanceof Error ? erro.message : String(erro))}`,
+    ];
+  }
+}
+
 export interface OpcoesDeConexao {
   readonly board: string;
   readonly organization: string;
@@ -166,12 +197,14 @@ export async function conectarBoard(ctx: Contexto, o: OpcoesDeConexao): Promise<
   await ctx.arquivos.gravar(CAMINHO_DA_CONEXAO, serializar(c));
   // Azure DevOps: o bloqueio de "desvincular" é da guarda (hook PreToolUse confere o parâmetro `action`).
   const hook = c.board === 'azure-devops' ? await manterArranque(ctx) : [];
+  const registro = await registrarConexao(ctx, c);
   return {
     code: 0,
     output: [
       ...resumo,
       `Gravei ${CAMINHO_DA_CONEXAO}, ${ARQUIVO_MCP} e ${ARQUIVO_DE_PERMISSOES}.`,
       ...hook,
+      ...registro,
       ...(c.board === 'azure-devops'
         ? [
             'Desvincular itens fica bloqueado pela guarda (rode `ezproof install` se o hook ainda não estiver no projeto).',
