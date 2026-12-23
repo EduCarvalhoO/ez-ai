@@ -71,6 +71,8 @@ import {
   remover,
   repararLog,
   retomarWorkflow,
+  aguardandoVoce,
+  explicar,
   servirMcp,
   statusDoWorkflow,
   statusDoWorkspace,
@@ -489,7 +491,11 @@ export function faltouNoWorkflow(posicionais: readonly string[], agente: string 
   const [sub, item, etapa, resultado] = posicionais;
   const comItem = ['status', 'docs', 'clarify', 'trace', 'analyze', 'step'];
   if (sub === undefined) return ['ezproof workflow: informe o que fazer (status, step, resume, suggest...).', ''];
-  if (!['status', 'docs', 'resume', 'clarify', 'trace', 'analyze', 'principles', 'suggest', 'step'].includes(sub)) {
+  if (
+    !['status', 'docs', 'resume', 'pending', 'clarify', 'trace', 'analyze', 'principles', 'suggest', 'step'].includes(
+      sub,
+    )
+  ) {
     return [`ezproof workflow: subcomando "${escaparInvisiveis(sub)}" não existe.`, ''];
   }
   if (sub === 'suggest')
@@ -599,6 +605,7 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
   }
   if (sub === 'trace' && item !== undefined && a.posicionais.length === 2) return rastrearSpec(ctx, item);
   if (sub === 'resume' && a.posicionais.length === 1) return retomarWorkflow(ctx);
+  if (sub === 'pending' && a.posicionais.length === 1) return aguardandoVoce(ctx);
   if (sub === 'suggest' && a.posicionais.length >= 2)
     return Promise.resolve(sugerirModoDoWorkflow(a.posicionais.slice(1).join(' ')));
   if (sub === 'step' && item !== undefined && etapa !== undefined && resultado !== undefined && a.agent) {
@@ -754,6 +761,8 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
         );
       }
       return validar(ctx, { ci: a.ci, requireEvidence: a.requireEvidence });
+    case 'explain':
+      return Promise.resolve(explicar(a.posicionais[0]));
     case 'plan':
       return planejar(ctx, { details: a.details });
     case 'doctor':

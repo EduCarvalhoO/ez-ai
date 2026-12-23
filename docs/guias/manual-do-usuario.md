@@ -44,6 +44,8 @@ npx ezproof workflow status f-soma
 ```
 Gates (portões) G1 e G3 são **seus**; só passam com `verificado`. Desde a Sprint 30 (ADR-0048), pela CLI eles só funcionam em terminal interativo e pedem que você digite o nome do item (`f-soma`); agente, script e CI são recusados e nada é gravado. Na IDE, aprove pelo clique (ADR-0045). Reprovou: use `falhou` e o comando diz para onde voltar.
 
+**Dúvida sobre G1/G3 ou o que espera por você:** `npx ezproof explain gates` explica as etapas E0-E5 e os portões G0-G3; `npx ezproof workflow pending` lista os itens que aguardam sua aprovação, com o comando exato.
+
 **Modos leve, médio e complexo:** o agente sugere o modo conforme o tamanho da tarefa e você decide (ADR-0043). Tarefa pequena não precisa do rito completo.
 
 **Comandos úteis:** `validate` (antes do PR; `--ci` no CI), `cost` (tokens por agente), `knowledge search` (busca na base local), `workflow trace` (rastreia critérios AC-n até testes), `export` (envia ao Langfuse, só se você ligar), `evidence` (relatório para auditor), `evidence verify <pasta> --expect sha256:<hash>` (auditor confere offline), `workspace` (vários repositórios: `init`, `add`, `status`, `validate`, `context`, `evidence`), `matrix` (o que cada ambiente bloqueia). Detalhes: docs/guias/relatorio-de-evidencia.md. O mapa de controles ISO 27001/SOC 2/OWASP é rascunho não revisado por auditor: diga "apoia", nunca "garante".

@@ -449,6 +449,35 @@ export async function retomarWorkflow(ctx: Contexto): Promise<ResultadoDoComando
   return { code: 0, output: saida.length > 0 ? saida : ['nenhum item aberto'], erros: [] };
 }
 
+/** `workflow pending`: itens à espera de G1/G3 (decisão de pessoa), com o comando exato para aprovar ou reprovar. */
+export async function aguardandoVoce(ctx: Contexto): Promise<ResultadoDoComando> {
+  const cfg = await carregarConfiguracaoDoWorkflow(ctx);
+  if (!cfg.ok) return falha(...cfg.erros);
+  const lido = await lerAuditoria(ctx.arquivos);
+  if (!lido.ok) return falha(escaparInvisiveis(lido.mensagem));
+  const itens: string[] = [];
+  for (const e of lido.eventos) {
+    const item = e.type === 'step' ? (e.data as { item?: unknown }).item : undefined;
+    if (typeof item === 'string' && !itens.includes(item)) itens.push(item);
+  }
+  const saida: string[] = [];
+  for (const item of itens) {
+    const estado = estadoDoItem(lido.eventos, item, cfg.cfg);
+    if (estado.situacao === 'concluido') continue;
+    for (const p of estado.permitidas) {
+      if (p !== 'G1' && p !== 'G3') continue;
+      const nome = escaparInvisiveis(item);
+      saida.push(`${nome}: aguarda ${p} (${p === 'G1' ? 'aprovar o plano' : 'aprovar a entrega'})`);
+      saida.push(`  aprovar:  ezproof workflow step ${nome} ${p} verified --agent <seu-nome>`);
+      saida.push(`  reprovar: ezproof workflow step ${nome} ${p} failed --agent <seu-nome>`);
+    }
+  }
+  if (saida.length === 0)
+    return { code: 0, output: ['Aguardando você: nada. Nenhum item espera por G1 ou G3.'], erros: [] };
+  saida.push('Rode no terminal (decisão de pessoa, ADR-0060). O que são G1/G3: ezproof explain gates');
+  return { code: 0, output: ['Aguardando você:', ...saida], erros: [] };
+}
+
 /**
  * `workflow suggest "<pedido>"`: lê o pedido, sugere um modo e explica o porquê, sem gravar nada. Quem decide é a
  * pessoa, que registra a escolha no primeiro passo do item com `--mode` (ADR-0043).

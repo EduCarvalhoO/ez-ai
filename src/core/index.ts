@@ -159,6 +159,7 @@ export {
   registrarEtapaPelaCli,
   type PerguntarNoTerminal,
   retomarWorkflow,
+  aguardandoVoce,
   statusDoWorkflow,
   sugerirModoDoWorkflow,
   verificarDocumento,
@@ -324,3 +325,5 @@ export {
 } from './comandos/workspace.js';
 export { lerLockfileApm } from './apm/lockfile-apm.js';
 export { gerarMatrizPublica } from './matriz/matriz.js';
+
+export { explicar } from './comandos/explicar.js';
