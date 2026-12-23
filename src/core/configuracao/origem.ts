@@ -84,7 +84,7 @@ export function problemaNaPastaLocal(caminho: string): string | undefined {
   if (caminho.length > LIMITES.caminho) return `caminho com mais de ${LIMITES.caminho} caracteres`;
   if (!new RegExp(CARACTERES_DE_CAMINHO).test(caminho)) return 'use só letras ASCII, dígitos, ".", "_", "-" e "/"';
   const noCaminho = problemaNoCaminho(caminho, false);
-  if (noCaminho) return noCaminho;
+  if (noCaminho) return `${noCaminho} (a pasta do pacote local fica dentro do projeto, por exemplo pacotes/meu-pacote)`;
   const proibido = caminho.split('/').find((s) => s.startsWith('.') || s.toLowerCase() === 'node_modules');
   if (proibido) return `"${proibido}" é pasta oculta ou de dependências; mova o pacote local para uma pasta comum`;
   return undefined;
