@@ -90,10 +90,14 @@ export async function extensaoSeConfigurada(
   return carga.ok ? { carga } : { carga, aviso: `aviso: o envio automático ao hub está parado: ${carga.mensagem}` };
 }
 
-/** Comandos que podem gravar pacote no projeto: só neles vale conferir a lista aprovada do hub (ADR-0065). */
+/**
+ * Comandos que podem gravar pacote no projeto: só neles vale conferir a lista aprovada do hub (ADR-0065). O `plan`
+ * entra para avisar antes (não grava nada e nunca recusa por isso).
+ */
 function podeInstalarPacote(a: Argumentos): boolean {
   const [sub] = a.posicionais;
   switch (a.command) {
+    case 'plan':
     case 'apply':
     case 'update':
     case 'install':

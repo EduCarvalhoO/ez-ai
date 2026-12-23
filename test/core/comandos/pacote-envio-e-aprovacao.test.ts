@@ -6,6 +6,7 @@ import {
   type Contexto,
   init,
   montarEnvioDePacote,
+  planejar,
   type PacoteParaConferir,
 } from '../../../src/core/index.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../../helpers/memoria.js';
@@ -118,17 +119,17 @@ describe('package submit: montar o item da fila', () => {
   });
 });
 
-describe('apply com a lista aprovada do hub', () => {
-  async function comPacote(conferir?: Contexto['conferirPacotesDaEmpresa']) {
-    const ctx = await projeto(conferir ? { conferirPacotesDaEmpresa: conferir } : {});
-    await init(ctx, { dryRun: false });
-    const config = JSON.parse(await ctx.arquivos.read('.harness/config.json'));
-    config.allowedSources = [REPO];
-    await ctx.arquivos.gravar('.harness/config.json', JSON.stringify(config));
-    expect((await adicionar(ctx, { source: REPO, version: '^1.0.0', dryRun: false })).erros).toEqual([]);
-    return ctx;
-  }
+async function comPacote(conferir?: Contexto['conferirPacotesDaEmpresa']) {
+  const ctx = await projeto(conferir ? { conferirPacotesDaEmpresa: conferir } : {});
+  await init(ctx, { dryRun: false });
+  const config = JSON.parse(await ctx.arquivos.read('.harness/config.json'));
+  config.allowedSources = [REPO];
+  await ctx.arquivos.gravar('.harness/config.json', JSON.stringify(config));
+  expect((await adicionar(ctx, { source: REPO, version: '^1.0.0', dryRun: false })).erros).toEqual([]);
+  return ctx;
+}
 
+describe('apply com a lista aprovada do hub', () => {
   it('sem conferência (plano gratuito) instala como sempre', async () => {
     const ctx = await comPacote();
     expect((await aplicar(ctx, SEM_OPCOES)).code).toBe(0);
@@ -253,6 +254,46 @@ describe('revisão: pontos corrigidos', () => {
     const r = await aplicar(ctx, { ...SEM_OPCOES });
     expect(vistos).toContain('1.0.0');
     expect(r.code).toBe(1);
+  });
+
+  it('plan avisa antes o que o apply vai recusar, sem falhar; aprovado e hub fora do ar também aparecem', async () => {
+    const vistos: unknown[] = [];
+    const pendente = await comPacote(async (p) => {
+      vistos.push(...p);
+      return ['eduardo/revisao-ts 1.1.0: está na fila do painel da empresa.', 'Nada foi instalado.'];
+    });
+    const r = await planejar(pendente);
+    expect(r.code).toBe(0);
+    expect(vistos).toMatchObject([{ name: 'eduardo/revisao-ts', hash: expect.stringMatching(/^sha256:/) }]);
+    const texto = r.output.join('\n');
+    expect(texto).toContain('aviso  aprovação da empresa: eduardo/revisao-ts 1.1.0: está na fila');
+    expect(texto).toContain('o apply será recusado');
+    expect(texto).not.toContain('Nada foi instalado');
+    const aprovado = await planejar(await comPacote(async () => []));
+    expect(aprovado.output.join('\n')).toContain('estão aprovados no painel');
+    const fora = await planejar(
+      await comPacote(async () => {
+        throw new Error('hub fora do ar');
+      }),
+    );
+    expect(fora.code).toBe(0);
+    expect(fora.output.join('\n')).toContain('não foi possível conferir a aprovação no hub: hub fora do ar');
+  });
+
+  it('plan sem a exigência ligada não chama nada e não fala em aprovação da empresa', async () => {
+    const r = await planejar(await comPacote());
+    expect(r.output.join('\n')).not.toContain('aprovação da empresa');
+    // Pacote já instalado e inalterado: nada a conferir, mesmo com a exigência ligada.
+    let chamadas = 0;
+    const ctx = await comPacote(async () => {
+      chamadas++;
+      return [];
+    });
+    const { conferirPacotesDaEmpresa: _c, ...semConferir } = ctx;
+    expect((await aplicar(semConferir, SEM_OPCOES)).code).toBe(0);
+    chamadas = 0;
+    await planejar(ctx);
+    expect(chamadas).toBe(0);
   });
 
   it('--dry-run mostra a recusa como aviso e não falha', async () => {
