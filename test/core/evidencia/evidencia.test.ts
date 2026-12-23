@@ -100,6 +100,59 @@ describe('evidence: relatório para auditor', () => {
     expect(de2.erros.join('\n')).toContain('já existe');
   });
 
+  it('comando da IA barrado pelo hook entra nos bloqueios; comando que passou não entra', async () => {
+    const p = await comEventos();
+    p.em('2026-12-15T10:00:00.000Z');
+    await registrarEvento(p.ctx, {
+      type: 'tool-denied',
+      result: 'skipped',
+      reasonCode: 'policy-denied',
+      data: { origin: 'hook', tool: 'Bash', effect: 'deny', rules: ['no-force-push', 'no-force-push'] },
+    });
+    await registrarEvento(p.ctx, {
+      type: 'tool-denied',
+      result: 'skipped',
+      reasonCode: 'policy-denied',
+      data: { origin: 'mcp', tool: 'wit_work_item_write', effect: 'require-approval', rules: ['board-write'] },
+    });
+    // Evento comum no mesmo período não vira bloqueio: só `tool-denied` e falha por policy contam.
+    await registrarEvento(p.ctx, {
+      type: 'verification',
+      result: 'executed',
+      data: { name: 'lint', level: 'requested-only' },
+    });
+    p.em('2026-12-20T10:00:00.000Z');
+    expect((await gerarEvidencia(p.ctx, { dryRun: false, output: 'ev' })).code).toBe(0);
+    const relatorio = JSON.parse(p.arquivos.mapa.get('ev/evidence-report.json') ?? '{}');
+    expect(relatorio.blocked.map((b: { kind: string; detail: string }) => [b.kind, b.detail])).toEqual([
+      ['policy-deny', 'educarvalhoo/x: '],
+      ['tool-deny', 'Bash: no-force-push'],
+      ['tool-require-approval', 'wit_work_item_write: board-write'],
+    ]);
+    const md = p.arquivos.mapa.get('ev/evidence-report.md') ?? '';
+    expect(md).toContain('| tool-deny | Bash: no-force-push |');
+    // O mapa de controles não muda por causa de comando barrado: quem evidencia "blocked" continua sendo o pacote.
+    const soComando = projeto();
+    await init(soComando.ctx, { dryRun: false });
+    await registrarEvento(soComando.ctx, {
+      type: 'tool-denied',
+      result: 'skipped',
+      reasonCode: 'policy-denied',
+      data: { origin: 'hook', tool: 'Bash', effect: 'deny', rules: ['no-force-push'] },
+    });
+    expect((await gerarEvidencia(soComando.ctx, { dryRun: false, output: 'ev' })).code).toBe(0);
+    const semPacote = JSON.parse(soComando.arquivos.mapa.get('ev/evidence-report.json') ?? '{}');
+    expect(semPacote.blocked).toHaveLength(1);
+    const status = (r: { controls: { control: string; status: string }[] }, c: string) =>
+      r.controls.find((x) => x.control === c)?.status;
+    expect(status(semPacote, 'AST01')).not.toBe('evidenced');
+    expect(status(relatorio, 'AST01')).toBe('evidenced');
+    // Só o período anterior ao hook: os comandos barrados ficam de fora.
+    expect((await gerarEvidencia(p.ctx, { dryRun: false, output: 'antes', to: '2026-12-05' })).code).toBe(0);
+    const antes = JSON.parse(p.arquivos.mapa.get('antes/evidence-report.json') ?? '{}');
+    expect(antes.blocked).toHaveLength(1);
+  });
+
   it('o período filtra os eventos e a corrente do trecho continua do evento anterior', async () => {
     const p = await comEventos();
     const r = await gerarEvidencia(p.ctx, { dryRun: false, output: 'ev', from: '2026-12-05', to: '2026-12-15' });

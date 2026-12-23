@@ -121,6 +121,7 @@ export const USO = [
   '  hub serve --config <servidor.json> [--port 8443] [--bind 127.0.0.1] [--tls-cert <pem> --tls-key <pem>]',
   '                                   servidor do hub: recebe pacotes por HTTPS (token ou login OIDC), confere a corrente antes de aceitar e serve o painel em /dashboard',
   '  hub setup <empresa> [--project <pasta>] [--port 8443]   instala e liga o painel da empresa num comando (hub, configuração, primeiro administrador, modelos de implantação)',
+  '  hub report <relatorio.html> --key <chave-publica.pem>   confere, sem rede, o relatório do auditor baixado do painel (assinado pelo servidor do hub)',
   '  hub token <nome> [--role ship,view,audit,admin]   gera um token do servidor do hub (mostrado uma vez) e a linha da configuração',
   '  login [status|logout] [--issuer <url> --client-id <id>]',
   '                                   login corporativo OIDC por dispositivo (link + código no navegador ou celular); sem flags usa "oidc" de .harness/audit-hub.json',
@@ -460,7 +461,8 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
       descricao = resto[++i];
     else if (a === '--session' && cmd === 'hook') naSessao = true;
     else if (a === '--sign' && cmd === 'evidence') assinar = true;
-    else if (a === '--key' && valor !== undefined && cmd === 'evidence') chave = resto[++i];
+    // `hub report <relatorio.html> --key <chave-publica.pem>`: conferência do relatório do auditor (pacote de empresa).
+    else if (a === '--key' && valor !== undefined && (cmd === 'evidence' || cmd === 'hub')) chave = resto[++i];
     else if (a === '--name' && valor !== undefined && cmd === 'package') nomeDoPacote = resto[++i];
     else if (a === '--org' && valor !== undefined && cmd === 'board') organizacao = resto[++i];
     else if (a === '--area' && valor !== undefined && cmd === 'board') area = resto[++i];
@@ -490,6 +492,11 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   const maximo = POSICIONAIS[cmd];
   if (maximo !== undefined && posicionais.length > maximo) {
     return `argumento(s) não reconhecido(s): ${posicionais.slice(maximo).join(' ')}`;
+  }
+  // Em `hub`, `--key` é só do `report`. Nos outros (verify, evidence, serve) a opção de chaves é `--keys`: aceitar
+  // `--key` ali e ignorar faria um erro de digitação conferir contra as chaves do próprio hub sem avisar.
+  if (cmd === 'hub' && chave !== undefined && posicionais[0] !== 'report') {
+    return 'argumento(s) não reconhecido(s): --key (em "hub" só o "report" usa --key; para chaves de aprovador use --keys)';
   }
   if ((cmd === 'add' || cmd === 'remove') && posicionais.length !== 1) {
     return cmd === 'add' ? '"add" precisa de uma origem' : '"remove" precisa do nome do pacote (login/pacote)';

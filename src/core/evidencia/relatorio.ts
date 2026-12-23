@@ -227,6 +227,15 @@ export function montarRelatorio(e: EntradaDoRelatorio): {
           detail: `${texto(v.data.package)}: ${[...new Set(regras)].join(', ')}`,
         });
       }
+    } else if (v.type === 'tool-denied') {
+      // Comando da IA barrado na hora pelo hook ou pelo MCP (ADR-0062). O evento é `skipped` (nada rodou),
+      // por isso não cai na regra de falha abaixo; sem ele aqui, o relatório diria "nenhum bloqueio".
+      const regras = (Array.isArray(v.data.rules) ? v.data.rules : []).map((x) => texto(x)).filter((x) => x !== '');
+      bloqueios.push({
+        at: v.at,
+        kind: v.data.effect === 'require-approval' ? 'tool-require-approval' : 'tool-deny',
+        detail: `${texto(v.data.tool)}: ${[...new Set(regras)].join(', ')}`,
+      });
     } else if (v.result === 'failed' && (v.reasonCode === 'policy-denied' || v.reasonCode === 'validation-rejected')) {
       bloqueios.push({ at: v.at, kind: v.reasonCode, detail: v.type });
     }
@@ -269,7 +278,9 @@ export function montarRelatorio(e: EntradaDoRelatorio): {
     installed: e.lockfile.packages.length,
     approvals: aprovacoes.length + portoes.length,
     policy: e.regras.length,
-    blocked: bloqueios.length,
+    // Comando barrado (`tool-*`) entra na lista, mas não conta para o mapa de controles: barrar um `git push --force`
+    // não é evidência de proteção contra código malicioso nem de varredura de pacote. O mapa segue pelos pacotes.
+    blocked: bloqueios.filter((b) => !b.kind.startsWith('tool-')).length,
     verifications: verificacoes.length,
     'audit-log': noPeriodo.length,
     apm: apm.present && 'dependencies' in apm ? apm.dependencies : 0,
