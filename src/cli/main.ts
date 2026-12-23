@@ -10,12 +10,14 @@ import { adapterCopilot } from '../adapters/copilot/index.js';
 import { verificar } from '../core/comandos/verificar.js';
 import type { Contexto, ContextoDe, LeitorDaBase, Relogio, SistemaDeArquivos } from '../core/index.js';
 import { executarGuarda } from '../core/index.js';
+import { conectarBoard, perguntasDoBoard, salvarPadraoDoBoard, statusDoBoard, USO_DO_BOARD } from '../core/index.js';
 import {
   adicionar,
   aplicar,
   configurarProjeto,
   garantirPacotes,
   migrar,
+  normalizarResultado,
   voltarVersao,
   atualizar,
   avaliarBase,
@@ -192,6 +194,54 @@ function comandoDePacote(ctx: Contexto, a: Argumentos): Promise<ResultadoDoComan
     });
   }
   return Promise.resolve({ code: 1, output: [], erros: USO_DO_PACOTE });
+}
+
+async function comandoDeBoard(ctx: Contexto, a: Argumentos, deps: Dependencias): Promise<ResultadoDoComando> {
+  const [sub, alvo] = a.posicionais;
+  if (sub === 'connect' && alvo && a.org) {
+    // Ato de pessoa (ADR-0064): o ator é autodeclarado, então exige terminal real e a frase digitada (como o ADR-0060).
+    if (!a.dryRun) {
+      const perguntar =
+        deps.perguntarNoTerminal === undefined ? perguntarNoTerminalReal() : (deps.perguntarNoTerminal ?? undefined);
+      if (perguntar === undefined || ctx.tipoDeAtor !== 'human') {
+        return {
+          code: 1,
+          output: [],
+          erros: [
+            'ezproof: conectar o board é decisão de pessoa e precisa de um terminal real (agente, pipe e CI não conectam).',
+            'Abra o terminal, entre na pasta do projeto e rode o mesmo comando. Nada foi gravado.',
+          ],
+        };
+      }
+      const frase = `conectar ${alvo}`;
+      const resposta = await perguntar(
+        `Vai gravar .harness/board.json, .mcp.json e .claude/settings.json para ${alvo} (${a.org}). Digite "${frase}" para confirmar: `,
+      );
+      if (resposta === undefined || normalizarFrase(resposta) !== normalizarFrase(frase)) {
+        return { code: 1, output: [], erros: ['ezproof: conexão não confirmada. Nada foi gravado.'] };
+      }
+    }
+    return conectarBoard(ctx, {
+      windows: process.platform === 'win32',
+      board: alvo,
+      organization: a.org,
+      dryRun: a.dryRun,
+      ...(a.area ? { project: a.area } : {}),
+      ...(a.tokenEnv ? { tokenEnv: a.tokenEnv } : {}),
+    });
+  }
+  if (sub === 'status' && alvo === undefined) return statusDoBoard(ctx);
+  if (sub === 'pattern' && alvo === 'questions') return perguntasDoBoard(ctx);
+  if (sub === 'pattern' && alvo === 'save' && a.from) {
+    let texto: string;
+    try {
+      texto = await ctx.arquivos.read(a.from);
+    } catch {
+      return { code: 1, output: [], erros: [`ezproof: não consegui ler ${escaparInvisiveis(a.from)}.`] };
+    }
+    return salvarPadraoDoBoard(ctx, texto, a.dryRun);
+  }
+  return { code: 1, output: [], erros: USO_DO_BOARD };
 }
 
 /** Liga as camadas reais ao núcleo (só src/cli compõe as camadas). */
@@ -405,7 +455,7 @@ export async function main(
 }
 
 const USO_DO_WORKFLOW = [
-  'uso: ezproof workflow status <item>',
+  'uso: ezproof workflow status [<item>]   (sem item, lista os itens abertos)',
   '     ezproof workflow docs <arquivo>',
   '     ezproof workflow resume',
   '     ezproof workflow clarify <item> [--round <n>]   (nota da spec em specs/<item>/spec.md e perguntas)',
@@ -414,8 +464,33 @@ const USO_DO_WORKFLOW = [
   '     ezproof workflow analyze <item> [--base <ref>] [--changed <a,b>]   (spec, plano e tarefas contra o código alterado)',
   '     ezproof workflow principles                     (valida specs/principios.md)',
   '     ezproof workflow suggest "<pedido>"',
-  '     ezproof workflow step <item> <E0..E5|G0..G3> <solicitado|executado|verificado|falhou|ignorado> --agent <id> [--usage <arquivo.json>] [--document <arquivo>] [--evidence <arquivo>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
+  '     ezproof workflow step <item> <E0..E5|G0..G3> <requested|executed|verified|failed|skipped>  (também em português: solicitado, executado, verificado, falhou, ignorado) --agent <id> [--usage <arquivo.json>] [--document <arquivo>] [--evidence <arquivo>] [--mode <light|medium|complex>] [--suggested-mode <modo>]',
 ];
+
+/** Diz o que faltou no comando `workflow` digitado, para o erro não ser só a lista de usos. */
+export function faltouNoWorkflow(posicionais: readonly string[], agente: string | undefined): string[] {
+  const [sub, item, etapa, resultado] = posicionais;
+  const comItem = ['status', 'docs', 'clarify', 'trace', 'analyze', 'step'];
+  if (sub === undefined) return ['ezproof workflow: informe o que fazer (status, step, resume, suggest...).', ''];
+  if (!['status', 'docs', 'resume', 'clarify', 'trace', 'analyze', 'principles', 'suggest', 'step'].includes(sub)) {
+    return [`ezproof workflow: subcomando "${escaparInvisiveis(sub)}" não existe.`, ''];
+  }
+  if (sub === 'suggest')
+    return ['ezproof workflow suggest: faltou o pedido. Exemplo: ezproof workflow suggest "adicionar login"', ''];
+  if (sub === 'docs' && item === undefined)
+    return ['ezproof workflow docs: faltou o arquivo do documento (por exemplo specs/login/spec.md).', ''];
+  if (comItem.includes(sub) && item === undefined) {
+    return [`ezproof workflow ${sub}: faltou o item (o nome do trabalho, por exemplo "login").`, ''];
+  }
+  if (sub === 'step') {
+    if (etapa === undefined) return ['ezproof workflow step: faltou a etapa (E0..E5 ou G0..G3).', ''];
+    if (resultado === undefined) {
+      return ['ezproof workflow step: faltou o resultado (requested, executed, verified, failed ou skipped).', ''];
+    }
+    if (!agente) return ['ezproof workflow step: faltou --agent <id> (quem executou a etapa).', ''];
+  }
+  return ['ezproof workflow: argumentos sobrando ou combinação inválida.', ''];
+}
 
 /** Pergunta no terminal real, só quando há um: stdin e stderr TTY. Senão `undefined` (agente, pipe, CI). */
 export function perguntarNoTerminalReal(
@@ -515,7 +590,7 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
     const o: OpcoesDeEtapa = {
       item,
       step: etapa,
-      result: resultado,
+      result: normalizarResultado(resultado),
       agent: a.agent,
       ...(a.usage ? { consumoArquivo: a.usage } : {}),
       ...(a.document ? { document: a.document } : {}),
@@ -535,7 +610,9 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
     if (cfg?.carga.ok) return cfg.carga.extensao.envioAutomatico(ctx, o, gravado, d);
     return cfg?.aviso ? { ...gravado, erros: [...gravado.erros, cfg.aviso] } : gravado;
   }
-  return { code: 1, output: [], erros: USO_DO_WORKFLOW };
+  // Sem item, `status` lista os itens abertos (mesma visão do `resume`).
+  if (sub === 'status' && item === undefined && a.posicionais.length === 1) return retomarWorkflow(ctx);
+  return { code: 1, output: [], erros: [...faltouNoWorkflow(a.posicionais, a.agent), ...USO_DO_WORKFLOW] };
 }
 
 const USO_DO_CONHECIMENTO = [
@@ -719,6 +796,8 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       return matrizPublica(ctx);
     case 'package':
       return comandoDePacote(ctx, a);
+    case 'board':
+      return comandoDeBoard(ctx, a, deps);
     case 'license':
       return executarLicenca(a, deps.licencaDeps);
     case 'learn':

@@ -95,6 +95,44 @@ describe('comandos de workflow', () => {
   it('nome de etapa ou resultado desconhecido é recusado', async () => {
     const c = ctx();
     expect((await etapa(c, 'E9', 'executed')).code).toBe(1);
-    expect((await etapa(c, 'E1', 'aprovado')).code).toBe(1);
+    const r = await etapa(c, 'E1', 'aprovado');
+    expect(r.code).toBe(1);
+    expect(r.erros.join('\n')).toContain('Resultados válidos: requested, executed');
+  });
+
+  it('item fora do formato diz o formato e dá exemplos', async () => {
+    const c = ctx();
+    for (const item of ['LOGIN', 'F 1', '-x', '']) {
+      const r = await registrarEtapa(c, { item, step: 'E1', result: 'executed', agent: 'dev' });
+      expect(r.code).toBe(1);
+      expect(r.erros.join('\n')).toContain('item inválido');
+    }
+  });
+
+  it('aceita o resultado em português e grava o valor em inglês', async () => {
+    const pares: Array<[string, string]> = [
+      ['solicitado', 'requested'],
+      ['executado', 'executed'],
+      ['verificado', 'verified'],
+      ['falhou', 'failed'],
+      ['ignorado', 'skipped'],
+    ];
+    for (const [pt, en] of pares) {
+      const c = ctx();
+      expect((await etapa(c, 'E1', pt)).code).toBe(0);
+      const log = await lerAuditoria(c.arquivos);
+      const eventos = log.ok ? log.eventos : [];
+      expect(JSON.stringify(eventos)).toContain(`"result":"${en}"`);
+      expect(JSON.stringify(eventos)).not.toContain(pt);
+    }
+  });
+
+  it('resultado com nome de propriedade do protótipo é só "desconhecido", sem quebrar', async () => {
+    const c = ctx();
+    for (const r of ['constructor', '__proto__', 'toString']) {
+      const x = await etapa(c, 'E1', r);
+      expect(x.code).toBe(1);
+      expect(x.erros.join('\n')).toContain('resultado desconhecido');
+    }
   });
 });

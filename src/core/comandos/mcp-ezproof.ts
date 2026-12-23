@@ -12,6 +12,7 @@ import type { Contexto, ResultadoDoComando } from './base.js';
 import { relatarCusto } from './custo.js';
 import { diagnosticar, listar, planejar, validar } from './leitura.js';
 import { conferirFichaDoProjeto, gerarFicha } from './perfil.js';
+import { perguntasDoBoard, salvarPadraoDoBoard, statusDoBoard } from './board.js';
 import { adicionarAoPacote, conferirPacote, mostrarGuia, novoPacote } from './pacote.js';
 import { escanear } from './scan.js';
 import { analisarItem, clarificarSpec, rastrearSpec, verificarPrincipios } from './spec.js';
@@ -27,6 +28,8 @@ import {
 /** Etapas que só uma pessoa decide (G1 e G3): o MCP as recusa antes de chegar ao motor. */
 export const ETAPAS_SO_HUMANAS: readonly string[] = ['G1', 'G3'];
 
+const ehObjetoSimples = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 const texto = { type: 'string' } as const;
 const objeto = (properties: Record<string, unknown>, required: string[] = []) => ({
   type: 'object',
@@ -182,6 +185,24 @@ export const FERRAMENTAS_DO_EZPROOF = [
       'Laudo "pronto para publicar?" de um pacote: manifesto, componentes, scan, qualidade, assinatura e origem. Cada erro vem com o conserto. Equivale a "ezproof package check".',
     inputSchema: objeto({ folder: texto }, ['folder']),
   },
+  {
+    name: 'ez_board_status',
+    description:
+      'Mostra o board conectado (Azure DevOps ou Jira), se o servidor MCP está no projeto e quantos rascunhos de padrão existem. Só lê. Equivale a "ezproof board status".',
+    inputSchema: objeto({}),
+  },
+  {
+    name: 'ez_board_padrao_perguntas',
+    description:
+      'Perguntas que você faz à pessoa na primeira conexão para aprender o padrão de preenchimento da empresa. Faça-as uma a uma; leia 1 ou 2 itens de exemplo do board (só leitura). Equivale a "ezproof board pattern questions".',
+    inputSchema: objeto({}),
+  },
+  {
+    name: 'ez_board_padrao_salvar',
+    description:
+      'Salva o padrão da empresa reunido com a pessoa como RASCUNHO de pacote (SKILL.md + padrao.json em .harness/board/rascunho). Não publica nem aprova nada: quem publica é o Gestor. Nunca inclua token, senha ou dado de cliente. Equivale a "ezproof board pattern save".',
+    inputSchema: objeto({ pattern: { type: 'object' } }, ['pattern']),
+  },
 ] as const;
 
 const AJUDA = [
@@ -198,6 +219,7 @@ const AJUDA = [
   '- "quanto gastamos?" -> ez_custo',
   '- "criei a skill X e quero pôr nos pacotes da empresa" -> ez_pacote_adicionar (ou ez_pacote_criar se não houver pacote), depois ez_pacote_conferir, depois mostre ez_pacote_guia { topic: publish }',
   '- "como configuro/publico pacotes, assinatura, GitHub Enterprise?" -> ez_pacote_guia',
+  '- "aprenda o padrão do board" / "preencha a tarefa no padrão da empresa" -> ez_board_status (há board conectado?), ez_board_padrao_perguntas, faça as perguntas à pessoa, leia 1 ou 2 itens de exemplo do board (só leitura) e salve com ez_board_padrao_salvar (rascunho; quem publica é o Gestor). Conectar o board é só da pessoa: `ezproof board connect`',
   '- "aprove o plano" / "aprove a entrega" -> ez_aprovar { item, step: G1 ou G3 }: a pessoa vê um diálogo e clica; sem clique nada é gravado',
   'Só na CLI (exigem pessoa): add, remove, apply, update, export, import, audit repair e a decisão depois de uma escala.',
   'Os portões continuam valendo: a ferramenta recusa o que o comando recusaria.',
@@ -351,6 +373,14 @@ export async function chamarFerramentaDoEzProof(
         }),
       );
     }
+    case 'ez_board_status':
+      return comoTexto(await statusDoBoard(ctx));
+    case 'ez_board_padrao_perguntas':
+      return comoTexto(await perguntasDoBoard(ctx));
+    case 'ez_board_padrao_salvar':
+      return ehObjetoSimples(a.pattern)
+        ? comoTexto(await salvarPadraoDoBoard(ctx, JSON.stringify(a.pattern), false))
+        : recusa('"pattern" é obrigatório e deve ser um objeto.');
     case 'ez_pacote_conferir': {
       const pasta = cadeia(a.folder);
       return pasta ? comoTexto(await conferirPacote(ctx, pasta)) : recusa('"folder" é obrigatório.');

@@ -154,6 +154,7 @@ export type { OpcoesDeEtapa } from './comandos/workflow.js';
 export {
   gravarEstado,
   motivoDeSoPessoa,
+  normalizarResultado,
   registrarEtapa,
   registrarEtapaPelaCli,
   type PerguntarNoTerminal,
@@ -304,6 +305,13 @@ export {
   novoPacote,
   VARIAVEL_DA_CHAVE,
 } from './comandos/pacote.js';
+export {
+  conectarBoard,
+  perguntasDoBoard,
+  salvarPadraoDoBoard,
+  statusDoBoard,
+  USO_DO_BOARD,
+} from './comandos/board.js';
 export type { ContextoDe, OpcoesDeInclusao } from './comandos/workspace.js';
 export {
   contextoDoWorkspace,
