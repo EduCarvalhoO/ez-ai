@@ -11,6 +11,7 @@ Terceira versão beta do EZProof. Foco: provar **o que mudou** em cada entrega a
 
 ## Novidades (PRs desde a beta.1)
 - **Ficha de mudança no relatório do auditor (PR 239, ADR-0068):** evento `change` no log, com commits, arquivos, achados do `analyze` e ligação com aprovações e verificações; `workflow analyze --record`, `--redact-paths`, `evidence --reconcile` (commits da `main` sem ficha) e fotografia de itens do board (`--board-items`). Correções da revisão incluídas.
+- **Ficha de mudança com índices, tetos e última decisão de pessoa (PR 244):** muda o formato da seção `changes` do relatório, só acrescentando campos: `rejected` (última decisão foi reprovação), `verificationsFailed` e `reviewsFailed` (contados sobre tudo), `filesTotal` e tetos `verificationsTotal`/`reviewsTotal` (listas cortadas mostram o total ao lado). O hub deve ser a versão que contém essa mudança (peer `ezproof >=0.1.0-beta.2`).
 - **`hub report --key` (PR 240):** o auditor confere o relatório assinado pelo servidor com a chave pública (só vale no `report`).
 - **Relatório de evidência (PR 237):** lista os comandos da IA barrados nos bloqueios; comando barrado não conta para o mapa de controles.
 - **Pacotes (PR 235):** `package submit` envia o pacote para aprovação e o `apply` confere a lista aprovada do hub.
