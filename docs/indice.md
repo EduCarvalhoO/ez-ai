@@ -110,6 +110,7 @@
 | [guias/checklist-de-release.md](guias/checklist-de-release.md) | Checklist de release com evidências (fecha o M4) |
 | [guias/notas-da-versao-beta-1.md](guias/notas-da-versao-beta-1.md) | Notas da 0.1.0-beta.1 em linguagem simples e passos de publicação |
 | [guias/notas-da-versao-beta-2.md](guias/notas-da-versao-beta-2.md) | Notas da 0.1.0-beta.2: ficha de mudança, ordem de atualização (hub antes dos devs) e peer do hub |
+| [guias/notas-da-versao-beta-3.md](guias/notas-da-versao-beta-3.md) | Notas da 0.1.0-beta.3: ficha automática (changeRecord), aviso de não misturar versões e atualização da beta.2 |
 | [modelos/release-npm.yml](modelos/release-npm.yml) | Modelo de origem do workflow de release no npm (ativo em `.github/workflows/release-npm.yml`) |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Como contribuir: fluxo, commits, checks e changesets |
 | [_templates/](_templates/) | Modelos de ADR, spec e guia (fora da checagem do índice) |
