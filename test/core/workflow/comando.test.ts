@@ -58,6 +58,14 @@ describe('comandos de workflow', () => {
     expect(custo.output.join('\n')).toMatch(/implementador: 1 etapa\(s\), entrada 1000, saída 200/);
   });
 
+  it('cost sem medida ensina a medir', async () => {
+    const c = ctx();
+    await etapa(c, 'E1', 'executed');
+    const custo = await relatarCusto(c);
+    expect(custo.output.join('\n')).toContain('ezproof usage <transcript.jsonl>');
+    expect(custo.output.join('\n')).toContain('--usage');
+  });
+
   it('recusa consumo inválido, caminho fora do projeto e segredo', async () => {
     const c = ctx({
       'ruim.json': '{"source":"inventada"}',
