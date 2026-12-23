@@ -10,6 +10,7 @@ import type { OpcoesDeEtapa } from '../core/comandos/workflow.js';
 import {
   type Contexto,
   escaparInvisiveis,
+  type PacoteParaConferir,
   type Relogio,
   type ResultadoDoComando,
   type SistemaDeArquivos,
@@ -74,6 +75,16 @@ export interface ExtensaoDeEmpresa {
   ): Promise<ResultadoDoComando & { readonly hashDoManifesto?: string }>;
   /** `evidence --sign`: assina o hash do manifesto com a chave privada da empresa. Lança se a chave não serve. */
   assinarEvidencia(chavePem: string, hashDoManifesto: string): AssinaturaDeEvidencia;
+  /**
+   * Opcional (não faz parte do contrato 1: pacote mais antigo não tem): confere no hub da empresa se os pacotes que o
+   * `apply` vai gravar estão aprovados com o mesmo hash (ADR-0065). Devolve os motivos de recusa; vazio = pode instalar.
+   * Hub sem servidor, ou empresa que não ligou `packages.requireApproval`, devolve vazio. Hub inalcançável recusa.
+   */
+  conferirAprovacaoDePacotes?(
+    ctx: Contexto,
+    pacotes: readonly PacoteParaConferir[],
+    deps: DependenciasDaEmpresa,
+  ): Promise<readonly string[]>;
 }
 
 export type ResultadoDaCarga =

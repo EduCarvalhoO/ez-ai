@@ -653,6 +653,17 @@ function instalar(ctx: Contexto, comando: 'apply' | 'update', opcoes: OpcoesDeIn
     // Tudo é verificado antes de gravar qualquer coisa: um erro em um pacote não deixa os outros pela metade.
     const { acoes, remocoes, erros } = await preparar(ctx, config, lock, opcoes, comando === 'update');
     if (erros.length > 0) return { code: 1, output: [], erros };
+    // Empresa com hub (ADR-0065): só entra o que o gestor aprovou no painel, com o mesmo hash. Vale para o que vai ser
+    // gravado agora (pacote novo ou mudado) e só para origem de repositório; pacote local passa pela revisão do próprio PR.
+    if (ctx.conferirPacotesDaEmpresa !== undefined) {
+      const aGravar = acoes
+        .filter((a) => a.mudou && a.travado.source.type === 'github')
+        .map((a) => ({ name: a.travado.name, version: a.travado.version, hash: a.travado.hash }));
+      if (aGravar.length > 0) {
+        const recusas = await ctx.conferirPacotesDaEmpresa(aGravar);
+        if (recusas.length > 0) return { code: 1, output: [], erros: [...recusas] };
+      }
+    }
     const saida = acoes.flatMap((a) => a.linhas);
     for (const r of remocoes)
       saida.push(`- ${e(r.travado.name)}  remover (saiu da configuração)`, ...r.projecao.linhas);

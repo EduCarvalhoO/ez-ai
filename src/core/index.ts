@@ -75,7 +75,7 @@ export { LIMITES_DA_AUDITORIA, SCHEMA_DO_EVENTO } from './auditoria/schema.js';
 export { pareceSegredo, redigirSegredos } from './auditoria/segredos.js';
 export { hashDoPacote } from './comandos/assinatura.js';
 export { repararLog } from './comandos/auditoria.js';
-export type { Contexto, ResultadoDoComando } from './comandos/base.js';
+export type { Contexto, PacoteParaConferir, ResultadoDoComando } from './comandos/base.js';
 export { relatarBenchmark } from './comandos/benchmark.js';
 export type { OpcoesDeSearch } from './comandos/catalogo.js';
 export { procurarPacotes } from './comandos/catalogo.js';
@@ -299,6 +299,8 @@ export type { OpcoesDeEvidencia } from './comandos/evidencia.js';
 export { gerarEvidencia, verificarEvidencia } from './comandos/evidencia.js';
 export { assinarComChave, TIPOS_DE_CHAVE } from './assinatura/chave.js';
 export { matrizPublica } from './comandos/matriz.js';
+export type { EnvioDePacote, OpcoesDoEnvio, ResultadoDoEnvio } from './comandos/pacote-envio.js';
+export { montarEnvioDePacote } from './comandos/pacote-envio.js';
 export {
   adicionarAoPacote,
   assinarPacote,
