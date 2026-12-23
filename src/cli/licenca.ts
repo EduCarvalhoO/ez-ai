@@ -215,7 +215,7 @@ export function ehPacoteDeConformidade(texto: string): boolean {
   return ultimo !== undefined && PACOTES_DE_CONFORMIDADE.includes(ultimo);
 }
 
-const SUBCOMANDOS_PAGOS_DO_HUB = ['init', 'add', 'dashboard', 'serve', 'token', 'fetch'];
+const SUBCOMANDOS_PAGOS_DO_HUB = ['init', 'add', 'dashboard', 'serve', 'token', 'fetch', 'setup'];
 
 /**
  * Pacotes de norma que o `apply`/`update` vão adquirir agora: citados na configuração e ainda fora do lockfile.
