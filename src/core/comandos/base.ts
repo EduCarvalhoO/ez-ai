@@ -91,7 +91,7 @@ export async function carregarConfiguracao(arquivos: SistemaDeArquivos): Promise
     return {
       ok: false,
       erros: [
-        `${CAMINHO_DA_CONFIGURACAO} não existe; rode "ezproof init" no projeto.\n${passoAPasso(arquivos.raiz, ['ezproof init'], 'a mensagem de projeto iniciado e o arquivo .harness/config.json criado; depois repita o comando anterior')}`,
+        `O projeto ainda não foi iniciado (falta a configuração em .harness/ezproof.yaml). O mais simples é "ezproof setup" (instala tudo de uma vez); "ezproof init" cria só a configuração vazia.\n${passoAPasso(arquivos.raiz, ['ezproof init  (ou, para instalar tudo de uma vez: ezproof setup)'], 'a mensagem de projeto iniciado e o arquivo .harness/ezproof.yaml criado; depois repita o comando anterior')}`,
       ],
     };
   }

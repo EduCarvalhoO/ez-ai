@@ -35,6 +35,7 @@ export const COMANDOS = [
   'matrix',
   'hub',
   'package',
+  'board',
   'login',
   'approver',
   'setup',
@@ -75,6 +76,8 @@ export const USO = [
   '  package new <pasta> --name <login/pacote> --repository <url> [--trust-root <raiz>] [--description <texto>]',
   '  package add <pasta> <arquivo-ou-pasta-da-skill> [--type <tipo>] [--id <id>] | check <pasta> | sign <pasta> | guide [tópico]',
   '                                        cria, completa, confere (manifesto, scan, qualidade, assinatura), assina (EZPROOF_SIGNING_KEY) e explica a publicação de um pacote da empresa',
+  '  board connect <azure-devops|jira> --org <organização ou site> [--area <projeto>] [--token-env <VARIÁVEL>]   conecta o board da empresa (só pessoa)',
+  '  board status | pattern questions | pattern save --from <padrao.json>   estado da conexão, perguntas do padrão e rascunho de pacote do padrão',
   '  hash-package <pasta>                   imprime o hash do conteúdo de uma pasta de pacote (o texto que o workflow de release assina com Sigstore)',
   '  scan [<login/pacote>|<pasta>] [--block low|medium|high]',
   '                                        varre o conteúdo dos pacotes atrás de Unicode oculto, comando remoto, URL de exfiltração, frontmatter perigoso e injeção de instrução; só avisa, salvo com --block ou "scan.blockFrom" na configuração (offline)',
@@ -184,6 +187,10 @@ export interface Argumentos {
   readonly sign: boolean;
   readonly key?: string;
   readonly repository?: string;
+  /** `board connect` (ADR-0064): organização ou site, projeto e NOME da variável do token. */
+  readonly org?: string;
+  readonly area?: string;
+  readonly tokenEnv?: string;
   readonly trustRoot?: string;
   readonly type?: string;
   readonly id?: string;
@@ -247,6 +254,7 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   matrix: 0,
   hub: 2,
   package: 3,
+  board: 2,
   login: 1,
   approver: 1,
   setup: 0,
@@ -306,6 +314,9 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let naSessao = false;
   let chave: string | undefined;
   let repositorio: string | undefined;
+  let organizacao: string | undefined;
+  let area: string | undefined;
+  let variavelDoToken: string | undefined;
   let raiz: string | undefined;
   let tipoDoComponente: string | undefined;
   let idDoComponente: string | undefined;
@@ -385,7 +396,11 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
       (cmd === 'import' || cmd === 'usage' || cmd === 'evidence' || cmd === 'hub')
     )
       saida = resto[++i];
-    else if (a === '--from' && valor !== undefined && (cmd === 'evidence' || cmd === 'workspace' || cmd === 'hub'))
+    else if (
+      a === '--from' &&
+      valor !== undefined &&
+      (cmd === 'evidence' || cmd === 'workspace' || cmd === 'hub' || cmd === 'board')
+    )
       de = resto[++i];
     else if (a === '--expect' && valor !== undefined && cmd === 'evidence') esperado = resto[++i];
     else if (
@@ -405,6 +420,9 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     else if (a === '--sign' && cmd === 'evidence') assinar = true;
     else if (a === '--key' && valor !== undefined && cmd === 'evidence') chave = resto[++i];
     else if (a === '--name' && valor !== undefined && cmd === 'package') nomeDoPacote = resto[++i];
+    else if (a === '--org' && valor !== undefined && cmd === 'board') organizacao = resto[++i];
+    else if (a === '--area' && valor !== undefined && cmd === 'board') area = resto[++i];
+    else if (a === '--token-env' && valor !== undefined && cmd === 'board') variavelDoToken = resto[++i];
     else if (a === '--repository' && valor !== undefined && cmd === 'package') repositorio = resto[++i];
     else if (a === '--trust-root' && valor !== undefined && cmd === 'package') raiz = resto[++i];
     else if (a === '--type' && valor !== undefined && cmd === 'package') tipoDoComponente = resto[++i];
@@ -508,6 +526,9 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     ...(esperado ? { expect: esperado } : {}),
     ...(nomeDoPacote ? { name: nomeDoPacote } : {}),
     ...(repositorio ? { repository: repositorio } : {}),
+    ...(organizacao ? { org: organizacao } : {}),
+    ...(area ? { area } : {}),
+    ...(variavelDoToken ? { tokenEnv: variavelDoToken } : {}),
     ...(raiz ? { trustRoot: raiz } : {}),
     ...(tipoDoComponente ? { type: tipoDoComponente } : {}),
     ...(idDoComponente ? { id: idDoComponente } : {}),

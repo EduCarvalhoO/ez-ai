@@ -107,7 +107,9 @@ describe('init', () => {
 
   it('não sobrescreve config existente e recusa ambiente desconhecido', async () => {
     const ctx = contexto({ '.harness/config.json': '{}' });
-    expect((await init(ctx, { dryRun: false })).erros[0]).toMatch(/já existe/);
+    const jaExiste = (await init(ctx, { dryRun: false })).erros[0];
+    expect(jaExiste).toContain('já foi iniciado');
+    expect(jaExiste).toContain('ezproof doctor');
     expect((await init(contexto({}), { dryRun: false, environments: ['vim'] })).erros[0]).toMatch(/desconhecido/);
   });
 });
@@ -126,11 +128,17 @@ describe('list', () => {
     });
     const r = await listar(ctx);
     expect(r.output[0]).toMatch(/eduardo\/revisao-ts.*\^1\.0\.0.*1\.0\.0.*em-dia/);
+    expect(r.output.join('\n')).toContain('Legenda: pedido =');
+    for (const estado of ['em-dia', 'novo', 'removido', 'origem-trocada']) {
+      expect(r.output.join('\n')).toContain(`${estado} =`);
+    }
   });
 
   it('lista vazia e registra o evento na auditoria', async () => {
     const ctx = contexto({ '.harness/config.json': configuracao({}) });
-    expect((await listar(ctx)).output).toEqual(['Nenhum pacote configurado.']);
+    expect((await listar(ctx)).output).toEqual([
+      'Nenhum pacote configurado. Para instalar o conjunto oficial: ezproof setup; para um pacote só: ezproof add <origem>.',
+    ]);
     const log = await lerAuditoria(ctx.arquivos);
     expect(log.ok && log.eventos[0]?.data).toMatchObject({ command: 'list', dryRun: false });
   });
@@ -340,7 +348,9 @@ describe('doctor', () => {
     expect(texto).toMatch(/ok .*config.json válido/);
     expect(texto).toMatch(/corrente íntegra/);
     expect(texto).toMatch(/não é versionado/);
-    expect(texto).toMatch(/truncar o fim/);
+    expect(texto).toMatch(/remoção das últimas linhas/);
+    expect(texto).not.toMatch(/F7|ADR-/);
+    expect(texto).toMatch(/Resumo: (tudo certo|\d+ ponto)/);
   });
 
   it('acusa log adulterado', async () => {
@@ -357,8 +367,10 @@ describe('doctor', () => {
     const solto = contexto({ '.harness/config.json': configuracao(PEDIDO) });
     const r = await diagnosticar(solto);
     expect(r.output.join('\n')).toMatch(/aviso .*fora do lockfile/);
+    expect(r.output.join('\n')).toMatch(/Resumo: \d+ ponto\(s\) pedem ação/);
     const semConfig = await diagnosticar(contexto({}));
     expect(semConfig.code).toBe(1);
+    expect(semConfig.output.join('\n')).toMatch(/Resumo: 1 problema/);
   });
 
   it('acusa lockfile inválido e avisa falta de .gitignore antes do primeiro evento', async () => {

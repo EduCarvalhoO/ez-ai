@@ -38,3 +38,21 @@ describe('mensagens guiadas: fichas e propostas', () => {
     }
   });
 });
+
+describe('verify de arquivo inexistente', () => {
+  it('diz o que conferir e dá exemplo', async () => {
+    const r = await verificarFicha(
+      {
+        arquivos: arquivosEmMemoria({}),
+        git: gitEmMemoria({}),
+        relogio: relogioFixo(),
+        identity: identidadeFixa(),
+        harness: '0.0.0',
+        tipoDeAtor: 'human',
+      },
+      'nao-existe.txt',
+    );
+    expect(r.code).toBe(1);
+    expect(r.erros.join('\n')).toContain('Confira se o arquivo existe');
+  });
+});
