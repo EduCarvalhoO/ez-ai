@@ -76,7 +76,13 @@ function projeto(estado: { m: MudancaDoGit }, extras: Record<string, string> = {
       commitsDaPrincipal: async () => ({ commits: [], raso: false, truncado: false }),
     },
   };
-  return { ctx, arquivos, em: (iso: string) => void (instante = iso) };
+  return {
+    ctx,
+    arquivos,
+    em: (iso: string) => {
+      instante = iso;
+    },
+  };
 }
 
 async function passo(ctx: Contexto, step: string, extra: Record<string, unknown> = {}, result = 'verified') {

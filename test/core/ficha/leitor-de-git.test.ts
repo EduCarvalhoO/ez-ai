@@ -197,13 +197,11 @@ describe('CLI e G3', () => {
     };
     const comHub = await percorrer(true);
     const semHub = await percorrer(false);
-    // o motor pode recusar etapas sem o fluxo completo; o que importa é: sem hub nunca há `change` nem `headCommit`
+    // sem hub nunca há `change` nem `headCommit` no log
     expect(semHub).not.toContain('"type":"change"');
     expect(semHub).not.toContain('headCommit');
     expect(comHub).toContain('"step":"G3"');
-    {
-      expect(comHub).toContain(`"headCommit":"${H('3')}"`);
-      expect(comHub).toContain('"type":"change"');
-    }
+    expect(comHub).toContain(`"headCommit":"${H('3')}"`);
+    expect(comHub).toContain('"type":"change"');
   });
 });
