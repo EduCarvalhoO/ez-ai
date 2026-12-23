@@ -211,6 +211,15 @@ export function montarRelatorio(e: EntradaDoRelatorio): {
           detail: `${texto(v.data.package)}: ${[...new Set(regras)].join(', ')}`,
         });
       }
+    } else if (v.type === 'tool-denied') {
+      // Comando da IA barrado na hora pelo hook ou pelo MCP (ADR-0062). O evento é `skipped` (nada rodou),
+      // por isso não cai na regra de falha abaixo; sem ele aqui, o relatório diria "nenhum bloqueio".
+      const regras = (Array.isArray(v.data.rules) ? v.data.rules : []).map((x) => texto(x)).filter((x) => x !== '');
+      bloqueios.push({
+        at: v.at,
+        kind: v.data.effect === 'require-approval' ? 'tool-require-approval' : 'tool-deny',
+        detail: `${texto(v.data.tool)}: ${[...new Set(regras)].join(', ')}`,
+      });
     } else if (v.result === 'failed' && (v.reasonCode === 'policy-denied' || v.reasonCode === 'validation-rejected')) {
       bloqueios.push({ at: v.at, kind: v.reasonCode, detail: v.type });
     }
