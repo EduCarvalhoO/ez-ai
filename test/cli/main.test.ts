@@ -208,7 +208,9 @@ describe('ajuda: robustez', () => {
     for (const args of [['\u001b[31mfoo'], ['list', '--x\u001b[2J'], ['\u202efoo']]) {
       const { stderr, outputs } = capturar();
       expect(await main(args, outputs)).toBe(2);
-      expect(stderr.join('')).not.toMatch(/[\u001b\u202e]/);
+      const saida = stderr.join('');
+      expect(saida.includes('\u001b')).toBe(false);
+      expect(saida.includes('\u202e')).toBe(false);
     }
   });
 
