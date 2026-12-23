@@ -129,6 +129,97 @@ async function comPacote(conferir?: Contexto['conferirPacotesDaEmpresa']) {
   return ctx;
 }
 
+describe('package submit: regras novas e afrouxadas em relação à versão aprovada', () => {
+  const SHA3 = '3'.repeat(40);
+  const comPolicy = (versao: string, regras: unknown[], permissoes: Record<string, string[]> = {}) => ({
+    'harness-package.json': JSON.stringify({
+      manifestVersion: 0,
+      name: 'eduardo/revisao-ts',
+      version: versao,
+      description: 'Regras da empresa',
+      license: 'MIT',
+      repository: REPO,
+      components: [
+        { id: 'regras', type: 'policy', file: 'policy.json' },
+        { id: 'conv', type: 'instruction', file: 'instrucoes/c.md', permissions: permissoes },
+      ],
+    }),
+    'policy.json': JSON.stringify({ policyVersion: 0, rules: regras }),
+    'instrucoes/c.md': 'x',
+  });
+  const regra = (id: string, effect: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    effect,
+    category: 'type',
+    patterns: ['agent'],
+    reason: 'm',
+    ...extra,
+  });
+  const v1 = comPolicy('1.0.0', [regra('sem-agente', 'deny'), regra('sem-hook', 'deny', { patterns: ['hook'] })], {
+    network: ['api.exemplo.com'],
+  });
+  const v2 = comPolicy('1.1.0', [regra('sem-agente', 'warn'), regra('nova', 'deny', { patterns: ['mcp'] })], {
+    network: ['api.exemplo.com', 'outro.exemplo.com'],
+  });
+  const git = () =>
+    gitEmMemoria({ [REPO]: { tags: { 'v1.0.0': SHA1, 'v1.1.0': SHA3 }, commits: { [SHA1]: v1, [SHA3]: v2 } } });
+  const enviar = async (base?: { version: string; commit?: string }) => {
+    const ctx = await projeto({ git: git() }, Object.fromEntries(Object.entries(v2).map(([k, v]) => [`pk/${k}`, v])));
+    const r = await montarEnvioDePacote(ctx, 'pk', base ? { base } : {});
+    if (!r.ok) throw new Error(r.erros.join('\n'));
+    return { review: JSON.parse(r.envio.corpo).review, linhas: r.envio.linhas.join('\n') };
+  };
+
+  it('com a versão aprovada: só o que mudou, e a regra enfraquecida ou removida aparece como afrouxada', async () => {
+    const { review, linhas } = await enviar({ version: '1.0.0', commit: SHA1 });
+    expect(review.rulesAdded).toEqual(['regras · nova: deny em type']);
+    expect(review.rulesLoosened).toEqual([
+      'regras · sem-agente: efeito enfraquecido de deny para warn',
+      'regras · sem-hook: regra removida',
+    ]);
+    expect(review.permissionsAdded).toEqual(['conv · network: outro.exemplo.com']);
+    expect(linhas).toContain('comparado com a versão aprovada 1.0.0');
+    expect(linhas).toContain('regra afrouxada: regras · sem-hook: regra removida');
+  });
+
+  it('primeiro envio (sem versão aprovada): tudo aparece como novo e nada como afrouxado', async () => {
+    const { review, linhas } = await enviar();
+    expect(review.rulesAdded).toEqual(['regras · sem-agente: warn em type', 'regras · nova: deny em type']);
+    expect(review.rulesLoosened).toEqual([]);
+    expect(review.permissionsAdded).toHaveLength(2);
+    expect(linhas).toContain('sem versão aprovada para comparar');
+  });
+
+  it('base que não é a aprovada (tag movida) ou que não existe não é usada, e o terminal avisa', async () => {
+    const movida = await enviar({ version: '1.0.0', commit: SHA2 });
+    expect(movida.linhas).toContain('aponta para outro commit');
+    expect(movida.review.rulesLoosened).toEqual([]);
+    expect(movida.review.rulesAdded).toHaveLength(2);
+    const semTag = await enviar({ version: '0.9.0' });
+    expect(semTag.linhas).toContain('não consegui comparar com a versão aprovada 0.9.0');
+    expect(semTag.review.rulesAdded).toHaveLength(2);
+  });
+
+  it('policy inteira retirada do pacote conta como afrouxamento de cada regra dela', async () => {
+    const semPolicy = pacote('1.1.0');
+    const ctx = await projeto(
+      {
+        git: gitEmMemoria({
+          [REPO]: { tags: { 'v1.0.0': SHA1, 'v1.1.0': SHA3 }, commits: { [SHA1]: v1, [SHA3]: semPolicy } },
+        }),
+      },
+      Object.fromEntries(Object.entries(semPolicy).map(([k, v]) => [`pk/${k}`, v])),
+    );
+    const r = await montarEnvioDePacote(ctx, 'pk', { base: { version: '1.0.0', commit: SHA1 } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(JSON.parse(r.envio.corpo).review.rulesLoosened).toEqual([
+      'regras · sem-agente: regra removida',
+      'regras · sem-hook: regra removida',
+    ]);
+  });
+});
+
 describe('apply com a lista aprovada do hub', () => {
   it('sem conferência (plano gratuito) instala como sempre', async () => {
     const ctx = await comPacote();
