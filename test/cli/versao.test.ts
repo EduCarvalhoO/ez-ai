@@ -17,8 +17,6 @@ function versaoDoPacote(): string {
   return pacote.version;
 }
 
-const usoEsperado = /Uso: ezproof --version/;
-
 interface ResultadoComFalha {
   readonly code: unknown;
   readonly stdout: string;
@@ -50,18 +48,16 @@ describe('cli --version', () => {
 });
 
 describe('cli com uso inválido', () => {
-  it('sem argumentos sai com código 2 e mensagem de uso no stderr', async () => {
-    const { code, stdout, stderr } = await executarEsperandoFalha([]);
-    expect(code).toBe(2);
-    expect(stdout).toBe('');
-    expect(stderr).toMatch(usoEsperado);
+  it('sem argumentos mostra a ajuda curta e sai com 0', async () => {
+    const { stdout } = await executar(process.execPath, [cli]);
+    expect(stdout).toMatch(/Uso: ezproof <comando>/);
   });
 
   it('argumento desconhecido sai com código 2 e mensagem de uso no stderr', async () => {
     const { code, stdout, stderr } = await executarEsperandoFalha(['--desconhecido']);
     expect(code).toBe(2);
     expect(stdout).toBe('');
-    expect(stderr).toMatch(usoEsperado);
+    expect(stderr).toContain('ezproof --help');
     expect(stderr).toContain('--desconhecido');
   });
 });

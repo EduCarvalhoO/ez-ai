@@ -92,6 +92,7 @@ import {
   criarVerificadorSigstore,
   relogioDoSistema,
 } from '../plataforma/index.js';
+import { AJUDA_CURTA, ajudaDoComando, mensagemComandoDesconhecido } from './ajuda.js';
 import { type Argumentos, lerArgumentos, USO } from './args.js';
 import { gravarConsumoDoTranscript } from './consumo.js';
 import {
@@ -247,13 +248,46 @@ export async function main(
     saidas.stdout(`${lerVersao()}\n`);
     return 0;
   }
-  if (args.length === 1 && (primeiro === '--help' || primeiro === '-h' || primeiro === 'help')) {
-    saidas.stdout(USO);
+  if (args.length === 0) {
+    saidas.stdout(AJUDA_CURTA);
     return 0;
+  }
+  if (primeiro === 'help' || primeiro === '--help' || primeiro === '-h') {
+    const resto = args.slice(1);
+    if (resto.includes('--all')) {
+      saidas.stdout(USO);
+      return 0;
+    }
+    const alvo = resto.find((x) => !x.startsWith('-')) ?? resto[0];
+    const doComando = alvo === undefined ? undefined : ajudaDoComando(alvo);
+    if (alvo !== undefined && doComando === undefined) {
+      saidas.stderr(mensagemComandoDesconhecido(alvo));
+      return 2;
+    }
+    saidas.stdout(doComando ?? AJUDA_CURTA);
+    return 0;
+  }
+  // `<comando> --help`: só no fim da linha ou logo depois do comando (em outras posições pode ser valor de opção).
+  if (
+    primeiro !== undefined &&
+    (args[1] === '--help' || args[1] === '-h' || args.at(-1) === '--help' || args.at(-1) === '-h')
+  ) {
+    const doComando = ajudaDoComando(primeiro);
+    if (doComando !== undefined) {
+      saidas.stdout(doComando);
+      return 0;
+    }
   }
   const lido = lerArgumentos(args);
   if (typeof lido === 'string') {
-    saidas.stderr(`ezproof: ${lido}.\n${USO}`);
+    const doComando = primeiro === undefined ? undefined : ajudaDoComando(primeiro);
+    if (doComando !== undefined) {
+      saidas.stderr(`ezproof: ${escaparInvisiveis(lido)}.\n${doComando}`);
+    } else if (primeiro !== undefined && !primeiro.startsWith('-')) {
+      saidas.stderr(mensagemComandoDesconhecido(primeiro));
+    } else {
+      saidas.stderr(`ezproof: ${escaparInvisiveis(lido)}.\nVeja os comandos com: ezproof --help\n`);
+    }
     return 2;
   }
   let resultado: ResultadoDoComando;
