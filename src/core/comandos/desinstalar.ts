@@ -36,14 +36,33 @@ export async function desinstalar(
   o: OpcoesDeDesinstalar,
   perguntar: PerguntarNoTerminal | undefined,
 ): Promise<ResultadoDoComando> {
-  const carregado = await carregarConfigELock(ctx.arquivos);
+  const carregado = await carregarConfigELock(ctx.arquivos).catch((erro: unknown) => ({
+    ok: false as const,
+    erros: [erro instanceof Error ? erro.message : String(erro)],
+  }));
   if (!carregado.ok) {
-    return falha('Não há o que desinstalar: o projeto não tem a configuração do ezproof (.harness/ezproof.yaml).');
+    return falha(
+      'Não há o que desinstalar, ou a configuração não pôde ser lida (.harness/ezproof.yaml e .harness/ezproof.lock.json):',
+      ...carregado.erros.map(e),
+      'Nada foi alterado. Se o arquivo está com erro, corrija-o e rode "ezproof uninstall" de novo.',
+    );
   }
   const nomes = [
     ...new Set([...carregado.config.packages.map((p) => p.name), ...carregado.lock.packages.map((p) => p.name)]),
   ];
+  if (carregado.config.organizationPolicy !== undefined) {
+    return falha(
+      `O projeto usa a policy da organização (${e(carregado.config.organizationPolicy)}) e o uninstall não a remove sozinho.`,
+      'Tire "organizationPolicy" de .harness/ezproof.yaml (decisão de quem administra a policy) e rode "ezproof uninstall" de novo. Nada foi alterado.',
+    );
+  }
   const todos = await ctx.arquivos.listar(PASTA_HARNESS);
+  if (carregado.lock.packages.length > 0 && !todos.some((c) => c.startsWith(`${PASTA_HARNESS}/packages/`))) {
+    return falha(
+      'Os pacotes do lockfile não estão baixados neste clone; sem eles o uninstall não sabe quais arquivos foram projetados e deixaria sobras.',
+      'Rode "ezproof install" (baixa o que o lockfile trava) e depois "ezproof uninstall". Nada foi alterado.',
+    );
+  }
   const dela = (c: string, lista: readonly string[]): boolean => lista.some((p) => c.startsWith(p));
   const apagar = todos.filter((c) => !dela(c, PRESERVADOS));
   const copiar = apagar.filter((c) => !dela(c, SEM_COPIA));
@@ -64,6 +83,7 @@ export async function desinstalar(
     `  - tirar o bloco do ezproof do ${GITIGNORE}${mexeNoGitignore ? '' : ' (não há nenhum)'}`,
     `  - apagar ${apagar.length} arquivo(s) de ${PASTA_HARNESS}/ (configuração, lockfile, estado, cache)`,
     `  - guardar antes uma cópia em ${pasta}/ (${copiar.length} arquivo(s) de ${PASTA_HARNESS}/, mais ${SETTINGS} e ${GITIGNORE})`,
+    `Continuam no projeto: as regras "deny" do ezproof em ${SETTINGS}, e entradas de MCP/conexão do board em .mcp.json (inofensivas sem o ezproof; remova à mão se quiser).`,
     `Fica intacto: o log de auditoria (${PASTA_HARNESS}/audit/) e a sua customização (${PASTA_HARNESS}/local/).`,
     'Depois, rode: npm rm ezproof (ou npm rm -g ezproof).',
   ];
@@ -80,56 +100,84 @@ export async function desinstalar(
     return falha('ezproof: desinstalação não confirmada. Nada foi alterado.');
   }
 
-  // 1) cópia de tudo que vai sair
-  for (const c of copiar) await ctx.arquivos.copiar(c, `${pasta}/${c}`);
-  if (settings !== undefined) await ctx.arquivos.copiar(SETTINGS, `${pasta}/${SETTINGS}`);
-  if (gitignore !== undefined) await ctx.arquivos.copiar(GITIGNORE, `${pasta}/${GITIGNORE}`);
-
-  // 2) pacotes e o que projetaram (mesma lógica do `remove`, com cópia do que foi editado à mão)
-  const saida: string[] = [`Cópia guardada em ${pasta}/.`];
-  for (const nome of nomes) {
-    const r = await remover(ctx, { name: nome, force: true, dryRun: false });
-    if (r.code !== 0) {
-      return {
-        code: 1,
-        output: saida,
-        erros: [
-          ...r.erros,
-          `ezproof: parei em ${e(nome)}; o que já saiu está na cópia ${pasta}/. Resolva e rode "ezproof uninstall" de novo.`,
-        ],
-      };
+  try {
+    // 1) cópia de tudo que vai sair
+    // (a lista é refeita agora: o que surgiu enquanto a pergunta esperava também entra na cópia)
+    const agoraTodos = await ctx.arquivos.listar(PASTA_HARNESS);
+    const copiarAgora = agoraTodos.filter((c) => !dela(c, PRESERVADOS) && !dela(c, SEM_COPIA));
+    await ctx.arquivos.gravar('.ezproof-backup/.gitignore', '*\n');
+    for (const c of copiarAgora) await ctx.arquivos.copiar(c, `${pasta}/${c}`);
+    if ((await lerSeExiste(ctx.arquivos, SETTINGS)) !== undefined)
+      await ctx.arquivos.copiar(SETTINGS, `${pasta}/${SETTINGS}`);
+    if ((await lerSeExiste(ctx.arquivos, GITIGNORE)) !== undefined)
+      await ctx.arquivos.copiar(GITIGNORE, `${pasta}/${GITIGNORE}`);
+    for (const f of ['.mcp.json', 'AGENTS.md']) {
+      if ((await lerSeExiste(ctx.arquivos, f)) !== undefined) await ctx.arquivos.copiar(f, `${pasta}/${f}`);
     }
-    saida.push(...r.output);
-  }
 
-  // 3) hooks e .gitignore (relidos: o `remove` pode ter mexido no settings.json)
-  const settingsAgora = await lerSeExiste(ctx.arquivos, SETTINGS);
-  if (settingsAgora !== undefined) {
-    const r = semHookDeArranque(settingsAgora);
-    if ('erro' in r) return { code: 1, output: saida, erros: [r.erro] };
-    if (r.mudou) {
-      await ctx.arquivos.gravar(SETTINGS, r.texto);
-      saida.push(`Hooks do ezproof tirados de ${SETTINGS}.`);
+    // 2) pacotes e o que projetaram (mesma lógica do `remove`, com cópia do que foi editado à mão)
+    const saida: string[] = [`Cópia guardada em ${pasta}/.`];
+    for (const nome of nomes) {
+      const r = await remover(ctx, { name: nome, force: true, dryRun: false });
+      if (r.code !== 0) {
+        return {
+          code: 1,
+          output: saida,
+          erros: [
+            ...r.erros,
+            `ezproof: parei em ${e(nome)}; o que já saiu está na cópia ${pasta}/. Resolva e rode "ezproof uninstall" de novo.`,
+          ],
+        };
+      }
+      saida.push(...r.output);
     }
-  }
-  const gitignoreAgora = await lerSeExiste(ctx.arquivos, GITIGNORE);
-  if (gitignoreAgora !== undefined) {
-    const r = semBlocoDoGitignore(gitignoreAgora);
-    if ('erro' in r) return { code: 1, output: saida, erros: [r.erro] };
-    if (r.mudou) {
-      await ctx.arquivos.gravar(GITIGNORE, r.texto);
-      saida.push(`Bloco do ezproof tirado do ${GITIGNORE}.`);
-    }
-  }
 
-  // 4) a pasta .harness/, menos o log e a customização local
-  const restantes = (await ctx.arquivos.listar(PASTA_HARNESS)).filter((c) => !dela(c, PRESERVADOS));
-  for (const c of restantes) await ctx.arquivos.remover(c);
-  await ctx.arquivos.removerPasta(`${PASTA_HARNESS}/packages`);
-  await ctx.arquivos.removerPasta(`${PASTA_HARNESS}/cache`);
-  saida.push(
-    `${restantes.length} arquivo(s) de ${PASTA_HARNESS}/ apagado(s); o log de auditoria e ${PASTA_HARNESS}/local/ ficaram.`,
-  );
-  saida.push('Pronto. Agora rode: npm rm ezproof (ou npm rm -g ezproof). Para desfazer, restaure a cópia acima.');
-  return { code: 0, output: saida, erros: [] };
+    // 3) hooks e .gitignore (relidos: o `remove` pode ter mexido no settings.json)
+    const settingsAgora = await lerSeExiste(ctx.arquivos, SETTINGS);
+    if (settingsAgora !== undefined) {
+      const r = semHookDeArranque(settingsAgora);
+      if ('erro' in r) return { code: 1, output: saida, erros: [r.erro] };
+      if (r.mudou) {
+        await ctx.arquivos.gravar(SETTINGS, r.texto);
+        saida.push(`Hooks do ezproof tirados de ${SETTINGS}.`);
+      }
+    }
+    const gitignoreAgora = await lerSeExiste(ctx.arquivos, GITIGNORE);
+    if (gitignoreAgora !== undefined) {
+      const r = semBlocoDoGitignore(gitignoreAgora);
+      if ('erro' in r) return { code: 1, output: saida, erros: [r.erro] };
+      if (r.mudou) {
+        await ctx.arquivos.gravar(GITIGNORE, r.texto);
+        saida.push(`Bloco do ezproof tirado do ${GITIGNORE}.`);
+      }
+    }
+
+    // 4) a pasta .harness/, menos o log e a customização local
+    // config e lockfile saem por último: se algo falhar antes, o uninstall ainda pode ser repetido
+    const ULTIMOS = [
+      `${PASTA_HARNESS}/ezproof.yaml`,
+      `${PASTA_HARNESS}/ezproof.lock.json`,
+      `${PASTA_HARNESS}/config.json`,
+    ];
+    const restantes = (await ctx.arquivos.listar(PASTA_HARNESS)).filter((c) => !dela(c, PRESERVADOS));
+    const ordem = [...restantes.filter((c) => !ULTIMOS.includes(c)), ...restantes.filter((c) => ULTIMOS.includes(c))];
+    for (const c of ordem) await ctx.arquivos.remover(c);
+    await ctx.arquivos.removerPasta(`${PASTA_HARNESS}/packages`);
+    await ctx.arquivos.removerPasta(`${PASTA_HARNESS}/cache`);
+    saida.push(
+      `${restantes.length} arquivo(s) de ${PASTA_HARNESS}/ apagado(s); o log de auditoria e ${PASTA_HARNESS}/local/ ficaram.`,
+    );
+    saida.push(
+      'Pronto. Agora rode: npm rm ezproof (ou npm rm -g ezproof). Para desfazer: copie de volta o que está na pasta da cópia e rode "ezproof install".',
+    );
+    return { code: 0, output: saida, erros: [] };
+  } catch (erro) {
+    return {
+      code: 1,
+      output: [],
+      erros: [
+        `ezproof: o uninstall parou no meio (${e(erro instanceof Error ? erro.message : String(erro))}). A cópia está em ${pasta}/. Corrija e rode "ezproof uninstall" de novo.`,
+      ],
+    };
+  }
 }

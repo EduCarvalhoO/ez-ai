@@ -104,6 +104,15 @@ describe('uninstall', () => {
     expect(r.erros.join('\n')).toContain('Não há o que desinstalar');
   });
 
+  it('config com erro: mostra o erro, não diz só "não há o que desinstalar"', async () => {
+    const a = await iniciado();
+    await a.base.gravar('.harness/ezproof.yaml', 'packages: [');
+    const r = await desinstalar(a.ctx, { dryRun: false }, SIM);
+    expect(r.code).toBe(1);
+    expect(r.erros.join('\n')).toContain('Nada foi alterado');
+    expect(r.erros.length).toBeGreaterThan(2);
+  });
+
   it('settings.json inválido ou marcas do .gitignore fora de par: recusa antes de mexer', async () => {
     const a = await iniciado();
     await a.ctx.arquivos.gravar('.claude/settings.json', '{ não é json');

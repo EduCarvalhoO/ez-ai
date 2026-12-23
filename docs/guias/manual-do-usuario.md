@@ -70,7 +70,7 @@ Limites: vale como barreira contra erro e IA descuidada, não contra quem contro
 | bloqueio do Claude Code não barrou | atualizar o Claude Code para 2.1.295 ou mais novo |
 | "o servidor de licenças recusou a licença desta máquina" | `ezproof license status` e depois `ezproof license renew` |
 | custo "indisponível" | ambiente não informou consumo; use `--usage arquivo.json` |
-| `npm rm ezproof` deixou o Claude Code barrando todo pedido | o hook de arranque continua no `.claude/settings.json`: apague os hooks com `ezproof-arranque` à mão, ou reinstale e use `ezproof uninstall` |
+| `npm rm ezproof` deixou o Claude Code barrando todo pedido | o hook de arranque continua no `.claude/settings.json`: apague à mão os hooks com `ezproof-arranque` e `ezproof-guarda`, ou reinstale e use `ezproof uninstall` |
 Vulnerabilidade: veja SECURITY.md.
 
 ### Desinstalar

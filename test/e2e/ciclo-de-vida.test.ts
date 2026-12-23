@@ -118,7 +118,7 @@ describe('uninstall no disco', () => {
     const restantes = await readdir(join(raiz, '.harness'));
     expect(restantes.sort()).toEqual(['audit', 'local']);
     // cópia
-    const [copia] = await readdir(join(raiz, '.ezproof-backup'));
+    const copia = (await readdir(join(raiz, '.ezproof-backup'))).find((n) => n.startsWith('desinstalar-'));
     expect(copia).toMatch(/^desinstalar-/);
     expect((await readdir(join(raiz, '.ezproof-backup', copia ?? '', '.harness'))).length).toBeGreaterThan(0);
   });
