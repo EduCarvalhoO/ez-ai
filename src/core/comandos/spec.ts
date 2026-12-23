@@ -238,13 +238,14 @@ export async function laudoDoItem(
   ctx: Contexto,
   item: string,
   alterados: readonly string[],
-): Promise<LaudoCompleto | { readonly falha: ResultadoDoComando }> {
-  if (!NOME_DO_ITEM.test(item)) return { falha: falha(`item inválido: ${escaparInvisiveis(item)}`) };
+): Promise<LaudoCompleto | { readonly falha: ResultadoDoComando; readonly semSpec?: true }> {
+  if (!NOME_DO_ITEM.test(item)) return { falha: falha(`item inválido: ${escaparInvisiveis(item)}`), semSpec: true };
   const [spec, plano, tarefas] = await Promise.all(
     (['spec', 'plano', 'tarefas'] as const).map((a) => ler(ctx, caminhoDaSpec(item, a))),
   );
   if (spec === undefined || plano === undefined || tarefas === undefined) {
     return {
+      semSpec: true,
       falha: falha(
         `faltam arquivos da spec: ${(['spec', 'plano', 'tarefas'] as const)
           .filter((_, i) => [spec, plano, tarefas][i] === undefined)

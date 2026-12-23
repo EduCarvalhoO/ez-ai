@@ -263,7 +263,7 @@ export function montarRelatorio(e: EntradaDoRelatorio): {
             })),
           };
 
-  const mudancas = montarMudancas(e.eventos, noPeriodo, e.redactPaths === true);
+  const mudancas = montarMudancas(noPeriodo, e.redactPaths === true);
   const contagem: Record<Secao, number> = {
     changes: mudancas.items.length,
     installed: e.lockfile.packages.length,
@@ -345,7 +345,8 @@ function renderizarMudancas(r: Relatorio, L: string[], tabela: Tabela): void {
   tabela(
     ['Resumo do período', 'Mudanças'],
     [
-      ['Total de mudanças com ficha', String(s.total)],
+      ['Total de mudanças com ficha (sem contar as substituídas por ficha mais nova do mesmo commit)', String(s.total)],
+      ['Fichas substituídas por outra do mesmo item e commit', String(s.superseded)],
       [
         'Com tudo ligado (aprovação no mesmo commit, teste e revisão G2 ligados, sem alteração depois)',
         String(s.fullyLinked),
@@ -353,20 +354,29 @@ function renderizarMudancas(r: Relatorio, L: string[], tabela: Tabela): void {
       ['Com arquivo fora do plano ou fora de escopo', String(s.withFindingsOutsidePlan)],
       ['Alteradas depois da aprovação, sem nova aprovação', String(s.changedAfterApproval)],
       ['Sem aprovação de pessoa no mesmo commit', String(s.withoutApproval)],
-      ['Sem revisor ou aprovador diferente do autor declarado', String(s.withoutDistinctReviewer)],
+      ['Aprovadas, mas o log não guardou o commit (projeto sem hub)', String(s.approvedCommitNotRecorded)],
+      ['Sem revisor ou aprovador distinto do autor comprovado', String(s.withoutDistinctReviewer)],
+      [
+        'Comparação de autor impossível (lista de commits parcial ou ficha sem chave do autor)',
+        String(s.distinctReviewerNotComparable),
+      ],
       ['Sem item de board vinculado', String(s.withoutBoardItem)],
+      ['Sem spec, plano e tarefas', String(s.withoutSpec)],
     ],
   );
-  if (m.beforeChangeRecord.length > 0) {
-    L.push('### Aprovações anteriores à ficha (sem detalhe da mudança)', '');
+  if (m.approvalsWithoutChange.length > 0) {
+    L.push('### Aprovações sem ficha (sem detalhe da mudança)', '');
     tabela(
-      ['Item', 'Aprovado em', 'Quem'],
-      m.beforeChangeRecord.map((b) => [b.item, hora(b.at), b.actor]),
+      ['Item', 'Aprovado em', 'Quem', 'Motivo'],
+      m.approvalsWithoutChange.map((b) => [b.item, hora(b.at), b.actor, b.reason]),
     );
   }
   for (const f of m.items) {
     const st = f.state;
-    L.push(`### Mudança ${f.item} (evento ${f.seq}, ${hora(f.at)})`, '');
+    L.push(
+      `### Mudança ${f.item} (evento ${f.seq}, ${hora(f.at)})${f.superseded ? ' — SUBSTITUÍDA por ficha mais nova do mesmo commit' : ''}`,
+      '',
+    );
     if (st.changedAfterApproval) {
       L.push(
         `**ALERTA: aprovada em ${st.approval.status === 'approved' ? curto(st.approval.commit ?? '-').slice(0, 12) : '-'}, hoje está em ${st.changedAfterApproval.currentCommit.slice(0, 12)} sem nova aprovação** (${st.changedAfterApproval.commits} commit(s), ${st.changedAfterApproval.files.length} arquivo(s) tocado(s) depois).`,
@@ -385,11 +395,16 @@ function renderizarMudancas(r: Relatorio, L: string[], tabela: Tabela): void {
         [
           'Aprovação (G3)',
           aprov.status === 'approved'
-            ? `${aprov.actor} em ${hora(aprov.at)}, canal ${aprov.channel ?? 'não informado'}${aprov.keySigned ? ', com chave externa' : ''}, commit aprovado ${aprov.commit ?? 'não informado'} (evento ${aprov.seq})`
-            : 'sem aprovação de pessoa registrada neste commit',
+            ? `${aprov.actor} em ${hora(aprov.at)}, canal ${aprov.channel ?? 'não informado'}${aprov.keySigned ? ', assinatura da chave externa PRESENTE, não conferida aqui (a conferência é do pacote empresa)' : ''}, commit aprovado ${aprov.commit ?? 'não informado'} (evento ${aprov.seq})`
+            : aprov.status === 'approved-commit-not-recorded'
+              ? `${aprov.actor} em ${hora(aprov.at)} (evento ${aprov.seq}): o log não guardou o commit aprovado; não dá para dizer se é este`
+              : 'sem aprovação de pessoa registrada neste commit',
         ],
         ['Autor(es) declarado(s) dos commits', st.authors.join(', ') || '-'],
-        ['Aprovador ou revisor diferente do autor (autodeclarado)', st.distinctReviewer ? 'sim' : 'não'],
+        [
+          'Aprovador ou revisor diferente do autor (autodeclarado)',
+          st.distinctReviewer === null ? 'não comparável' : st.distinctReviewer ? 'sim' : 'não',
+        ],
         [
           'Commits',
           `${f.commits.total}${f.commits.items.length < f.commits.total ? ` (lista parcial: ${f.commits.items.length})` : ''}: ${f.commits.items.map((c) => c.hash.slice(0, 7)).join(', ') || '-'}`,
@@ -403,8 +418,13 @@ function renderizarMudancas(r: Relatorio, L: string[], tabela: Tabela): void {
         ['Tamanho', `${f.files.total} arquivo(s), +${f.files.added} linhas, -${f.files.deleted} linhas`],
         [
           'Spec, plano e tarefas',
-          `hashes ${curto(f.spec.spec)}, ${curto(f.spec.plan)}, ${curto(f.spec.tasks)}; ${f.spec.criteria} critério(s)`,
+          f.spec
+            ? `hashes ${curto(f.spec.spec)}, ${curto(f.spec.plan)}, ${curto(f.spec.tasks)}; ${f.spec.criteria} critério(s)`
+            : 'item sem spec, plano e tarefas',
         ],
+        ...(f.omitted
+          ? [['Listas cortadas (limite da linha do log)', limpar(JSON.stringify(f.omitted))] as const]
+          : []),
         ['Mudança não commitada na hora', f.dirtyFiles > 0 ? `${f.dirtyFiles} arquivo(s) fora do commit` : 'nenhuma'],
       ],
     );
@@ -462,13 +482,26 @@ function renderizarMudancas(r: Relatorio, L: string[], tabela: Tabela): void {
     const c = r.reconciliation;
     L.push('## Conciliação com o Git', '', `> ${c.notice}`, '');
     L.push(
-      `Branch ${limpar(c.ref)}: ${c.population} commit(s) no período, ${c.covered} cobertos por ficha, **${c.orphans.length} sem ficha**.${c.shallow ? ' **Clone raso: a população pode estar incompleta.**' : ''}${c.truncated ? ' **Lista truncada.**' : ''}`,
+      `Branch ${limpar(c.ref)}${c.refCommit ? ` (${c.refCommit.slice(0, 12)})` : ''}: ${c.population} commit(s) no período, ${c.covered} cobertos por ficha (${c.coveredStrong} forte(s), ${c.coveredWeak} fraco(s) a conferir; ${c.coveredWithoutApproval} sem aprovação de pessoa), **${c.orphans.length} sem ficha**.${c.shallow ? ' **Clone raso: a população pode estar incompleta.**' : ''}${c.truncated ? ' **Lista truncada.**' : ''}`,
       '',
     );
     tabela(
-      ['Commit sem ficha', 'Autor declarado', 'Data'],
-      c.orphans.map((o) => [o.hash, o.author, hora(o.at)]),
+      ['Commit sem ficha', 'Autor declarado', 'Data do autor', 'Data do committer'],
+      c.orphans.map((o) => [o.hash, o.author, hora(o.at), hora(o.committedAt)]),
     );
+    const fracos = c.coveredBy.filter((x) => x.via === 'tree' || x.via === 'pr');
+    if (fracos.length > 0) {
+      L.push('Cobertura fraca (confira):', '');
+      tabela(
+        ['Commit', 'Item', 'Ficha', 'Por'],
+        fracos.map((x) => [
+          x.hash,
+          x.item,
+          String(x.changeSeq),
+          x.via === 'tree' ? 'mesma árvore' : 'número do PR no assunto',
+        ]),
+      );
+    }
   }
 }
 
@@ -681,6 +714,36 @@ export function conferirEvidencia(arquivos: ReadonlyMap<string, string>): Result
     if (secao !== undefined) {
       if (!Array.isArray(secao.items) || secao.items.length !== fichas.length) {
         problemas.push('o relatório não bate com o trecho do log (número de fichas de mudança)');
+      } else {
+        // Refaz a conta da seção com o trecho do log e compara o que não depende do nome dos arquivos.
+        const refeita = montarMudancas(cadeia.eventos, secao.redactedPaths === true);
+        const estavel = (m: unknown): unknown => {
+          if (!ehObjeto(m)) return null;
+          const itens = Array.isArray(m.items) ? m.items : [];
+          return {
+            summary: m.summary,
+            items: itens.map((i) => {
+              const it = ehObjeto(i) ? i : {};
+              const st = ehObjeto(it.state) ? it.state : {};
+              const ap = ehObjeto(st.approval) ? st.approval : {};
+              return [
+                it.seq,
+                it.superseded,
+                ap.status,
+                ap.seq ?? null,
+                st.changedAfterApproval !== null && st.changedAfterApproval !== undefined,
+                st.fullyLinked,
+                st.distinctReviewer,
+              ];
+            }),
+            without: m.approvalsWithoutChange,
+          };
+        };
+        if (JSON.stringify(estavel(secao)) !== JSON.stringify(estavel(JSON.parse(JSON.stringify(refeita))))) {
+          problemas.push(
+            'a seção "changes" não bate com a conta refeita a partir do trecho do log (aprovação, situação ou totais)',
+          );
+        }
       }
       if (secao.redactedPaths === true) {
         const claros = fichas.some((v) => {

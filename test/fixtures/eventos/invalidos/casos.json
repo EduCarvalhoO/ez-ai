@@ -110,6 +110,11 @@
     "caminho": "/data/end"
   },
   {
+    "file": "linha-acima-de-16-kib.jsonl",
+    "rule": "tamanho",
+    "caminho": ""
+  },
+  {
     "file": "linha-acima-do-limite.jsonl",
     "rule": "tamanho",
     "caminho": ""

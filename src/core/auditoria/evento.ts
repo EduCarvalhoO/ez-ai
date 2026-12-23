@@ -1,6 +1,6 @@
 // Validação do evento de auditoria v0 (docs/specs/auditoria-e-evidencias.md): bytes → JSON seguro → schema →
 // recusa de segredo → regras semânticas. Sem I/O: recebe uma linha do JSONL já lida.
-import { lerJsonSeguro } from '../contratos/json-seguro.js';
+import { bytesUtf8, lerJsonSeguro } from '../contratos/json-seguro.js';
 import type { ErroDeContrato, Resultado } from '../contratos/resultado.js';
 import { criarValidador } from '../contratos/validar-schema.js';
 import { type Falha, procurarInvisiveis } from '../manifesto/manifesto.js';
@@ -186,7 +186,23 @@ export function validarEvento(linha: string): Resultado<EventoDeAuditoria> {
     profundidade: LIMITES_DA_AUDITORIA.profundidade,
   });
   if (!lido.ok) return lido;
+  const tipo = (lido.valor as { type?: unknown } | null)?.type;
+  const tamanho = bytesUtf8(linha);
+  if (tipo !== 'change' && tamanho > LIMITES_DA_AUDITORIA.bytesDaLinhaPadrao) {
+    return {
+      ok: false,
+      erros: [
+        {
+          caminho: '',
+          rule: 'tamanho',
+          mensagem: `a linha tem ${tamanho} bytes e o limite é ${LIMITES_DA_AUDITORIA.bytesDaLinhaPadrao} (só a ficha de mudança passa disso)`,
+        },
+      ],
+    };
+  }
   const erros: ErroDeContrato[] = [...validarSchema(lido.valor)];
+  // Texto longo e fora do schema não passa pelas regex de segredo (custo): o schema já recusou.
+  if (erros.length > 0 && tamanho > LIMITES_DA_AUDITORIA.bytesDaLinhaPadrao) return { ok: false, erros };
   procurarInvisiveis(lido.valor, '', erros);
   procurarSegredos(lido.valor, '', erros);
   if (erros.length > 0) return { ok: false, erros };

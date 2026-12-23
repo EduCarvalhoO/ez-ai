@@ -14,6 +14,8 @@ export { ENTRADA_DE_APROVACAO, ID_DE_ITEM };
 export const LIMITES_DA_AUDITORIA = {
   /** Uma linha do JSONL, em bytes UTF-8. A ficha de mudança (ADR-0068) é o evento maior: até 400 arquivos e 20 itens de board. */
   bytesDaLinha: 128 * 1024,
+  /** Linha dos demais tipos de evento: só a ficha (`change`) pode passar de 16 KiB. */
+  bytesDaLinhaPadrao: 16 * 1024,
   profundidade: 8,
   itensPorLista: 200,
   arguments: 30,
@@ -231,7 +233,6 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
       'files',
       'planned',
       'findings',
-      'spec',
       'links',
     ],
     properties: {
@@ -257,7 +258,13 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
               additionalProperties: false,
               required: ['hash', 'author', 'at'],
               // Só o nome declarado do autor (identidade Git, nunca autoriza); e-mail e mensagem não entram.
-              properties: { hash: COMMIT, author: { type: 'string', minLength: 1, maxLength: 100 }, at: INSTANTE },
+              properties: {
+                hash: COMMIT,
+                author: { type: 'string', minLength: 1, maxLength: 100 },
+                /** sha256 do e-mail do autor em minúsculas: só serve para comparar com o aprovador; o e-mail não entra. */
+                authorKey: HASH,
+                at: INSTANTE,
+              },
             },
           },
         },
@@ -308,11 +315,18 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
           },
         },
       },
+      /** Ausente quando o item não tem spec, plano e tarefas (a ficha existe e o relatório diz "sem spec"). */
       spec: {
         type: 'object',
         additionalProperties: false,
         required: ['spec', 'plan', 'tasks', 'criteria'],
         properties: { spec: HASH, plan: HASH, tasks: HASH, criteria: INTEIRO },
+      },
+      /** Quanto foi cortado para a linha caber no limite de bytes (a ficha nunca é recusada por tamanho). */
+      omitted: {
+        type: 'object',
+        additionalProperties: false,
+        properties: { planned: INTEIRO, findings: INTEIRO, commits: INTEIRO, files: INTEIRO, links: INTEIRO },
       },
       /** Números de sequência dos eventos já no log que dizem respeito a este `headCommit`. */
       links: {

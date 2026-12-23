@@ -2,7 +2,12 @@
 // arquivos, linhas), o laudo da análise de coerência, os hashes da spec e as ligações com eventos já no log. Não grava
 // código, diff nem mensagem de commit. Falha ao gravar a ficha nunca desfaz uma aprovação já registrada.
 import { createHash } from 'node:crypto';
-import { CAMINHO_DO_DESTINO_DO_HUB, type ItemDeBoardDaFicha, montarDadosDaFicha } from '../auditoria/ficha.js';
+import {
+  CAMINHO_DO_DESTINO_DO_HUB,
+  type ItemDeBoardDaFicha,
+  LIMITES_DA_FICHA,
+  montarDadosDaFicha,
+} from '../auditoria/ficha.js';
 import type { EventoDeAuditoria } from '../auditoria/evento.js';
 import { lerAuditoria, registrarEvento } from '../auditoria/registro.js';
 import { CAMINHO_DA_CONEXAO, lerConexao } from '../conectores/boards.js';
@@ -24,7 +29,12 @@ export interface OpcoesDaFicha {
   readonly itensDoBoard?: string;
   /** Seq e commit do G3 recém-gravado; sem ele, a ficha procura um G3 de pessoa no mesmo commit. */
   readonly aprovacao?: { readonly seq: number };
+  /** HEAD que a pessoa viu ao aprovar (G3); se o git estiver em outro commit na hora de gravar, a ficha recusa. */
+  readonly headEsperado?: string;
 }
+
+/** Mesmo padrão do nome do item no log (schema); `registrarEtapa` aceita o mesmo. */
+const ITEM_DO_LOG = /^[a-z0-9][a-z0-9._/-]{0,63}$/;
 
 const sha = (t: string): string => `sha256:${createHash('sha256').update(t, 'utf8').digest('hex')}`;
 const PR_URL = /^https:\/\/[^\s/@]+\/[^\s]{1,250}$/;
@@ -51,8 +61,8 @@ export function ligacoesDoCommit(
   eventos: readonly EventoDeAuditoria[],
   item: string,
   commit: string,
-): { verifications: number[]; reviews: number[] } {
-  return {
+): { verifications: number[]; reviews: number[]; omitidas: number } {
+  const todas = {
     verifications: eventos.filter((e) => e.type === 'verification' && dadosDe(e).commit === commit).map((e) => e.seq),
     reviews: eventos
       .filter(
@@ -63,6 +73,16 @@ export function ligacoesDoCommit(
           dadosDe(e).headCommit === commit,
       )
       .map((e) => e.seq),
+  };
+  // O schema aceita até 100 por lista: ficam as mais recentes (o que vale é a última de cada nome).
+  const cortar = (l: number[]): number[] => l.slice(-LIMITES_DA_FICHA.ligacoes);
+  return {
+    verifications: cortar(todas.verifications),
+    reviews: cortar(todas.reviews),
+    omitidas:
+      todas.verifications.length -
+      cortar(todas.verifications).length +
+      (todas.reviews.length - cortar(todas.reviews).length),
   };
 }
 
@@ -91,6 +111,11 @@ async function lerItensDoBoard(
 /** Monta e grava o evento `change`. Devolve a linha de resumo ou os erros (nada é gravado nesse caso). */
 export async function gravarFicha(ctx: Contexto, o: OpcoesDaFicha): Promise<ResultadoDoComando> {
   const erro = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
+  if (!ITEM_DO_LOG.test(o.item)) {
+    return erro(
+      `item inválido para a ficha: "${escaparInvisiveis(o.item)}" (use letras minúsculas, números, ponto, hífen, barra ou sublinhado, até 64).`,
+    );
+  }
   if (ctx.leitorDeGit === undefined)
     return erro('este ambiente não lê o git; a ficha de mudança precisa dele (use a CLI).');
   let pr: { url: string; number?: number } | undefined;
@@ -111,30 +136,50 @@ export async function gravarFicha(ctx: Contexto, o: OpcoesDaFicha): Promise<Resu
   } catch (e) {
     return erro(escaparInvisiveis(e instanceof Error ? e.message : String(e)));
   }
+  if (o.headEsperado !== undefined && git.headCommit !== o.headEsperado) {
+    return erro(
+      `o commit mudou depois da aprovação (era ${o.headEsperado.slice(0, 7)}, agora ${git.headCommit.slice(0, 7)}); a ficha não foi gravada. Rode: ezproof workflow analyze ${escaparInvisiveis(o.item)} --record`,
+    );
+  }
+  if (git.arquivos.length === 0 && git.commits.total === 0) {
+    return erro(
+      `nenhuma mudança em relação a "${escaparInvisiveis(git.baseRef)}"; a ficha ficaria vazia. Informe a base certa com --base <ref>.`,
+    );
+  }
   const paraAnalise = await laudoDoItem(
     ctx,
     o.item,
     git.arquivos.map((a) => a.path),
   );
-  if ('falha' in paraAnalise) return paraAnalise.falha;
-  const { laudo, textos } = paraAnalise;
+  // Item sem spec, plano e tarefas (ou de nome que não vira pasta de spec) também tem ficha, marcada "sem spec";
+  // só a análise explícita (`workflow analyze --record`) exige a spec.
+  const semSpec = 'falha' in paraAnalise && paraAnalise.semSpec === true && o.trigger === 'g3';
+  if ('falha' in paraAnalise && !semSpec) return paraAnalise.falha;
   const lido = await lerAuditoria(ctx.arquivos);
   if (!lido.ok) return erro(escaparInvisiveis(lido.mensagem));
   const links = ligacoesDoCommit(lido.eventos, o.item, git.headCommit);
-  const g3 = o.aprovacao
-    ? { seq: o.aprovacao.seq }
-    : lido.eventos
-        .filter(
-          (e) =>
-            e.type === 'step' &&
-            e.result === 'verified' &&
-            e.actor.type === 'human' &&
-            dadosDe(e).item === o.item &&
-            dadosDe(e).step === 'G3' &&
-            dadosDe(e).headCommit === git.headCommit,
-        )
-        .map((e) => ({ seq: e.seq }))
-        .at(-1);
+  // A aprovação precisa ser deste item, de pessoa, verificada e no MESMO commit da ficha.
+  const g3 = lido.eventos
+    .filter(
+      (e) =>
+        (o.aprovacao === undefined || e.seq === o.aprovacao.seq) &&
+        e.type === 'step' &&
+        e.result === 'verified' &&
+        e.actor.type === 'human' &&
+        dadosDe(e).item === o.item &&
+        dadosDe(e).step === 'G3' &&
+        dadosDe(e).headCommit === git.headCommit,
+    )
+    .map((e) => ({ seq: e.seq }))
+    .at(-1);
+  if (o.aprovacao !== undefined && g3 === undefined) {
+    return erro(
+      'a aprovação informada não é um G3 de pessoa deste item no commit atual; a ficha não foi gravada. Rode: ezproof workflow analyze --record',
+    );
+  }
+  const laudo = 'laudo' in paraAnalise ? paraAnalise.laudo : undefined;
+  const textos = 'textos' in paraAnalise ? paraAnalise.textos : undefined;
+  const lf = (t: string): string => t.replace(/\r\n/g, '\n');
   const dados = montarDadosDaFicha({
     item: o.item,
     trigger: o.trigger,
@@ -145,16 +190,22 @@ export async function gravarFicha(ctx: Contexto, o: OpcoesDaFicha): Promise<Resu
     dirtyFiles: git.dirtyFiles,
     commits: git.commits,
     arquivos: git.arquivos,
-    planejados: laudo.citados,
-    achados: laudo.achados,
-    noPlano: (c) => arquivoNoPlano(laudo.citados, c),
-    spec: {
-      spec: sha(textos.spec),
-      plan: sha(textos.plano),
-      tasks: sha(textos.tarefas),
-      criteria: laudo.criterios.length,
-    },
-    links,
+    planejados: laudo?.citados ?? [],
+    achados: laudo?.achados ?? [],
+    noPlano: (c) => (laudo ? arquivoNoPlano(laudo.citados, c) : false),
+    ...(laudo && textos
+      ? {
+          spec: {
+            // CRLF e LF dão o mesmo hash: o mesmo texto no Windows e no Linux não vira "spec alterada".
+            spec: sha(lf(textos.spec)),
+            plan: sha(lf(textos.plano)),
+            tasks: sha(lf(textos.tarefas)),
+            criteria: laudo.criterios.length,
+          },
+        }
+      : {}),
+    ligacoesOmitidas: links.omitidas,
+    links: { verifications: links.verifications, reviews: links.reviews },
     ...(pr ? { pr } : {}),
     ...(g3 ? { approval: { seq: g3.seq, headCommit: git.headCommit } } : {}),
     ...(boardItems ? { boardItems } : {}),
@@ -170,6 +221,12 @@ export async function gravarFicha(ctx: Contexto, o: OpcoesDaFicha): Promise<Resu
     return erro(`não consegui gravar a ficha: ${escaparInvisiveis(e instanceof Error ? e.message : String(e))}`);
   }
   const avisos = [
+    ...(semSpec ? [`aviso: o item não tem spec, plano e tarefas; a ficha sai marcada "sem spec".`] : []),
+    ...(dados.omitted !== undefined
+      ? [
+          'aviso: a ficha passou do limite da linha do log; listas cortadas e contadas em "omitted" (o digest cobre todos).',
+        ]
+      : []),
     ...(git.dirtyFiles > 0
       ? [
           `aviso: ${git.dirtyFiles} arquivo(s) com mudança não commitada ou novo; a ficha cobre só o commit ${git.headCommit.slice(0, 7)}.`,

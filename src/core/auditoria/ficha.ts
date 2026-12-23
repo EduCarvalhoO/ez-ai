@@ -22,11 +22,17 @@ export const LIMITES_DA_FICHA = {
   itensDeBoard: 20,
   historicoDoItem: 50,
   caminho: 300,
+  ligacoes: 100,
 } as const;
+
+/** A ref pedida não existe (diferente de falha do git): só nesse caso o relatório tenta a próxima candidata. */
+export class RefInexistente extends Error {}
 
 export interface CommitDaFicha {
   readonly hash: string;
   readonly author: string;
+  /** sha256 do e-mail em minúsculas (o e-mail não entra na ficha); compara com o ator da aprovação. */
+  readonly authorKey?: string;
   readonly at: string;
 }
 
@@ -76,11 +82,18 @@ export interface DadosDaFicha {
   };
   readonly planned: readonly string[];
   readonly findings: readonly AchadoDaFicha[];
-  readonly spec: {
+  readonly spec?: {
     readonly spec: string;
     readonly plan: string;
     readonly tasks: string;
     readonly criteria: number;
+  };
+  readonly omitted?: {
+    readonly planned?: number;
+    readonly findings?: number;
+    readonly commits?: number;
+    readonly files?: number;
+    readonly links?: number;
   };
   readonly links: { readonly verifications: readonly number[]; readonly reviews: readonly number[] };
   readonly pr?: { readonly url: string; readonly number?: number };
@@ -90,6 +103,9 @@ export interface DadosDaFicha {
 
 const sha256 = (t: string): string => createHash('sha256').update(t, 'utf8').digest('hex');
 const HASH_DE_CAMINHO = /^sha256:[0-9a-f]{64}$/;
+
+/** Chave do autor: sha256 do e-mail em minúsculas. O e-mail é lido em memória e nunca vai para a ficha. */
+export const chaveDoAutor = (email: string): string => `sha256:${sha256(email.trim().toLowerCase())}`;
 
 /** `sha256:<hex>` do caminho em UTF-8; é o que o relatório com `--redact-paths` mostra no lugar do nome. */
 export const hashDoCaminho = (caminho: string): string => `sha256:${sha256(caminho)}`;
@@ -180,20 +196,79 @@ export interface EntradaDaFicha {
     readonly caminhos?: readonly string[];
   }[];
   readonly noPlano: (caminho: string) => boolean;
-  readonly spec: DadosDaFicha['spec'];
+  readonly spec?: DadosDaFicha['spec'];
+  /** Ligações cortadas antes de chegar aqui (cap de 100 por lista). */
+  readonly ligacoesOmitidas?: number;
   readonly links: DadosDaFicha['links'];
   readonly pr?: DadosDaFicha['pr'];
   readonly approval?: DadosDaFicha['approval'];
   readonly boardItems?: readonly ItemDeBoardDaFicha[];
 }
 
+const bytesDe = (v: unknown): number => Buffer.byteLength(JSON.stringify(v), 'utf8');
+/** Folga para o resto da linha (`at`, `actor`, corrente) e para o JSON do evento. */
+const FOLGA_DA_LINHA = 4096;
+
+/** Nome de autor que vai para a ficha: e-mail, segredo ou texto vazio viram um marcador (nunca recusam a ficha). */
+export function autorSeguro(nome: string): string {
+  const limpo = limparTexto(nome, 100);
+  if (limpo === '' || /\S@\S/.test(limpo) || pareceSegredo(limpo) !== undefined) {
+    return `[ocultado:${sha256(nome).slice(0, 12)}]`;
+  }
+  return limpo;
+}
+
 /**
- * Monta o `data` do evento `change`. Arquivos em ordem de caminho; passando de 400, guarda os 400 primeiros e o
- * `digest` de TODOS (a lista é parcial, e o relatório diz). Totais de linhas somam todos os arquivos.
+ * Corta as listas (planejados, achados, commits, arquivos, nessa ordem) até a linha caber no limite, medindo o evento
+ * com o caminho claro e com o hash dele (o relatório oculto pode ter linha MAIOR para caminhos curtos). O que foi
+ * cortado fica em `omitted`; o `digest` e os totais seguem cobrindo tudo.
+ */
+function caberNaLinha(d: DadosDaFicha): DadosDaFicha {
+  const limite = LIMITES_DA_AUDITORIA.bytesDaLinha - FOLGA_DA_LINHA;
+  const tamanho = (x: DadosDaFicha): number => Math.max(bytesDe(x), bytesDe(dadosParaOHash(x as unknown as Objeto)));
+  let atual = d;
+  const omitido: Record<string, number> = {};
+  const cortar = (
+    nome: 'planned' | 'findings' | 'commits' | 'files',
+    com: (x: DadosDaFicha, n: number) => DadosDaFicha,
+    tam: (x: DadosDaFicha) => number,
+  ): void => {
+    while (tamanho(atual) > limite && tam(atual) > 0) {
+      const n = Math.max(1, Math.ceil(tam(atual) * 0.1));
+      atual = com(atual, tam(atual) - n);
+      omitido[nome] = (omitido[nome] ?? 0) + n;
+    }
+  };
+  cortar(
+    'planned',
+    (x, k) => ({ ...x, planned: x.planned.slice(0, k) }),
+    (x) => x.planned.length,
+  );
+  cortar(
+    'findings',
+    (x, k) => ({ ...x, findings: x.findings.slice(0, k) }),
+    (x) => x.findings.length,
+  );
+  cortar(
+    'commits',
+    (x, k) => ({ ...x, commits: { ...x.commits, items: x.commits.items.slice(0, k) } }),
+    (x) => x.commits.items.length,
+  );
+  cortar(
+    'files',
+    (x, k) => ({ ...x, files: { ...x.files, items: x.files.items.slice(0, k) } }),
+    (x) => x.files.items.length,
+  );
+  return Object.keys(omitido).length > 0 ? { ...atual, omitted: { ...atual.omitted, ...omitido } } : atual;
+}
+
+/**
+ * Monta o `data` do evento `change`. Arquivos em ordem de caminho; passando de 400 (ou do limite de bytes da linha),
+ * guarda os primeiros e o `digest` de TODOS (a lista é parcial, e o relatório diz). Totais de linhas somam todos.
  */
 export function montarDadosDaFicha(e: EntradaDaFicha): DadosDaFicha {
   const todos = [...e.arquivos]
-    .map((a) => ({ ...a, path: caminhoSeguro(a.path) }))
+    .map((a) => ({ ...a, bruto: a.path, path: caminhoSeguro(a.path) }))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const digest = hashCanonico(todos.map((a) => [a.path, a.status, a.added, a.deleted, a.blob ?? null]));
   const itens: ArquivoDaFicha[] = todos.slice(0, LIMITES_DA_FICHA.arquivos).map((a) => ({
@@ -203,9 +278,22 @@ export function montarDadosDaFicha(e: EntradaDaFicha): DadosDaFicha {
     deleted: a.deleted,
     ...(a.binary ? { binary: true } : {}),
     ...(a.blob !== undefined ? { blob: a.blob } : {}),
-    inPlan: e.noPlano(a.path),
+    // O plano cita o caminho real; o marcador `[ocultado:…]` nunca casaria.
+    inPlan: e.noPlano(a.bruto),
   }));
-  return {
+  const planejados = [...new Set(e.planejados.map(caminhoSeguro))].sort();
+  const omitidoNaLista = {
+    ...(planejados.length > LIMITES_DA_FICHA.planejados
+      ? { planned: planejados.length - LIMITES_DA_FICHA.planejados }
+      : {}),
+    ...(e.achados.length > LIMITES_DA_FICHA.achados ? { findings: e.achados.length - LIMITES_DA_FICHA.achados } : {}),
+    ...(e.commits.items.length > LIMITES_DA_FICHA.commits
+      ? { commits: e.commits.items.length - LIMITES_DA_FICHA.commits }
+      : {}),
+    ...(todos.length > LIMITES_DA_FICHA.arquivos ? { files: todos.length - LIMITES_DA_FICHA.arquivos } : {}),
+    ...((e.ligacoesOmitidas ?? 0) > 0 ? { links: e.ligacoesOmitidas as number } : {}),
+  };
+  return caberNaLinha({
     item: e.item,
     trigger: e.trigger,
     baseRef: e.baseRef,
@@ -217,7 +305,8 @@ export function montarDadosDaFicha(e: EntradaDaFicha): DadosDaFicha {
       total: e.commits.total,
       items: e.commits.items.slice(0, LIMITES_DA_FICHA.commits).map((c) => ({
         hash: c.hash,
-        author: limparTexto(c.author, 100) || 'desconhecido',
+        author: autorSeguro(c.author),
+        ...(c.authorKey !== undefined ? { authorKey: c.authorKey } : {}),
         at: c.at,
       })),
     },
@@ -228,18 +317,19 @@ export function montarDadosDaFicha(e: EntradaDaFicha): DadosDaFicha {
       digest,
       items: itens,
     },
-    planned: [...new Set(e.planejados.map(caminhoSeguro))].sort().slice(0, LIMITES_DA_FICHA.planejados),
+    planned: planejados.slice(0, LIMITES_DA_FICHA.planejados),
     findings: e.achados.slice(0, LIMITES_DA_FICHA.achados).map((a) => ({
       rule: a.rule,
       severity: a.severidade,
       paths: [...new Set((a.caminhos ?? []).map(caminhoSeguro))].slice(0, LIMITES_DA_FICHA.caminhosPorAchado),
     })),
-    spec: e.spec,
+    ...(e.spec ? { spec: e.spec } : {}),
     links: e.links,
+    ...(Object.keys(omitidoNaLista).length > 0 ? { omitted: omitidoNaLista } : {}),
     ...(e.pr ? { pr: e.pr } : {}),
     ...(e.approval ? { approval: e.approval } : {}),
     ...(e.boardItems && e.boardItems.length > 0 ? { boardItems: e.boardItems } : {}),
-  };
+  });
 }
 
 /** Regras do evento `change` que o schema não expressa: totais coerentes com as listas. */
@@ -264,9 +354,6 @@ export function problemasDaFicha(
   return problemas;
 }
 
-/** Limite de bytes da linha, repetido aqui para o comando avisar antes de tentar gravar. */
-export const BYTES_DA_LINHA = LIMITES_DA_AUDITORIA.bytesDaLinha;
-
 /** O que a CLI lê do Git para a ficha (o núcleo não executa git). Commit sem mensagem e arquivo sem conteúdo. */
 export interface MudancaDoGit {
   readonly baseRef: string;
@@ -284,7 +371,9 @@ export interface CommitDaPrincipal {
   readonly parents: readonly string[];
   readonly tree: string;
   readonly author: string;
+  /** Data do autor (`%aI`); a data do committer, usada para o período, vem em `committedAt`. */
   readonly at: string;
+  readonly committedAt: string;
   /** Número do PR achado no assunto do commit ("(#142)", "Merge pull request #142"); o assunto em si não sai do Git. */
   readonly prNumber?: number;
 }
@@ -299,5 +388,11 @@ export interface LeitorDeGit {
     ref: string,
     de: string | undefined,
     ate: string | undefined,
-  ) => Promise<{ readonly commits: readonly CommitDaPrincipal[]; readonly raso: boolean; readonly truncado: boolean }>;
+  ) => Promise<{
+    readonly commits: readonly CommitDaPrincipal[];
+    readonly raso: boolean;
+    readonly truncado: boolean;
+    /** Commit para o qual a ref apontava ao ler (a ref pode andar depois). */
+    readonly refCommit: string;
+  }>;
 }

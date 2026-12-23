@@ -3,6 +3,7 @@
 import type { VerificadorDeAssinatura } from '../assinatura/assinatura.js';
 import { impressaoDaChave } from '../assinatura/chave.js';
 import { CAMINHO_DO_LOCKFILE_APM, lerLockfileApm } from '../apm/lockfile-apm.js';
+import { RefInexistente } from '../auditoria/ficha.js';
 import { lerAuditoria } from '../auditoria/registro.js';
 import {
   conferirEvidencia,
@@ -143,6 +144,8 @@ export async function gerarEvidencia(ctx: Contexto, opcoes: OpcoesDeEvidencia): 
         break;
       } catch (e) {
         falhaDaLeitura = e instanceof Error ? e.message : String(e);
+        // Só a ref que NÃO existe passa para a próxima candidata; qualquer outra falha (ambígua, git quebrado) para aqui.
+        if (!(e instanceof RefInexistente)) return erro(`--reconcile: ${escaparInvisiveis(falhaDaLeitura)}`);
       }
     }
     if (conciliacao === undefined)

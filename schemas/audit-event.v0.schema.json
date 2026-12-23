@@ -408,7 +408,6 @@
         "files",
         "planned",
         "findings",
-        "spec",
         "links"
       ],
       "properties": {
@@ -466,6 +465,10 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100
+                  },
+                  "authorKey": {
+                    "type": "string",
+                    "pattern": "^sha256:[0-9a-f]{64}$"
                   },
                   "at": {
                     "type": "string",
@@ -605,6 +608,37 @@
               "pattern": "^sha256:[0-9a-f]{64}$"
             },
             "criteria": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "omitted": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "planned": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "findings": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "commits": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "files": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "links": {
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991

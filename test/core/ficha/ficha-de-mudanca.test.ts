@@ -73,7 +73,7 @@ function projeto(estado: { m: MudancaDoGit }, extras: Record<string, string> = {
     leitorDeGit: {
       mudanca: async () => estado.m,
       cabeca: async () => ({ commit: estado.m.headCommit, tree: estado.m.headTree }),
-      commitsDaPrincipal: async () => ({ commits: [], raso: false, truncado: false }),
+      commitsDaPrincipal: async () => ({ commits: [], raso: false, truncado: false, refCommit: 'a'.repeat(40) }),
     },
   };
   return {
@@ -136,7 +136,7 @@ describe('gravar a ficha', () => {
     expect(
       d.findings.some((f) => f.rule === 'arquivo-fora-do-plano' && f.paths.includes('src/pagamentos/conciliacao.ts')),
     ).toBe(true);
-    expect(d.spec.spec).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(d.spec?.spec).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(d.planned).toContain('src/csv.ts');
     // nada de mensagem de commit, e-mail ou conteúdo: só as chaves do contrato
     expect(Object.keys(d.commits.items[0] ?? {}).sort()).toEqual(['at', 'author', 'hash']);
@@ -227,9 +227,9 @@ describe('relatório: seção Mudanças', () => {
     await passo(p.ctx, 'G3');
     const { relatorio } = await gerar(p.ctx);
     expect(relatorio.changes.items).toEqual([]);
-    expect(relatorio.changes.beforeChangeRecord).toHaveLength(1);
+    expect(relatorio.changes.approvalsWithoutChange).toHaveLength(1);
     const md = renderizarMarkdown(relatorio);
-    expect(md).toContain('Aprovações anteriores à ficha');
+    expect(md).toContain('Aprovações sem ficha');
     const arquivos = montarArquivos(relatorio, (await gerar(p.ctx)).eventos);
     expect(conferirEvidencia(arquivos).ok).toBe(true);
   });
@@ -408,6 +408,7 @@ describe('conciliação com o Git', () => {
       tree: '9'.repeat(40),
       author: 'X',
       at: '2026-11-11T10:00:00.000Z',
+      committedAt: '2026-11-11T10:00:00.000Z',
       ...extra,
     });
     const { relatorio } = await gerar(p.ctx, {
@@ -540,10 +541,25 @@ describe('comando evidence com ficha', () => {
         ...(p.ctx.leitorDeGit as NonNullable<Contexto['leitorDeGit']>),
         commitsDaPrincipal: async (ref) => ({
           commits: [
-            { hash: C3, parents: [], tree: '9'.repeat(40), author: 'Fora', at: '2026-11-11T10:00:00.000Z' },
-            { hash: C1, parents: [], tree: '9'.repeat(40), author: 'Dev', at: '2026-11-11T10:00:00.000Z' },
+            {
+              hash: C3,
+              parents: [],
+              tree: '9'.repeat(40),
+              author: 'Fora',
+              at: '2026-11-11T10:00:00.000Z',
+              committedAt: '2026-11-11T10:00:00.000Z',
+            },
+            {
+              hash: C1,
+              parents: [],
+              tree: '9'.repeat(40),
+              author: 'Dev',
+              at: '2026-11-11T10:00:00.000Z',
+              committedAt: '2026-11-11T10:00:00.000Z',
+            },
           ],
           raso: ref === 'inexistente',
+          refCommit: 'a'.repeat(40),
           truncado: false,
         }),
       },

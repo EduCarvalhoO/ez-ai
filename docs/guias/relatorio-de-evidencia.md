@@ -60,7 +60,10 @@ Só ficam esses campos (até 20 itens); descrição completa e comentários são
 **Gerar.** `ezproof evidence --from 2026-10-01 --to 2026-12-31 [--redact-paths] [--reconcile [--main origin/main]]`. A seção "Mudanças" abre com o resumo (total, tudo ligado, fora do plano, alteradas depois da aprovação, sem aprovação, sem revisor diferente do autor, sem item de board) e traz uma ficha por mudança. `--redact-paths` troca cada caminho por hash no relatório e no trecho do log (`evidence verify` continua fechando a corrente e recusa relatório que diz ter ocultado mas não ocultou). `--reconcile` lista os commits da branch principal no período que não estão em nenhuma ficha; rode também no CI (precisa de histórico completo, `fetch-depth: 0`).
 
 **O que o relatório NÃO prova.**
-- Autor e aprovador são **autodeclarados** (identidade Git local): "revisor diferente do autor" compara nomes, não pessoas.
+- Autor e aprovador são **autodeclarados** (identidade Git local): "revisor diferente do autor" compara o nome e a chave do e-mail do autor (o e-mail em si não entra no log) com o ator da aprovação; sem como comparar (lista de commits parcial, ficha sem a chave), o campo vale `null` e conta como "não comprovado".
+- `keySigned: true` quer dizer **assinatura de chave externa presente no evento, não conferida aqui**; a conferência é do pacote empresa.
+- A seção "Mudanças" usa **só os eventos do período** (é o que o trecho do log entregue ao auditor contém e o que `evidence verify` refaz): aprovação, teste ou ficha fora do período não contam. A conta é por corrente (log de uma máquina); a junção de várias máquinas é a função `juntarCorrentes` (abaixo).
+- Após **reaprovar um item já concluído** o motor recusa novas etapas: refazer a aprovação em outro commit é abrir um item novo.
 - O log é local: quem controla a máquina pode refazê-lo inteiro. Guarde o hash do manifesto fora, ou assine (`--sign`), e confira no CI.
 - Mudança feita **fora do fluxo do ezproof** só aparece na conciliação; squash e rebase mudam o hash (cobertura por número do PR ou árvore; sem isso aparece como órfão para conferir à mão).
 - "Aprovada em X, hoje está em Y" só enxerga fichas registradas.
@@ -71,18 +74,21 @@ Só ficam esses campos (até 20 itens); descrição completa e comentários são
 ```json
 { "changes": {
   "summary": { "total": 1, "fullyLinked": 0, "withFindingsOutsidePlan": 1, "changedAfterApproval": 1,
-               "withoutDistinctReviewer": 0, "withoutBoardItem": 0, "withoutApproval": 0 },
+               "superseded": 0, "withoutDistinctReviewer": 0, "distinctReviewerNotComparable": 0, "withoutBoardItem": 0,
+               "withoutApproval": 0, "approvedCommitNotRecorded": 0, "withoutSpec": 0 },
   "redactedPaths": false,
   "items": [ {
     "seq": 312, "at": "2026-11-12T15:50:00.000Z", "recordedBy": "human:Marina Souza", "item": "pagamentos-csv", "trigger": "g3",
     "baseRef": "origin/develop", "baseCommit": "a1b2…", "headCommit": "9f3c2ab…", "headTree": "7e1d…", "dirtyFiles": 0,
-    "commits": { "total": 3, "items": [ { "hash": "3d1e0a7…", "author": "Carlos Lima", "at": "2026-11-10T13:00:00.000Z" } ] },
+    "commits": { "total": 3, "items": [ { "hash": "3d1e0a7…", "author": "Carlos Lima", "authorKey": "sha256:…", "at": "2026-11-10T13:00:00.000Z" } ] },
     "files": { "total": 3, "added": 204, "deleted": 1, "digest": "sha256:…",
       "items": [ { "path": "src/relatorios/csv.ts", "status": "A", "added": 148, "deleted": 0, "blob": "5d2e…", "inPlan": true },
                  { "path": "src/pagamentos/conciliacao.ts", "status": "M", "added": 5, "deleted": 1, "blob": "8a0c…", "inPlan": false } ] },
     "planned": [ "src/relatorios/csv.ts", "test/relatorios/csv.test.ts" ],
     "findings": [ { "rule": "arquivo-fora-do-plano", "severity": "aviso", "paths": [ "src/pagamentos/conciliacao.ts" ] } ],
-    "spec": { "spec": "sha256:a41f…", "plan": "sha256:…", "tasks": "sha256:…", "criteria": 4 },
+    "spec": { "spec": "sha256:a41f…", "plan": "sha256:…", "tasks": "sha256:…", "criteria": 4 },   // ausente em item sem spec
+    "omitted": { "files": 12 },   // só quando a linha do log passou do limite: o que foi cortado
+    "superseded": false,
     "pr": { "url": "https://github.com/exemplo/pagamentos-api/pull/142", "number": 142 },
     "approval": { "seq": 311, "headCommit": "9f3c2ab…" },
     "boardItems": [ { "id": "PAY-7", "board": "jira", "status": "Done", "history": [ { "status": "In Progress", "at": "2026-11-02T10:00:00.000Z" } ], "capturedAt": "2026-11-12T10:00:00.000Z" } ],
@@ -90,6 +96,16 @@ Só ficam esses campos (até 20 itens); descrição completa e comentários são
     "state": { "approval": { "status": "approved", "seq": 311, "actor": "human:Marina Souza", "channel": "webauthn", "keySigned": true, "commit": "9f3c2ab…" },
       "changedAfterApproval": { "currentCommit": "e44d1c0…", "laterSeq": 340, "commits": 1, "files": [ { "path": "src/relatorios/csv.ts", "status": "M", "added": 152, "deleted": 0 } ] },
       "distinctReviewer": true, "authors": [ "Carlos Lima" ], "outsidePlan": 1, "boardItems": 1, "fullyLinked": false } } ],
-  "beforeChangeRecord": [], "notice": "…" },
-  "reconciliation": { "ref": "origin/main", "population": 40, "covered": 39, "orphans": [ { "hash": "…", "author": "…", "at": "…" } ], "coveredBy": [ { "hash": "…", "item": "…", "changeSeq": 312, "via": "commit" } ] } }
+  "approvalsWithoutChange": [ { "item": "…", "at": "…", "actor": "…", "reason": "…" } ], "notice": "…" },
+  "reconciliation": { "ref": "origin/main", "refCommit": "…", "population": 40, "covered": 39, "coveredStrong": 38, "coveredWeak": 1, "coveredWithoutApproval": 2,
+    "orphans": [ { "hash": "…", "author": "…", "at": "…", "committedAt": "…" } ],
+    "coveredBy": [ { "hash": "…", "item": "…", "changeSeq": 312, "via": "commit", "approved": true } ] } }
 ```
+
+**O que mudou no JSON em relação à primeira versão do PR (a seção ainda não foi publicada).**
+- `changes.summary`: novos `superseded`, `distinctReviewerNotComparable`, `approvedCommitNotRecorded`, `withoutSpec`. `fullyLinked` agora exige teste (último de cada nome) e G2 com resultado `verified`, sem arquivo fora do commit e sem alteração depois.
+- `changes.beforeChangeRecord` virou `changes.approvalsWithoutChange` (cada linha com `reason`).
+- `changes.items[]`: `superseded`, `omitted?`; `spec` passou a ser opcional (item sem spec); `commits.items[].authorKey?`; `state.distinctReviewer` pode ser `null`; `state.approval.status` ganhou `approved-commit-not-recorded`; `state.approval.chain?` só na junção de correntes; `state.outsidePlan` conta arquivos distintos; `state.changedAfterApproval.files[].status` pode ser `revertido`.
+- `reconciliation`: novos `refCommit`, `coveredStrong`, `coveredWeak`, `coveredWithoutApproval`, `orphans[].committedAt`, `coveredBy[].approved`; `via` agora também diz `merge`/`tree`/`pr` (os dois últimos são cobertura fraca). O período usa a data do **committer**.
+
+**Várias máquinas (hub).** A ficha de uma máquina só vê os eventos do próprio log. Para o caso "o dev grava a ficha e outra pessoa aprova em outra máquina", o núcleo exporta `juntarCorrentes(correntes, ocultar)` (exportada em `src/core/index.ts`): recebe `{ chain, eventos }[]` de **um** repositório (o hub identifica o repositório pelo nome cadastrado nele, não pelo remoto do Git) e devolve as fichas com `state.approval` resolvido por **item + commit exato** (`headCommit` do G3 igual ao da ficha, sem tolerância), `state.approval.chain` com a corrente do G3, ligações (`links`) com `chain` e o alerta "alterada depois da aprovação" olhando as fichas posteriores de qualquer corrente. Limites, por desenho: dois cadastros do mesmo repositório no hub não se juntam; após squash ou rebase o hash muda e a ficha precisa ser regravada com o commit novo; ordem entre correntes é por `at` (relógio de cada máquina, autodeclarado).

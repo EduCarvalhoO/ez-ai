@@ -613,7 +613,16 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
       };
     }
     const analise = await analisarItem(ctx, item, alterados);
-    if (!a.record) return analise;
+    if (!a.record) {
+      if (a.prUrl !== undefined || a.boardItems !== undefined) {
+        return {
+          code: 1,
+          output: analise.output,
+          erros: [...analise.erros, '--pr e --board-items só valem junto com --record.'],
+        };
+      }
+      return analise;
+    }
     if (a.changed !== undefined) {
       return {
         code: 1,
@@ -635,6 +644,13 @@ async function executarWorkflow(a: Argumentos, ctx: Contexto, deps?: Dependencia
     };
   }
   if (a.record) return { code: 1, output: [], erros: ['--record só vale em: workflow analyze <item>'] };
+  if (a.prUrl !== undefined || a.boardItems !== undefined) {
+    return {
+      code: 1,
+      output: [],
+      erros: ['--pr e --board-items só valem junto com: workflow analyze <item> --record'],
+    };
+  }
   if (sub === 'trace' && item !== undefined && a.posicionais.length === 2) return rastrearSpec(ctx, item);
   if (sub === 'resume' && a.posicionais.length === 1) return retomarWorkflow(ctx);
   if (sub === 'pending' && a.posicionais.length === 1) return aguardandoVoce(ctx);
@@ -758,6 +774,9 @@ async function evidenciaPelaCli(a: Argumentos, ctx: Contexto, deps: Dependencias
       output: [],
       erros: ['uso: ezproof evidence [--from ..] [--to ..] [--output <pasta>] | evidence verify <pasta>'],
     };
+  }
+  if (a.main !== undefined && !a.reconcile) {
+    return { code: 1, output: [], erros: ['--main só vale junto com --reconcile.'] };
   }
   return gerarEvidencia(ctx, {
     dryRun: a.dryRun,

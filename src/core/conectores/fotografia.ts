@@ -8,6 +8,8 @@ import { pareceSegredo } from '../auditoria/segredos.js';
 import { BOARDS, type NomeDoBoard } from './boards.js';
 
 export const LIMITE_DE_ITENS = 20;
+/** Tamanho máximo dos itens juntos: o resto da linha (128 KiB) fica para arquivos e commits. */
+export const BYTES_MAXIMOS_DA_FOTOGRAFIA = 40_000;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const URL_HTTPS = /^https:\/\/[^\s/@]+\/[^\s]{0,250}$/;
 const INSTANTE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -52,8 +54,10 @@ export function lerFotografiaDoBoard(
       erros.push(`${rotulo}: deve ser texto`);
       return undefined;
     }
-    const t = limparTexto(v, max);
-    const segredo = pareceSegredo(t);
+    // O filtro olha o texto inteiro (até 2000), não só o trecho que fica: segredo cortado ao meio não pode escapar.
+    const completo = limparTexto(v, 2000);
+    const t = completo.slice(0, max);
+    const segredo = pareceSegredo(completo) ?? pareceSegredo(t);
     if (segredo) {
       erros.push(`${rotulo}: o texto parece conter ${segredo}; tire-o do arquivo (a fotografia nunca leva segredo)`);
       return undefined;
@@ -109,6 +113,11 @@ export function lerFotografiaDoBoard(
         capturedAt: capturado,
       });
     }
+  }
+  if (erros.length === 0 && JSON.stringify(itens).length > BYTES_MAXIMOS_DA_FOTOGRAFIA) {
+    erros.push(
+      `a fotografia passa de ${BYTES_MAXIMOS_DA_FOTOGRAFIA} bytes; reduza o histórico ou os itens (a linha do log tem limite)`,
+    );
   }
   return erros.length > 0 ? { ok: false, erros } : { ok: true, itens };
 }
