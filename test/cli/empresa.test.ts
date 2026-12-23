@@ -485,4 +485,12 @@ describe('comandos grátis não carregam o pacote de empresa', () => {
     }
     expect(importou).toBe(false);
   });
+  it('hub report aceita --key (chave pública do relatório do auditor); comando sem relação continua recusando', () => {
+    const r = lerArgumentos(['hub', 'report', 'relatorio.html', '--key', 'pub.pem']);
+    expect(typeof r).not.toBe('string');
+    expect((r as Argumentos).posicionais).toEqual(['report', 'relatorio.html']);
+    expect((r as Argumentos).key).toBe('pub.pem');
+    expect(typeof lerArgumentos(['status', '--key', 'pub.pem'])).toBe('string');
+    expect(typeof lerArgumentos(['hub', 'report', 'relatorio.html', '--key'])).toBe('string');
+  });
 });
