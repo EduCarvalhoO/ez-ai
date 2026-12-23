@@ -4,6 +4,7 @@ import { escaparInvisiveis } from '../seguranca/caminhos.js';
 import { conferirFicha, type FichaDoProjeto, montarFicha } from '../perfil/ficha.js';
 import { detectarStacks } from '../perfil/stacks.js';
 import { type Contexto, lerSeExiste, passoAPasso, type ResultadoDoComando } from './base.js';
+import type { PerguntarNoTerminal } from './workflow.js';
 
 export const CAMINHO_DA_FICHA = '.harness/project-profile.json';
 
@@ -31,7 +32,8 @@ function passosDaFicha(pendentes: readonly string[], raiz: string): string[] {
   if (pendentes.length === 0) return [];
   return [
     '',
-    'O código não responde estas perguntas; uma pessoa precisa preencher (leva 2 a 3 minutos):',
+    'O código não responde estas perguntas; uma pessoa precisa preencher (leva 2 a 3 minutos).',
+    'Jeito mais fácil: rode "ezproof profile ask" e responda no terminal (sem terminal: use --scale, --performance, --availability e --architecture). Ou à mão:',
     `  1. Abra no seu editor o arquivo ${CAMINHO_DA_FICHA} (pasta do projeto: ${raiz}).`,
     ...pendentes.map(
       (p, i) => `  ${i + 2}. Troque o null de "${p}" por um texto curto (ex.: "${EXEMPLOS[p] ?? 'uma frase'}").`,
@@ -41,7 +43,39 @@ function passosDaFicha(pendentes: readonly string[], raiz: string): string[] {
   ];
 }
 
-export async function gerarFicha(ctx: Contexto, o: { readonly dryRun: boolean }): Promise<ResultadoDoComando> {
+const PERGUNTAS: readonly (readonly [string, string])[] = [
+  ['nonFunctional.scale', 'Qual a escala esperada?'],
+  ['nonFunctional.performance', 'Qual o desempenho esperado?'],
+  ['nonFunctional.availability', 'Qual a disponibilidade esperada?'],
+  ['architecture.summary', 'Resuma a arquitetura em uma frase.'],
+];
+
+export interface OpcoesDaFicha {
+  readonly dryRun: boolean;
+  /** Respostas já dadas por flag (campo → texto). */
+  readonly respostas?: Readonly<Record<string, string>>;
+  /** Pergunta no terminal real; `undefined` se não há terminal. Só usado por `profile ask`. */
+  readonly perguntar?: PerguntarNoTerminal | undefined;
+  readonly interativo?: boolean;
+}
+
+function aplicar(ficha: FichaDoProjeto, campo: string, texto: string): FichaDoProjeto {
+  if (campo === 'architecture.summary') return { ...ficha, architecture: { ...ficha.architecture, summary: texto } };
+  const k = campo.split('.')[1] as keyof FichaDoProjeto['nonFunctional'];
+  return { ...ficha, nonFunctional: { ...ficha.nonFunctional, [k]: texto } };
+}
+
+export async function gerarFicha(ctx: Contexto, o: OpcoesDaFicha): Promise<ResultadoDoComando> {
+  if (o.interativo === true && o.perguntar === undefined) {
+    return {
+      code: 1,
+      output: [],
+      erros: [
+        'profile ask precisa de um terminal real (as perguntas são respondidas digitando).',
+        'Sem terminal, passe as respostas por flags: ezproof profile --scale "até 1.000 usuários por dia" --performance "respostas em até 300 ms" --availability "99% ao mês" --architecture "monolito em camadas".',
+      ],
+    };
+  }
   const stacks = await detectarStacks((c) => lerSeExiste(ctx.arquivos, c));
   let nova: FichaDoProjeto = montarFicha(stacks, await modulosDe(ctx), undefined);
   const existente = await lerSeExiste(ctx.arquivos, CAMINHO_DA_FICHA);
@@ -62,6 +96,27 @@ export async function gerarFicha(ctx: Contexto, o: { readonly dryRun: boolean })
         erros: [`${CAMINHO_DA_FICHA} existe mas não é JSON válido; corrija ou apague o arquivo.`],
       };
     }
+  }
+  const respostas: Record<string, string> = { ...(o.respostas ?? {}) };
+  if (o.interativo === true && o.perguntar !== undefined) {
+    const faltando = conferirFicha(JSON.stringify(nova)).pendentes;
+    if (faltando.length === 0) return { code: 0, output: ['A ficha já está completa; nada a perguntar.'], erros: [] };
+    for (const [campo, pergunta] of PERGUNTAS) {
+      if (!faltando.includes(campo) || respostas[campo] !== undefined) continue;
+      const r = await o.perguntar(`${pergunta} (ex.: ${EXEMPLOS[campo] ?? 'uma frase'}; Enter pula): `);
+      if (r === undefined) return { code: 1, output: [], erros: ['Perguntas interrompidas; nada foi gravado.'] };
+      if (r.trim().length > 0) respostas[campo] = r.trim();
+    }
+  }
+  for (const [campo, texto] of Object.entries(respostas)) {
+    if (texto.length > 500 || escaparInvisiveis(texto) !== texto)
+      return {
+        code: 1,
+        output: [],
+        erros: [`${campo}: use até 500 caracteres, sem caracteres de controle ou invisíveis.`],
+      };
+    if (texto.trim().length === 0) return { code: 1, output: [], erros: [`${campo}: a resposta não pode ser vazia.`] };
+    nova = aplicar(nova, campo, texto.trim());
   }
   const texto = `${JSON.stringify(nova, null, 2)}\n`;
   if (!o.dryRun) await ctx.arquivos.gravar(CAMINHO_DA_FICHA, texto);

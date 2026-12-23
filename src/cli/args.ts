@@ -91,7 +91,7 @@ export const USO = [
   '  search <termo...> [--limit <n>]',
   '                                        pesquisa no catálogo assinado de pacotes fixado em "catalog" na configuração; só lista (o add continua conferindo tudo); sem rede além do Git do catálogo',
   '  mcp serve                        servidor MCP (stdio) do ezproof para usar em linguagem natural na IDE: ferramentas ez_* que chamam os mesmos comandos (status, etapa, plano, custo...) e a base de conhecimento; G1/G3, a decisão humana depois de uma escala e os comandos que instalam ou alteram pacotes (add, apply etc.) ficam só na CLI; ez_perfil só grava a ficha',
-  '  profile [check]                  gera .harness/project-profile.json (stacks e comandos de teste/lint/build, módulos) e diz o que uma pessoa precisa preencher; check confere a ficha (G0); --dry-run só mostra',
+  '  profile [check | ask] [--scale <txt>] [--performance <txt>] [--availability <txt>] [--architecture <txt>]                  gera .harness/project-profile.json (stacks e comandos de teste/lint/build, módulos) e diz o que uma pessoa precisa preencher; check confere a ficha (G0); --dry-run só mostra',
   '  verify [<arquivo>]               sem argumento, lista os comandos de verificação da ficha do projeto (não executa nada); com o arquivo de saída de uma falha, mostra um resumo curto com segredos redigidos para o agente corrigir',
   '  usage <transcript.jsonl> [--output <arquivo>]',
   '                                   soma os tokens medidos de um transcript do Claude Code e grava o JSON de consumo para workflow step --usage (padrão: .harness/usage/<nome>.json)',
@@ -138,6 +138,14 @@ export const USO = [
   '',
 ].join('\n');
 
+/** Flags de `profile` e o campo da ficha que cada uma preenche. */
+export const CAMPOS_DA_FICHA: Readonly<Record<string, string>> = {
+  '--scale': 'nonFunctional.scale',
+  '--performance': 'nonFunctional.performance',
+  '--availability': 'nonFunctional.availability',
+  '--architecture': 'architecture.summary',
+};
+
 export interface Argumentos {
   readonly command: Comando;
   readonly project: string;
@@ -171,6 +179,8 @@ export interface Argumentos {
   readonly limit?: number;
   readonly kind?: string;
   readonly details: boolean;
+  /** `profile --scale/--performance/--availability/--architecture`: respostas da ficha sem perguntar. */
+  readonly respostasDaFicha: Readonly<Record<string, string>>;
   readonly strict: boolean;
   readonly json: boolean;
   readonly block?: ModoDeBloqueio;
@@ -341,6 +351,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
   let codigoDaConta: string | undefined;
   let json = false;
   const aprovar: string[] = [];
+  const respostasDaFicha: Record<string, string> = {};
   const posicionais: string[] = [];
   for (let i = 0; i < resto.length; i++) {
     const a = resto[i] ?? '';
@@ -393,6 +404,9 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
       const modo = resto[++i] ?? '';
       if (!(SEVERIDADES as readonly string[]).includes(modo)) return '--block aceita baixa, media ou alta';
       bloquear = modo as ModoDeBloqueio;
+    } else if (cmd === 'profile' && Object.hasOwn(CAMPOS_DA_FICHA, a)) {
+      if (valor === undefined) return `${a} precisa de um texto (ex.: ${a} "até 1.000 usuários por dia")`;
+      respostasDaFicha[CAMPOS_DA_FICHA[a] ?? a] = resto[++i] ?? '';
     } else if (a === '--package' && valor !== undefined && cmd === 'import') pacote = resto[++i];
     else if (
       a === '--output' &&
@@ -525,6 +539,7 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
     ...(limite !== undefined ? { limit: limite } : {}),
     ...(tipo ? { kind: tipo } : {}),
     ...(bloquear ? { block: bloquear } : {}),
+    respostasDaFicha,
     ...(pacote ? { package: pacote } : {}),
     ...(saida ? { output: saida } : {}),
     ...(de ? { from: de } : {}),

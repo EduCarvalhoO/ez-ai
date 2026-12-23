@@ -10,6 +10,7 @@ Segunda versão beta do EZProof. A beta.0 só preparou o pacote; esta é a prime
 - **`doctor` com resumo final** e avisos sem jargão interno; `list` com legenda e mensagem quando não há pacote.
 - **`ezproof explain gates`:** glossário das etapas E0–E5 e dos portões G0–G3 (quem aprova o quê).
 - **`ezproof workflow pending` ("Aguardando você"):** mostra os itens que esperam sua aprovação (G1/G3) com o comando exato. Só lê; aprovar continua sendo decisão de pessoa em terminal real.
+- **`profile ask`:** assistente de perguntas para a ficha do projeto (só em terminal real; sem terminal, use as flags `--scale`, `--performance`, `--availability`, `--architecture`).
 - **`cost`, `knowledge`, `package new` e `evidence verify`** ensinam o próximo passo quando não há dado, e `evidence verify` diz o escopo do que foi conferido.
 
 ## Novidades
