@@ -349,7 +349,7 @@ export function skillDoPadrao(p: Padrao): string {
   const linhas = [
     '---',
     `name: ${p.name}`,
-    `description: Preenche itens do ${board} no padrão da empresa. Use sempre que for criar ou atualizar tarefa, bug ou história no board.`,
+    `description: Preenche itens do ${board} no padrão da empresa. Use sempre que for criar ou atualizar tarefa, bug ou história no board. Não use para código, revisão ou outros sistemas fora do board.`,
     '---',
     '',
     `# Padrão de preenchimento do ${board}`,
