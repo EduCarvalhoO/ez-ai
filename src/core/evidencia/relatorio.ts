@@ -335,6 +335,14 @@ export function renderizarMarkdown(r: Relatorio): string {
     r.approvals.packageApprovals.map((a) => [a.at, a.actor, a.package, a.items.join(', ')]),
   );
   L.push('### Gates do workflow', '');
+  const decisoes = r.approvals.gates.filter(
+    (g) => (g.step === 'G1' || g.step === 'G3') && g.result !== 'requested',
+  ).length;
+  L.push(
+    `Aprovações registradas (G1/G3 com decisão): ${decisoes}. "requested" é só o pedido de aprovação, não é aprovação.`,
+    ...(decisoes === 0 ? ['**Atenção: nenhuma decisão de pessoa foi registrada neste período.**'] : []),
+    '',
+  );
   tabela(
     ['Quando', 'Quem', 'Item', 'Gate', 'Resultado'],
     r.approvals.gates.map((g) => [g.at, g.actor, g.item, g.step, g.result]),

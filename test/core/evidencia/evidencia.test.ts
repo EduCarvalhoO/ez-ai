@@ -81,6 +81,9 @@ describe('evidence: relatório para auditor', () => {
     const md = p.arquivos.mapa.get('ev/evidence-report.md') ?? '';
     expect(md).toContain('não revisado por auditor');
     expect(md).toContain('A.8.15');
+    expect(md).toContain('Aprovações registradas (G1/G3 com decisão): 0');
+    expect(md).toContain('nenhuma decisão de pessoa foi registrada');
+    expect(md).toContain('"requested" é só o pedido');
     const relatorio = JSON.parse(p.arquivos.mapa.get('ev/evidence-report.json') ?? '{}');
     expect(relatorio.auditLog.events).toBeGreaterThan(0);
     expect(relatorio.policy.decisions.deny).toBe(1);
