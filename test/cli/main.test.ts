@@ -22,6 +22,7 @@ function capturar(): SaidasCapturadas {
 
 const versaoValida = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?\n$/;
 const usoEsperado = /Uso: ezproof --version/;
+const ajudaCurtaEsperada = /Uso: ezproof <comando>/;
 
 describe('main', () => {
   it('--version escreve a versão no stdout e retorna 0', async () => {
@@ -38,19 +39,19 @@ describe('main', () => {
     expect(stderr).toEqual([]);
   });
 
-  it('sem argumentos retorna 2 e escreve o uso no stderr', async () => {
+  it('sem argumentos mostra a ajuda curta no stdout e retorna 0', async () => {
     const { stdout, stderr, outputs: saidas } = capturar();
-    expect(await main([], saidas)).toBe(2);
-    expect(stdout).toEqual([]);
-    expect(stderr.join('')).toMatch(usoEsperado);
-    expect(stderr.join('')).toContain('nenhum argumento');
+    expect(await main([], saidas)).toBe(0);
+    expect(stderr).toEqual([]);
+    expect(stdout.join('')).toMatch(ajudaCurtaEsperada);
+    expect(stdout.join('')).not.toMatch(usoEsperado);
   });
 
   it('--help e -h mostram o uso no stdout e retornam 0', async () => {
     for (const flag of ['--help', '-h']) {
       const { stdout, stderr, outputs: saidas } = capturar();
       expect(await main([flag], saidas)).toBe(0);
-      expect(stdout.join('')).toMatch(usoEsperado);
+      expect(stdout.join('')).toMatch(ajudaCurtaEsperada);
       expect(stderr).toEqual([]);
     }
   });
@@ -59,8 +60,48 @@ describe('main', () => {
     const { stdout, stderr, outputs: saidas } = capturar();
     expect(await main(['--desconhecido'], saidas)).toBe(2);
     expect(stdout).toEqual([]);
-    expect(stderr.join('')).toMatch(usoEsperado);
     expect(stderr.join('')).toContain('--desconhecido');
+    expect(stderr.join('')).toContain('ezproof --help');
+    expect(stderr.join('')).not.toMatch(usoEsperado);
+  });
+
+  it('help --all mostra a lista completa', async () => {
+    const { stdout, outputs: saidas } = capturar();
+    expect(await main(['help', '--all'], saidas)).toBe(0);
+    expect(stdout.join('')).toMatch(usoEsperado);
+  });
+
+  it('<comando> --help e help <comando> explicam só aquele comando', async () => {
+    for (const args of [
+      ['workflow', '--help'],
+      ['help', 'workflow'],
+    ]) {
+      const { stdout, stderr, outputs: saidas } = capturar();
+      expect(await main(args, saidas)).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(stdout.join('')).toContain('workflow status <item>');
+      expect(stdout.join('')).not.toContain('hub serve');
+    }
+  });
+
+  it('comando digitado errado sugere o parecido e não despeja o uso', async () => {
+    const { stdout, stderr, outputs: saidas } = capturar();
+    expect(await main(['setpu'], saidas)).toBe(2);
+    expect(stdout).toEqual([]);
+    expect(stderr.join('')).toContain('Você quis dizer "ezproof setup"');
+    expect(stderr.join('')).not.toMatch(usoEsperado);
+  });
+
+  it('help de comando inexistente falha com 2', async () => {
+    const { stderr, outputs: saidas } = capturar();
+    expect(await main(['help', 'xyzw'], saidas)).toBe(2);
+    expect(stderr.join('')).toContain('xyzw');
+  });
+
+  it('opção inválida de comando conhecido mostra o uso daquele comando', async () => {
+    const { stderr, outputs: saidas } = capturar();
+    expect(await main(['list', '--foo'], saidas)).toBe(2);
+    expect(stderr.join('')).toContain('Uso do comando "list"');
   });
 });
 
