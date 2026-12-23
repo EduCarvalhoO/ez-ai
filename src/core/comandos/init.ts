@@ -22,7 +22,7 @@ export async function init(ctx: Contexto, opcoes: OpcoesDeInit): Promise<Resulta
       code: 1,
       output: [],
       erros: [
-        '.harness/ezproof.yaml já existe; o init não sobrescreve. O projeto já foi iniciado: rode "ezproof doctor" para conferir ou "ezproof plan" para ver o próximo passo.',
+        'O projeto já foi iniciado; o init não sobrescreve a configuração. Rode "ezproof doctor" para conferir ou "ezproof plan" para ver o próximo passo.',
       ],
     };
   }
