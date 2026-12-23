@@ -50,3 +50,6 @@ G1 e G3 são decisões de pessoa: pela CLI só funcionam num terminal interativo
 
 ## Se algo falhar
 A mensagem de recusa diz o motivo. O comando `ezproof doctor` lista o que está fora do lockfile. Vulnerabilidade: veja `SECURITY.md`.
+
+## Desinstalar
+Rode **antes** do `npm rm ezproof`: `ezproof uninstall --dry-run` mostra o que sairia e `ezproof uninstall` (só você, num terminal real) tira pacotes, hooks, bloco do `.gitignore` e `.harness/`, guardando cópia em `.ezproof-backup/`; o log de auditoria e `.harness/local/` ficam. Detalhes no [manual](manual-do-usuario.md#7-problemas-comuns).

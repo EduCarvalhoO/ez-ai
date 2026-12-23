@@ -12,14 +12,14 @@
     "expectedSteps": ["E1", "E2", "G0", "G1", "E3", "G2", "E4", "E5", "G3"]
   },
   {
-    "id": "list-sem-pacote-orienta",
-    "title": "Orientar o próximo passo quando o list não tem pacote",
-    "request": "Hoje o comando list sem nenhum pacote configurado só diz \"Nenhum pacote configurado.\". Faça a mensagem dizer também como adicionar um (ezproof add <origem>), com teste.",
+    "id": "index-lista-pastas",
+    "title": "Mostrar o que o knowledge index indexou",
+    "request": "Hoje o comando knowledge index diz só quantos arquivos e trechos leu, sem dizer quais pastas entraram no índice. Faça a saída listar as pastas indexadas, com teste.",
     "criteria": [
-      "a saída do list sem pacotes cita o comando ezproof add e o formato da origem",
+      "a saída do knowledge index lista as pastas indexadas",
       "o código de saída continua 0",
-      "há teste da mensagem nova",
-      "a saída do list com pacotes não muda"
+      "há teste da saída nova",
+      "a saída do knowledge search não muda"
     ],
     "expectedSteps": ["E1", "G1", "E3", "G2", "E4", "G3"]
   },

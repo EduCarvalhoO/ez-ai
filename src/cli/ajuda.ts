@@ -14,7 +14,6 @@ const DESCRICAO_BASE: Readonly<Record<string, string>> = {
 
 /** Palavras que outras ferramentas usam e o comando equivalente daqui. */
 const SINONIMOS: Readonly<Record<string, string>> = {
-  uninstall: 'remove',
   delete: 'remove',
   rm: 'remove',
   status: 'state',
