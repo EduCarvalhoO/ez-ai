@@ -10,6 +10,7 @@ import { adapterCopilot } from '../adapters/copilot/index.js';
 import { verificar } from '../core/comandos/verificar.js';
 import type { Contexto, ContextoDe, LeitorDaBase, Relogio, SistemaDeArquivos } from '../core/index.js';
 import { executarGuarda } from '../core/index.js';
+import { conectarBoard, perguntasDoBoard, salvarPadraoDoBoard, statusDoBoard, USO_DO_BOARD } from '../core/index.js';
 import {
   adicionar,
   aplicar,
@@ -191,6 +192,25 @@ function comandoDePacote(ctx: Contexto, a: Argumentos): Promise<ResultadoDoComan
     });
   }
   return Promise.resolve({ code: 1, output: [], erros: USO_DO_PACOTE });
+}
+
+async function comandoDeBoard(ctx: Contexto, a: Argumentos): Promise<ResultadoDoComando> {
+  const [sub, alvo] = a.posicionais;
+  if (sub === 'connect' && alvo && a.org) {
+    return conectarBoard(ctx, {
+      board: alvo,
+      organization: a.org,
+      dryRun: a.dryRun,
+      ...(a.area ? { project: a.area } : {}),
+      ...(a.tokenEnv ? { tokenEnv: a.tokenEnv } : {}),
+    });
+  }
+  if (sub === 'status' && alvo === undefined) return statusDoBoard(ctx);
+  if (sub === 'pattern' && alvo === 'questions') return perguntasDoBoard(ctx);
+  if (sub === 'pattern' && alvo === 'save' && a.from) {
+    return salvarPadraoDoBoard(ctx, await ctx.arquivos.read(a.from), a.dryRun);
+  }
+  return { code: 1, output: [], erros: USO_DO_BOARD };
 }
 
 /** Liga as camadas reais ao núcleo (só src/cli compõe as camadas). */
@@ -685,6 +705,8 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
       return matrizPublica(ctx);
     case 'package':
       return comandoDePacote(ctx, a);
+    case 'board':
+      return comandoDeBoard(ctx, a);
     case 'license':
       return executarLicenca(a, deps.licencaDeps);
     case 'learn':
