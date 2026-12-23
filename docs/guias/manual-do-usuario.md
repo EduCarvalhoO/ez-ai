@@ -70,7 +70,11 @@ Limites: vale como barreira contra erro e IA descuidada, não contra quem contro
 | bloqueio do Claude Code não barrou | atualizar o Claude Code para 2.1.295 ou mais novo |
 | "o servidor de licenças recusou a licença desta máquina" | `ezproof license status` e depois `ezproof license renew` |
 | custo "indisponível" | ambiente não informou consumo; use `--usage arquivo.json` |
+| `npm rm ezproof` deixou o Claude Code barrando todo pedido | o hook de arranque continua no `.claude/settings.json`: apague os hooks com `ezproof-arranque` à mão, ou reinstale e use `ezproof uninstall` |
 Vulnerabilidade: veja SECURITY.md.
+
+### Desinstalar
+Rode **antes** do `npm rm ezproof`: `ezproof uninstall --dry-run` mostra o que sairia; `ezproof uninstall` pede que você digite "desinstalar" num terminal real (agente, pipe e CI são recusados). Ele remove os pacotes e os arquivos que projetaram, os hooks de arranque do `.claude/settings.json`, o bloco do `.gitignore` e os arquivos de `.harness/`, depois de guardar uma cópia em `.ezproof-backup/desinstalar-<data>/`. O log de auditoria (`.harness/audit/`) e a sua customização (`.harness/local/`) ficam. Para desfazer, copie de volta o conteúdo da pasta de cópia. Depois: `npm rm ezproof` (ou `npm rm -g ezproof`).
 
 ## 7b. Parte paga: licença, pacotes de norma e exemplo de uso
 Fonte: docs/guias/licenca.md (ADR-0053, ADR-0061). O núcleo é grátis. Precisam de licença: hub e painel, envio automático, login da empresa, chave de aprovação, relatório assinado, compartilhar pacote na empresa e instalar os pacotes de norma **OWASP, ISO 27001 e SOC 2**, que são privados e vêm do servidor de licenças (quem já instalou continua usando). Exemplo de uso, numa empresa que precisa mostrar ao auditor quem aprovou o quê:
