@@ -21,7 +21,7 @@ Terceira versão beta do EZProof. Foco: provar **o que mudou** em cada entrega a
 - Autor e aprovador na ficha são autodeclarados; o mapa de controles continua rascunho sem revisão de auditor.
 
 ## Atualizar de beta.1 para beta.2
-`npm i ezproof@beta` na pasta do projeto (hub já atualizado), depois `npx ezproof setup` e `npx ezproof doctor`. Configuração, lockfile e log anteriores continuam válidos.
+`npm i ezproof@latest` na pasta do projeto (hub já atualizado), depois `npx ezproof setup` e `npx ezproof doctor`. Configuração, lockfile e log anteriores continuam válidos.
 
 ## Para publicar (só você, Eduardo)
 Passos em [checklist-de-release.md](checklist-de-release.md): mesclar o PR de release na `develop`, depois `develop` → `main`; criar a tag `v0.1.0-beta.2` na `main`; aprovar o ambiente `release` no GitHub; esperar o npm publicar sozinho; conferir `npm view ezproof`.
