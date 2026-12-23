@@ -518,7 +518,11 @@ async function preparar(
       const conf = pendentesDeAprovacao(exigidas, [...(t?.ownApprovals ?? []), ...nomeadas]);
       if (conf.pendentes.length > 0) {
         erros.push(
-          `${e(p.name)}: aprovação própria pendente. Rode de novo com ${conf.pendentes.map((x) => `--approve ${e(x.id)}`).join(' ')}\n${passoAPasso(ctx.arquivos.raiz, [`ezproof plan --details (confira o que cada item permite)`, `ezproof apply ${conf.pendentes.map((x) => `--approve ${e(x.id)}`).join(' ')}`], 'a aprovação gravada no lockfile e o pacote instalado; aprovação é só de pessoa, não de agente')}`,
+          mensagemDeAprovacaoPendente(
+            e(p.name),
+            conf.pendentes.map((x) => x.id),
+            ctx.arquivos.raiz,
+          ),
         );
         continue;
       }
@@ -733,4 +737,28 @@ export function restaurar(ctx: Contexto, opcoes: OpcoesDeInstalacao): Promise<Re
 /** `update`: resolve de novo dentro do intervalo pedido, mostra permissões novas e nunca pisa em edição à mão. */
 export function atualizar(ctx: Contexto, opcoes: OpcoesDeInstalacao): Promise<ResultadoDoComando> {
   return instalar(ctx, 'update', opcoes);
+}
+
+/** Id legível de um item de aprovação: o `%2F` da codificação vira `/` (só para ler; o comando usa o id original). */
+function idLegivel(id: string): string {
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return id;
+  }
+}
+
+/** Mensagem do pacote que espera aprovação de uma pessoa: o que é, o que conferir e o comando para copiar. */
+export function mensagemDeAprovacaoPendente(nome: string, ids: readonly string[], pasta: string): string {
+  const flags = ids.map((id) => `--approve ${e(id)}`).join(' ');
+  return [
+    `${nome}: aprovação própria pendente. O pacote pede ${ids.length} permissão(ões) que só uma pessoa pode liberar; falta só essa etapa para terminar.`,
+    'O que está pedindo:',
+    ...ids.map((id) => `  - ${e(idLegivel(id))}`),
+    passoAPasso(
+      pasta,
+      ['ezproof plan --details (confira o que cada item permite)', `ezproof apply ${flags}`],
+      'a aprovação gravada no lockfile e o pacote instalado; aprovação é só de pessoa, não de agente (o terminal pede para você digitar uma frase de confirmação)',
+    ),
+  ].join('\n');
 }

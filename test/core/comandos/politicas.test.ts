@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { mensagemDeAprovacaoPendente } from '../../../src/core/comandos/escrita.js';
 import {
   adicionar,
   aplicar,
@@ -218,5 +219,18 @@ describe('afrouxamento de policy no update', () => {
     const r = await atualizar(ctx, SEM_OPCOES);
     expect(r.code).toBe(1);
     expect(r.erros.join('\n')).toContain('aprovação própria pendente');
+  });
+});
+
+describe('mensagemDeAprovacaoPendente', () => {
+  it('mostra o item legível, o comando copiável com o id original e a explicação', () => {
+    const m = mensagemDeAprovacaoPendente('acme/x', ['comp/sessao-fim/a/.claude%2Fsettings.json'], '/p');
+    expect(m).toContain('aprovação própria pendente');
+    expect(m).toContain('- comp/sessao-fim/a/.claude/settings.json');
+    expect(m).toContain('ezproof apply --approve comp/sessao-fim/a/.claude%2Fsettings.json');
+    expect(m).toContain('só de pessoa');
+  });
+  it('id com codificação inválida não quebra', () => {
+    expect(mensagemDeAprovacaoPendente('a/b', ['x%ZZ'], '/p')).toContain('- x%ZZ');
   });
 });
