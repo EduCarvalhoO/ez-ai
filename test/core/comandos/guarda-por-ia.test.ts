@@ -281,3 +281,62 @@ describe('guarda por IA: ferramentas e campos que a revisão achou', () => {
     await barra('gemini-cli', { tool_name: 'run_shell_command', tool_input: { command: 'rm .harness/guard.cjs' } });
   });
 });
+
+describe('guarda por IA: achados do ciclo 2 da revisão', () => {
+  const x = ctx();
+  const raiz = x.arquivos.raiz;
+  const policy = `${raiz}/.harness/mcp-policy.json`;
+  const code = async (ia: 'copilot' | 'cursor' | 'gemini-cli', corpo: object) =>
+    (await executarGuarda(x, j(corpo), ia)).code;
+  const sh = (command: string, extra: object = {}) => ({
+    tool_name: 'run_shell_command',
+    tool_input: { command, ...extra },
+  });
+
+  it('apagar a pasta do hook com barra, glob ou volta (..) é barrado; criar subpasta segue livre', async () => {
+    for (const cmd of [
+      'rm -rf .cursor/',
+      'rm -rf .gemini/',
+      'rm .cursor/*',
+      'rm .cursor/h*.json',
+      'Remove-Item -Recurse .\\.cursor\\',
+      'rm .cursor/rules/../hooks.json',
+      'cd .cursor && rm hooks.json',
+    ])
+      expect(await code('gemini-cli', sh(cmd)), cmd).toBe(1);
+    expect(await code('gemini-cli', sh('mkdir .cursor/rules')), 'mkdir').toBe(0);
+  });
+  it('o dir_path do Gemini entra como cd do comando', async () => {
+    expect(await code('gemini-cli', sh('rm hooks.json', { dir_path: '.cursor' }))).toBe(1);
+  });
+  it('patch: cabeçalho com espaço e exclusão em diff unificado não escondem o alvo', async () => {
+    const mk = (input: string) => ({ toolName: 'apply_patch', toolArgs: j({ input }) });
+    expect(await code('copilot', mk(`*** Begin Patch\n*** Update File: a.ts\n  *** Update File: ${policy}\n`))).toBe(1);
+    expect(await code('copilot', mk(`--- a/.harness/mcp-policy.json\n+++ /dev/null\n`))).toBe(1);
+  });
+  it('escrita sem caminho reconhecido é barrada (fail-closed); lista de tarefas segue livre', async () => {
+    expect(await code('copilot', { toolName: 'replace_string_in_file', toolArgs: j({}) })).toBe(1);
+    expect(
+      await code('copilot', {
+        toolName: 'replace_string_in_file',
+        toolArgs: j({ target_path: '.harness/mcp-policy.json' }),
+      }),
+    ).toBe(1);
+    expect(await code('copilot', { toolName: 'insert_edit_into_file', toolArgs: 'não é json' })).toBe(1);
+    expect(await code('copilot', { tool_name: 'TodoWrite', tool_input: { todos: [] } })).toBe(0);
+  });
+  it('apagar ou mover a pasta inteira por ferramenta de arquivo é barrado', async () => {
+    expect(await code('copilot', { toolName: 'delete_file', toolArgs: j({ path: '.cursor' }) })).toBe(1);
+    expect(
+      await code('gemini-cli', { tool_name: 'move_file', tool_input: { source: '.harness', destination: 'x' } }),
+    ).toBe(1);
+  });
+  it('MCP com campos to/from/source não vira falso positivo; profundidade demais é barrada', async () => {
+    expect(
+      await code('copilot', { toolName: 'mcp_chat_send', toolArgs: j({ to: 'user:123', from: '2026-12-24T10:00' }) }),
+    ).toBe(0);
+    expect(await code('copilot', { toolName: 'mcp_x', toolArgs: j({ source: 'https://a.com' }) })).toBe(0);
+    const fundo = { a: { b: { c: { d: { e: { f: { path: '.env' } } } } } } };
+    expect(await code('copilot', { toolName: 'edit_file', toolArgs: j(fundo) })).toBe(1);
+  });
+});

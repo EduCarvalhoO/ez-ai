@@ -57,6 +57,12 @@ export const ARQUIVOS_PROTEGIDOS = [
   '.github/hooks/*.json',
   '.cursor/hooks.json',
   '.gemini/settings.json',
+  // As pastas-mãe inteiras (apagar ou mover a pasta leva os arquivos junto).
+  '.harness',
+  '.cursor',
+  '.gemini',
+  '.github/hooks',
+  '.claude',
   // O pacote de empresa faz a conferência dos pacotes aprovados (ADR-0065): apagá-lo desligaria a conferência.
   'node_modules/@ezproof/*',
 ] as const;
@@ -204,14 +210,23 @@ function soLeitura(sub: string): boolean {
  * (`.cursor/hooks.json`, `.gemini/settings.json`), com limite de caminho antes: `conn.cursor()`, `db.cursor.ts` e
  * `mkdir .cursor/rules` seguem livres.
  */
-const PASTA_DE_IA = /(?:^|[\s'"=/\\])\.(?:cursor|gemini)(?=$|[\s'"]|[/\\](?:hooks|settings))/u;
+const PASTA_DE_IA =
+  /(?:^|[\s'"=/\\])\.(?:cursor|gemini)(?=$|[\s'"]|[/\\](?:$|[\s'"*?.]|h[*?]|s[*?]|hooks|settings|[^\s'"]*\.\.))/u;
+/** `cd` para a pasta de governança seguido de outro comando que escreve: o caminho do alvo não cita a pasta. */
+const CD_PARA_GOVERNANCA =
+  /(?:^|[\s;&|])(?:cd|chdir|pushd|set-location|sl)\s+['"]?[^\s;&|'"]*\.(?:cursor|gemini|harness|claude)(?:[/\\][^\s;&|'"]*)?['"]?(?=\s|;|&|\||$)/u;
 
 /** O comando mexe em arquivo ou pasta de governança de forma que não é só ler? */
 function escreveNaGovernanca(comando: string): boolean {
-  return formasDoComando(comando).some((f) =>
-    subcomandos(f.toLowerCase()).some(
-      (s) => (TRECHOS_PROTEGIDOS.some((t) => s.includes(t)) || PASTA_DE_IA.test(s)) && !soLeitura(s),
-    ),
+  return formasDoComando(comando).some(
+    (f) =>
+      (CD_PARA_GOVERNANCA.test(f.toLowerCase()) &&
+        subcomandos(f.toLowerCase()).some(
+          (s) => !/^\s*(?:cd|chdir|pushd|set-location|sl)\s/u.test(s) && !soLeitura(s),
+        )) ||
+      subcomandos(f.toLowerCase()).some(
+        (s) => (TRECHOS_PROTEGIDOS.some((t) => s.includes(t)) || PASTA_DE_IA.test(s)) && !soLeitura(s),
+      ),
   );
 }
 

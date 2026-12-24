@@ -18,7 +18,7 @@ O [ADR-0062](0062-guarda-das-ferramentas-nativas-do-ambiente.md) criou o hook `e
 | D7. Nível na matriz | **"Só orienta" nas três até o teste real; "bloqueia" só com prova** ([ADR-0016](0016-governanca-por-nivel-de-enforcement.md)). | O produto não promete o que não mediu. | Declarar "bloqueia" pela documentação: recusada, o formato dos hooks muda entre versões e não foi testado. |
 
 ## Decisão
-Aplicar D1 a D7. O `setup` e o `apply` (via `manterArranque`) gravam o lançador e o hook de cada IA ligada em `environments`: `.github/hooks/ezproof.json` (arquivo inteiro nosso), `.cursor/hooks.json` e `.gemini/settings.json` (mesclados, sem tocar no que é de outros donos). O `uninstall` tira só o que é nosso.
+Aplicar D1 a D8. O `setup` e o `apply` (via `manterArranque`) gravam o lançador e o hook de cada IA ligada em `environments`: `.github/hooks/ezproof.json` (arquivo inteiro nosso), `.cursor/hooks.json` e `.gemini/settings.json` (mesclados, sem tocar no que é de outros donos). O `uninstall` tira só o que é nosso.
 
 ## Consequências
 - Positivas: a policy do projeto vale para as quatro IAs que têm hook; toda recusa fica no log encadeado com a IA de origem.

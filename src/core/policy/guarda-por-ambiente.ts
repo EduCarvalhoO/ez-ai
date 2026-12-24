@@ -51,29 +51,41 @@ const CAMPOS_DE_CAMINHO = new Set([
   'dir',
   'notebook_path',
   'uri',
-  'target',
-  'destination',
-  'source',
   'old_path',
   'new_path',
-  'from',
-  'to',
+  'dir_path',
 ]);
+/** Campos que só são caminho em ferramenta de escrita (mover, copiar); em MCP viram falso positivo (`to`, `from`...). */
+const CAMPOS_DE_CAMINHO_SO_NA_ESCRITA = new Set(['target', 'destination', 'source', 'from', 'to']);
 const PROFUNDIDADE = 5;
-const CABECALHO_DE_PATCH = /^\*\*\* (?:Add File|Update File|Delete File|Move to):[ \t]*(.+?)[ \t]*$/gmu;
-const CABECALHO_DE_DIFF = /^\+\+\+ (?:b\/)?(.+?)[ \t]*$/gmu;
+const CABECALHO_DE_PATCH = /^[ \t]*\*\*\* (?:Add File|Update File|Delete File|Move to):[ \t]*(.+?)[ \t]*$/gmu;
+const CABECALHO_DE_DIFF = /^[ \t]*(?:\+\+\+|---) (?:[ab]\/)?(.+?)[ \t]*$/gmu;
 
 interface Coletado {
   comandos: string[];
   caminhos: string[];
+  diretorios: string[];
+  /** Passou da profundidade: o que ficou fora não foi conferido, então a chamada é barrada. */
+  fundo: boolean;
 }
 
-function coletar(v: unknown, chave: string, c: Coletado, noShell: boolean, patch: boolean, prof: number): void {
-  if (prof > PROFUNDIDADE) return;
+function coletar(
+  v: unknown,
+  chave: string,
+  c: Coletado,
+  o: { noShell: boolean; patch: boolean; escrita: boolean },
+  prof: number,
+): void {
+  if (prof > PROFUNDIDADE) {
+    c.fundo = true;
+    return;
+  }
+  const { noShell, patch, escrita } = o;
   if (typeof v === 'string') {
     const k = chave.toLowerCase();
     if (CAMPOS_DE_COMANDO.has(k) || (noShell && k === 'input')) c.comandos.push(v);
-    else if (CAMPOS_DE_CAMINHO.has(k)) c.caminhos.push(v);
+    else if (CAMPOS_DE_CAMINHO.has(k) || (escrita && CAMPOS_DE_CAMINHO_SO_NA_ESCRITA.has(k))) c.caminhos.push(v);
+    if (k === 'dir_path' || k === 'cwd') c.diretorios.push(v);
     if (patch) {
       for (const re of [CABECALHO_DE_PATCH, CABECALHO_DE_DIFF]) {
         for (const m of v.matchAll(re)) if (m[1] !== undefined && m[1] !== '/dev/null') c.caminhos.push(m[1]);
@@ -82,11 +94,11 @@ function coletar(v: unknown, chave: string, c: Coletado, noShell: boolean, patch
     return;
   }
   if (Array.isArray(v)) {
-    for (const x of v) coletar(x, chave, c, noShell, patch, prof + 1);
+    for (const x of v) coletar(x, chave, c, o, prof + 1);
     return;
   }
   if (typeof v === 'object' && v !== null) {
-    for (const [k, x] of Object.entries(v)) coletar(x, k, c, noShell, patch, prof + 1);
+    for (const [k, x] of Object.entries(v)) coletar(x, k, c, o, prof + 1);
   }
 }
 
@@ -133,10 +145,20 @@ const com = (tool: string, campo: string, valor: string | undefined): ChamadaTra
 /** Traduz uma chamada (nome + argumentos) para uma ou mais chamadas do vocabulário da guarda. */
 function traduzirPorNome(nome: string, entrada: Obj, cwd: unknown): ChamadaTraduzida[] {
   const classe = classificar(nome);
-  const c: Coletado = { comandos: [], caminhos: [] };
-  coletar(entrada, '', c, classe === 'shell', /patch/iu.test(nome), 0);
+  const c: Coletado = { comandos: [], caminhos: [], diretorios: [], fundo: false };
+  coletar(
+    entrada,
+    '',
+    c,
+    { noShell: classe === 'shell', patch: /patch/iu.test(nome), escrita: classe === 'escreve' },
+    0,
+  );
   const saida: ChamadaTraduzida[] = [];
-  for (const cmd of c.comandos) saida.push(com('Bash', 'command', cmd));
+  for (const cmd of c.comandos) {
+    saida.push(com('Bash', 'command', cmd));
+    // Diretório de trabalho próprio da chamada (Gemini `dir_path`): vira `cd` para as regras de caminho do comando.
+    for (const d of c.diretorios) saida.push(com('Bash', 'command', `cd "${d}" && ${cmd}`));
+  }
   for (const p of c.caminhos) {
     if (classe === 'escreve') saida.push(com('Edit', 'file_path', p), com('Write', 'file_path', p));
     else if (classe === 'busca') saida.push(com('Grep', 'path', p), com('Read', 'file_path', p));
@@ -146,12 +168,11 @@ function traduzirPorNome(nome: string, entrada: Obj, cwd: unknown): ChamadaTradu
   // Falha fechada: ferramenta de shell, escrita ou leitura sem o campo esperado vira chamada sem ele (a guarda barra).
   if (c.comandos.length === 0 && classe === 'shell' && c.caminhos.length === 0)
     saida.push(com('Bash', 'command', undefined));
-  if (
-    c.caminhos.length === 0 &&
-    c.comandos.length === 0 &&
-    (classe === 'escreve' || classe === 'le') &&
-    SEM_CAMINHO_BARRA.has(nome.toLowerCase().replace(/[_\-. ]/gu, ''))
-  )
+  const simples = nome.toLowerCase().replace(/[_\-. ]/gu, '');
+  // Escrita sem caminho reconhecido é barrada (fail-closed), salvo as ferramentas sem arquivo (lista de tarefas).
+  const escritaSemCaminho = classe === 'escreve' && c.caminhos.length === 0 && !/^(?:todo|task)/u.test(simples);
+  const leituraSemCaminho = classe === 'le' && c.caminhos.length === 0 && SEM_CAMINHO_BARRA.has(simples);
+  if (escritaSemCaminho || leituraSemCaminho || c.fundo)
     saida.push(com(classe === 'le' ? 'Read' : 'Write', 'file_path', undefined));
   // Ferramenta que a guarda não conhece (MCP, busca sem caminho...): também com o nome e a entrada como vieram,
   // para a policy que cita a ferramenta pelo nome.

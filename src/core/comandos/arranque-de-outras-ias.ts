@@ -66,7 +66,7 @@ const EVENTOS_DO_CURSOR: readonly { evento: string; matcher?: string }[] = [
   { evento: 'beforeShellExecution' },
   { evento: 'beforeReadFile' },
   // O shell e a leitura já têm evento próprio; aqui ficam as escritas.
-  { evento: 'preToolUse', matcher: 'Write|Delete' },
+  { evento: 'preToolUse', matcher: 'Write|Delete|Grep' },
 ];
 
 function itemDoCursor(matcher: string | undefined): Json {
