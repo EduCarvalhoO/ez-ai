@@ -117,6 +117,8 @@ export {
 export { desinstalar } from './comandos/desinstalar.js';
 export { manterArranque, manterGitignore } from './comandos/arranque-do-projeto.js';
 export { executarGuarda, LIMITE_DA_ENTRADA_DA_GUARDA } from './comandos/guarda.js';
+export type { AmbienteDaGuarda } from './policy/guarda-por-ambiente.js';
+export { AMBIENTES_DA_GUARDA, ambienteDaGuarda } from './policy/guarda-por-ambiente.js';
 export {
   ARQUIVOS_PROTEGIDOS,
   decidirFerramentaNativa,

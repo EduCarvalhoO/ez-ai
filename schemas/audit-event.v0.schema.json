@@ -356,6 +356,9 @@
         "origin": {
           "enum": ["hook", "mcp"]
         },
+        "environment": {
+          "enum": ["claude-code", "copilot", "cursor", "gemini-cli"]
+        },
         "tool": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_.-]{1,64}$"

@@ -4,12 +4,13 @@ import { createInterface } from 'node:readline';
 import { escaparInvisiveis } from '../core/seguranca/caminhos.js';
 import { fileURLToPath } from 'node:url';
 import { adapterAgentsMd } from '../adapters/agents-md/index.js';
+import { adapterCursor } from '../adapters/cursor/index.js';
 import { adapterGeminiCli } from '../adapters/gemini-cli/index.js';
 import { adapterClaudeCode } from '../adapters/claude-code/index.js';
 import { adapterCopilot } from '../adapters/copilot/index.js';
 import { verificar } from '../core/comandos/verificar.js';
 import type { Contexto, ContextoDe, LeitorDaBase, Relogio, SistemaDeArquivos } from '../core/index.js';
-import { executarGuarda } from '../core/index.js';
+import { ambienteDaGuarda, executarGuarda } from '../core/index.js';
 import { conectarBoard, perguntasDoBoard, salvarPadraoDoBoard, statusDoBoard, USO_DO_BOARD } from '../core/index.js';
 import {
   adicionar,
@@ -264,7 +265,7 @@ export async function criarContexto(projeto: string, ator: 'human' | 'agent' | '
     arquivos: await criarArquivos(raiz),
     git: criarGit(),
     verificador: criarVerificadorSigstore(),
-    adapters: [adapterClaudeCode, adapterCopilot, adapterAgentsMd, adapterGeminiCli],
+    adapters: [adapterClaudeCode, adapterCopilot, adapterAgentsMd, adapterGeminiCli, adapterCursor],
     relogio: relogioDoSistema,
     identity: criarIdentidade(undefined, raiz),
     harness: lerVersao(),
@@ -920,8 +921,17 @@ function executar(a: Argumentos, ctx: Contexto, deps: Dependencias): Promise<Res
         ...(a.environments ? { environments: a.environments } : {}),
       });
     case 'hook':
-      if (a.posicionais[0] === 'guard')
-        return (deps.lerEntrada ?? lerStdinDaGuarda)().then((e) => executarGuarda(ctx, e));
+      if (a.posicionais[0] === 'guard') {
+        const ambiente = ambienteDaGuarda(a.posicionais[1]);
+        // Falha fechada: IA que a guarda não conhece barra (o lançador só passa nomes que o ezproof gerou).
+        if (ambiente === undefined)
+          return Promise.resolve({
+            code: 1,
+            output: [],
+            erros: ['ezproof guard: IA desconhecida; barrado (falha fechada).'],
+          });
+        return (deps.lerEntrada ?? lerStdinDaGuarda)().then((e) => executarGuarda(ctx, e, ambiente));
+      }
       return a.posicionais[0] === 'ensure'
         ? executarHookDePacotes(ctx, a.session === true)
         : executarHookDeSessao(a.posicionais[0], ctx, deps);

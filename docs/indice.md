@@ -1,6 +1,6 @@
 # Índice da documentação
 
-> Status: Vivo · Atualizado: 2026-12-21 · Relacionados: [padrão de documentação](guias/padrao-de-documentacao.md)
+> Status: Vivo · Atualizado: 2026-12-24 · Relacionados: [padrão de documentação](guias/padrao-de-documentacao.md)
 >
 > Leia este índice primeiro e abra só os documentos de que precisar. Uma linha por documento; ao criar ou mudar um doc, atualize a linha no mesmo PR (a skill `validar-docs` confere).
 
@@ -44,7 +44,7 @@
 | [adr/0033-protecao-contra-laco-orcamento-saidas-por-etapa-e-retomada.md](adr/0033-protecao-contra-laco-orcamento-saidas-por-etapa-e-retomada.md) | ADR-0033: disjuntor contra laço infinito, orçamento de tokens e tempo, saídas exigidas por etapa, verificador de completude da documentação (`workflow docs`) e retomada (`workflow resume`) |
 | [adr/0034-servidor-mcp-da-base-fontes-do-projeto-e-niveis-de-confianca.md](adr/0034-servidor-mcp-da-base-fontes-do-projeto-e-niveis-de-confianca.md) | ADR-0034: servidor MCP da base (`knowledge serve`), fontes do projeto em `.harness/knowledge.json` e níveis de confiança de pacotes (`minTrust`) |
 | [adr/0035-assinatura-sigstore-papeis-sbom-e-confianca-verificada.md](adr/0035-assinatura-sigstore-papeis-sbom-e-confianca-verificada.md) | ADR-0035: assinatura Sigstore de pacotes (`verified`/`official` de verdade), papéis em `.harness/roles.json`, SBOM/provenance do harness e comando `hash-package` |
-| [arquitetura/spike-enforcement-copilot.md](arquitetura/spike-enforcement-copilot.md) | Spike do Copilot: procedimento de teste manual no VS Code (resultados pendentes) |
+| [arquitetura/spike-enforcement-copilot.md](arquitetura/spike-enforcement-copilot.md) | Spike do Copilot: procedimento de teste manual no VS Code e da guarda de ferramentas no Copilot, Cursor e Gemini CLI (resultados pendentes) |
 | [arquitetura/spike-node-sqlite.md](arquitetura/spike-node-sqlite.md) | Spike: `node:sqlite` com FTS5 serve para a camada C1 do RAG; vetores não vêm embutidos |
 | [arquitetura/mapa-de-modulos.md](arquitetura/mapa-de-modulos.md) | Camadas do código (inclui `src/cli/args.ts`), responsabilidades, regras de dependência e fluxo de `add`/`apply` |
 | [arquitetura/modelo-de-ameacas.md](arquitetura/modelo-de-ameacas.md) | Ameaças STRIDE com severidade, controle, fase e teste previsto; riscos residuais aceitos |
@@ -122,6 +122,7 @@
 | [adr/0072-pacotes-de-norma-lgpd-e-banco-central.md](adr/0072-pacotes-de-norma-lgpd-e-banco-central.md) | ADR-0072: pacotes pagos `policy-lgpd` e `policy-bacen` (LGPD, Resolução CMN 4.893 e BCB 85), mapa regra por artigo e fontes conferidas |
 | [adr/0061-regras-iso-e-soc2-por-espelho-no-servidor-de-licencas.md](adr/0061-regras-iso-e-soc2-por-espelho-no-servidor-de-licencas.md) | ADR-0061: regras ISO 27001 e SOC 2 pagas chegam por espelho Git do servidor de licenças (licença como senha) |
 | [adr/0068-ficha-de-mudanca-no-relatorio-do-auditor.md](adr/0068-ficha-de-mudanca-no-relatorio-do-auditor.md) | ADR-0068: ficha de mudança (evento `change`) no relatório do auditor: commit, arquivos, aprovação, mudança após aprovação, itens do board, conciliação com o Git, `--redact-paths` e pendências |
+| [adr/0073-guarda-de-ferramentas-no-copilot-cursor-e-gemini.md](adr/0073-guarda-de-ferramentas-no-copilot-cursor-e-gemini.md) | ADR-0073: `ezproof hook guard <ia>` leva a guarda de ferramentas ao Copilot, Cursor e Gemini CLI (hooks por IA, falha fechada, evento com a IA de origem); nível "só orienta" até o teste real |
 | [adr/0069-ficha-automatica-sem-hub-e-avisos-de-pacote-antes-do-apply.md](adr/0069-ficha-automatica-sem-hub-e-avisos-de-pacote-antes-do-apply.md) | ADR-0069: `changeRecord: auto` (ficha automática sem hub), aviso de pacote sem aprovação no `plan` e regras afrouxadas no `package submit` |
 | [adr/0064-conectores-de-board.md](adr/0064-conectores-de-board.md) | ADR-0064: conectores de board (Azure DevOps, Jira) por MCP oficial, credencial com o dev, escrita com confirmação, padrão da empresa como rascunho de pacote publicado pelo Gestor |
 | [guias/conectores-de-board.md](guias/conectores-de-board.md) | Conectar o board (`ezproof board connect`), o que o agente lê e escreve, aprender o padrão e publicar o pacote |
