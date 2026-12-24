@@ -70,6 +70,7 @@
 | [0069](0069-ficha-automatica-sem-hub-e-avisos-de-pacote-antes-do-apply.md) | Ficha automática sem hub (`changeRecord`), `plan` avisa pacote sem aprovação e `package submit` informa regras afrouxadas | Aceito |
 | [0064](0064-conectores-de-board.md) | Conectores de board (Azure DevOps, Jira) e padrão da empresa como rascunho de pacote | Aceito |
 | [0062](0062-guarda-das-ferramentas-nativas-do-ambiente.md) | Guarda das ferramentas nativas do ambiente (Bash, Edit, Write) | Aceito |
+| [0072](0072-pacotes-de-norma-lgpd-e-banco-central.md) | Pacotes de norma para LGPD e Banco Central (`policy-lgpd`, `policy-bacen`) | Aceito |
 | [0061](0061-regras-iso-e-soc2-por-espelho-no-servidor-de-licencas.md) | Regras ISO e SOC 2 por espelho do servidor de licenças | Aceito |
 
 ## Decisões em aberto

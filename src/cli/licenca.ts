@@ -202,7 +202,13 @@ export function portaoDeLicencaPadrao(deps?: DependenciasDeLicenca): PortaDeLice
   return portaoPadrao;
 }
 
-const PACOTES_DE_CONFORMIDADE = ['policy-owasp-agentic', 'policy-iso27001', 'policy-soc2'];
+const PACOTES_DE_CONFORMIDADE = [
+  'policy-owasp-agentic',
+  'policy-iso27001',
+  'policy-soc2',
+  'policy-lgpd',
+  'policy-bacen',
+];
 
 /** `add https://github.com/<dono>/policy-iso27001`, `add local:../policy-soc2` ou o nome puro. */
 export function ehPacoteDeConformidade(texto: string): boolean {
@@ -226,7 +232,7 @@ export async function normasNovas(ctx: Contexto): Promise<boolean> {
   const config = await ler(CAMINHO_DA_CONFIGURACAO);
   const trava = await ler(CAMINHO_DO_LOCKFILE);
   const nomes = (t: string) =>
-    new Set((t.match(/policy-(?:owasp-agentic|iso27001|soc2)/gi) ?? []).map((n) => n.toLowerCase()));
+    new Set((t.match(/policy-(?:owasp-agentic|iso27001|soc2|lgpd|bacen)/gi) ?? []).map((n) => n.toLowerCase()));
   const noLock = nomes(trava);
   return [...nomes(config)].some((n) => !noLock.has(n));
 }

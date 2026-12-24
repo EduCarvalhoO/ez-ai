@@ -53,12 +53,12 @@ Os comandos pagos param **antes** de tocar no projeto e dizem como ativar. O env
 | "o relógio da máquina está atrasado" | Acerte a data e a hora do sistema. |
 | "sem contato com o servidor" | Sem internet o EZProof usa a licença que já tem (até 30 dias). Para tirar a licença daqui sem internet, `ezproof license deactivate --force` (a vaga só volta quando o suporte liberar). |
 
-## Regras OWASP, ISO 27001 e SOC 2 (espelho do servidor de licenças)
+## Regras OWASP, ISO 27001, SOC 2, LGPD e Banco Central (espelho do servidor de licenças)
 
-Os repositórios `policy-owasp-agentic`, `policy-iso27001` e `policy-soc2` são privados. Com a licença ativa (`ezproof license status` mostra `válida`), instale assim, na pasta do projeto:
+Os repositórios `policy-owasp-agentic`, `policy-iso27001`, `policy-soc2`, `policy-lgpd` (LGPD, Lei 13.709/2018) e `policy-bacen` (Resolução CMN 4.893/2021 e BCB 85/2021, de segurança cibernética) são privados. Eles apoiam controles e não garantem conformidade (ADR-0072). Com a licença ativa (`ezproof license status` mostra `válida`), instale assim, na pasta do projeto:
 
-1. `ezproof setup --with policy-owasp-agentic,policy-iso27001,policy-soc2`
-2. Resultado esperado: a saída diz `declarado em trustedHosts: licencas.ezproof.com.br` e `ezproof list` mostra os dois pacotes com assinatura verificada.
+1. `ezproof setup --with policy-owasp-agentic,policy-iso27001,policy-soc2,policy-lgpd,policy-bacen` (escolha só os que a empresa precisa)
+2. Resultado esperado: a saída diz `declarado em trustedHosts: licencas.ezproof.com.br` e `ezproof list` mostra os pacotes com assinatura verificada.
 
 Se aparecer `o servidor de licenças recusou a licença desta máquina`, rode `ezproof license status` e depois `ezproof license renew`. Sem licença, o comando explica como obtê-la. A licença só é enviada ao servidor em que foi ativada, nunca ao GitHub (ADR-0061).
 
