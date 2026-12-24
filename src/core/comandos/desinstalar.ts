@@ -1,6 +1,7 @@
 // `ezproof uninstall`: tira o EZProof do projeto antes do `npm rm`. Só pessoa em terminal real, com confirmação;
 // remove só o que o ezproof criou, guarda cópia e preserva o log de auditoria e a customização local (ADR-0060, ADR-0058).
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
+import { tirarGuardaDeOutrasIAs } from './arranque-de-outras-ias.js';
 import { semBlocoDoGitignore, semHookDeArranque } from './arranque-do-projeto.js';
 import { type Contexto, carregarConfigELock, lerSeExiste, type ResultadoDoComando } from './base.js';
 import { remover } from './escrita.js';
@@ -142,6 +143,7 @@ export async function desinstalar(
         saida.push(`Hooks do ezproof tirados de ${SETTINGS}.`);
       }
     }
+    saida.push(...(await tirarGuardaDeOutrasIAs(ctx, false)));
     const gitignoreAgora = await lerSeExiste(ctx.arquivos, GITIGNORE);
     if (gitignoreAgora !== undefined) {
       const r = semBlocoDoGitignore(gitignoreAgora);

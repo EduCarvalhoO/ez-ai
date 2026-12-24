@@ -52,6 +52,11 @@ export const ARQUIVOS_PROTEGIDOS = [
   '.claude/settings.json',
   '.claude/settings.local.json',
   'node_modules/ezproof/*',
+  // Guarda das outras IAs (ADR-0072): o lançador e os arquivos de hook do Copilot, do Cursor e do Gemini CLI.
+  '.harness/guard.cjs',
+  '.github/hooks/*.json',
+  '.cursor/hooks.json',
+  '.gemini/settings.json',
   // O pacote de empresa faz a conferência dos pacotes aprovados (ADR-0065): apagá-lo desligaria a conferência.
   'node_modules/@ezproof/*',
 ] as const;
@@ -119,6 +124,10 @@ const TRECHOS_PROTEGIDOS = [
   'ezproof.lock.json',
   'mcp-policy.json',
   'node_modules/ezproof',
+  'guard.cjs',
+  '.cursor',
+  '.gemini',
+  '.github/hooks',
   'node_modules/@ezproof',
 ] as const;
 

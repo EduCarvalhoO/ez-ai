@@ -8,6 +8,7 @@ import {
   permissoesParaNegar,
   regrasSoDoHook,
 } from '../policy/guarda-de-ferramentas.js';
+import { manterGuardaDeOutrasIAs } from './arranque-de-outras-ias.js';
 import { lerPolicyDeFerramentas } from './guarda.js';
 import { caminhosProjetados, pacoteInstalado } from './projecao.js';
 import {
@@ -305,6 +306,7 @@ export async function manterArranque(ctx: Contexto, opcoes: { readonly dryRun?: 
       }
     }
   }
+  saida.push(...(await manterGuardaDeOutrasIAs(ctx, opcoes)));
   return saida;
 }
 

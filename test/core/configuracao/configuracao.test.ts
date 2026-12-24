@@ -139,7 +139,7 @@ describe('entrada adversarial (ReDoS)', () => {
 
 describe('erros do schema', () => {
   it('campo desconhecido continua apontado mesmo com outro erro no arquivo', () => {
-    const resultado = validarConfiguracao(JSON.stringify({ configVersion: 0, environments: ['cursor'], x: 1 }));
+    const resultado = validarConfiguracao(JSON.stringify({ configVersion: 0, environments: ['windsurf'], x: 1 }));
     expect(resultado.ok).toBe(false);
     if (resultado.ok) return;
     expect(resultado.erros).toContainEqual(expect.objectContaining({ caminho: '/x' }));

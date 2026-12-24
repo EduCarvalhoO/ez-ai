@@ -284,7 +284,7 @@ const POSICIONAIS: Record<Comando, number | undefined> = {
   login: 1,
   approver: 1,
   setup: 0,
-  hook: 1,
+  hook: 2,
   license: 1,
   install: 0,
   ensure: 0,
@@ -386,7 +386,9 @@ export function lerArgumentos(args: readonly string[]): Argumentos | string {
           (resto[++i] ?? '')
             .split(',')
             .map((n) => n.trim())
-            .map((n) => (Object.hasOwn(APELIDOS_DE_AMBIENTE, n) ? (APELIDOS_DE_AMBIENTE[n] ?? n) : n)),
+            .flatMap((n): string[] =>
+              Object.hasOwn(APELIDOS_DE_AMBIENTE, n) ? [...(APELIDOS_DE_AMBIENTE[n] ?? [n])] : [n],
+            ),
         ),
       ];
     else if (a === '--range' && valor !== undefined && cmd === 'add') versao = resto[++i];

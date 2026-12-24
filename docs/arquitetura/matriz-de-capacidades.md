@@ -58,6 +58,9 @@ Aplicando o [ADR-0016](../adr/0016-governanca-por-nivel-de-enforcement.md): onde
 | 8 | Plugins podem trazer hooks e MCP que executam código | Integridade e assinatura de pacotes | F7 |
 | 9 | Copilot lê `.claude/agents`, `.claude/skills` e hooks de `.claude/settings.json` (este último só confirmado no harness Copilot), sem garantir a mesma semântica | Golden files e teste de conformidade; conferir no spike se agentes aparecem duplicados | F3 |
 
+## Guarda de ferramentas por IA (2026-12-24)
+O hook `ezproof hook guard <ia>` ([ADR-0072](../adr/0072-guarda-de-ferramentas-no-copilot-cursor-e-gemini.md)) existe para Copilot (`.github/hooks/ezproof.json`, `preToolUse`), Cursor (`.cursor/hooks.json`, `beforeShellExecution`, `beforeReadFile`, `preToolUse` com `failClosed`) e Gemini CLI (`.gemini/settings.json`, `BeforeTool`). Nível de cada um: `Hipótese` / **só orienta** até o spike ([procedimento](spike-enforcement-copilot.md)), sem teste real: nenhuma das três IAs estava instalada no PC de desenvolvimento. Limites já conhecidos pela documentação: Gemini CLI falha aberto em erro do processo que não seja a saída 2; ferramentas internas do Cursor podem não passar pelos hooks.
+
 ## Validação
 - `node .claude/skills/validar-docs/validar.mjs` confere links, índice e status deste documento.
 - Na F3, cada adapter declara suas capacidades em código com este vocabulário e o teste de conformidade compara a declaração com esta matriz.

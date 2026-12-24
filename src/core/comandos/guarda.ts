@@ -3,6 +3,7 @@
 // 2. Falha fechada: entrada ilegível, policy inválida ou erro interno também barram. Cada recusa vai para o log
 // encadeado (sem o valor do parâmetro: pode ser segredo).
 import { registrarEvento } from '../auditoria/registro.js';
+import { type AmbienteDaGuarda, saidaDaDecisao, traduzirChamada } from '../policy/guarda-por-ambiente.js';
 import { campoPrincipalDe, decidirFerramentaNativa, mensagemDeRecusa } from '../policy/guarda-de-ferramentas.js';
 import {
   CAMINHO_DA_POLICY_DE_MCP,
@@ -50,6 +51,7 @@ export async function registrarRecusa(
   ferramenta: string,
   efeito: Exclude<EfeitoDeMcp, 'warn'>,
   regras: readonly { readonly id: string }[],
+  ambiente?: AmbienteDaGuarda,
 ): Promise<string | undefined> {
   try {
     if (!(await ctx.arquivos.existe(CAMINHO_DA_CONFIGURACAO))) return undefined;
@@ -59,6 +61,7 @@ export async function registrarRecusa(
       reasonCode: 'policy-denied',
       data: {
         origin: origem,
+        ...(ambiente === undefined ? {} : { environment: ambiente }),
         tool: NOME_DE_FERRAMENTA.test(ferramenta) ? ferramenta : 'invalid-name',
         effect: efeito,
         rules: [...new Set(regras.map((r) => r.id))].slice(0, 50),
@@ -72,8 +75,23 @@ export async function registrarRecusa(
 
 const barra = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: [], erros });
 
-/** O que o hook faz com uma chamada: 0 deixa passar, 1 barra (a CLI converte em saída 2, que o Claude Code mostra à IA). */
-export async function executarGuarda(ctx: Contexto, entrada: string): Promise<ResultadoDoComando> {
+/**
+ * O que o hook faz com uma chamada: 0 deixa passar, 1 barra (a CLI converte em saída 2, que o ambiente mostra à IA).
+ * `ambiente` diz de qual IA vem a chamada (ADR-0072): a entrada é traduzida para o vocabulário da guarda e, na saída,
+ * Copilot e Cursor recebem também a decisão em JSON. Ambiente ausente = Claude Code.
+ */
+export async function executarGuarda(
+  ctx: Contexto,
+  entrada: string,
+  ambiente: AmbienteDaGuarda = 'claude-code',
+): Promise<ResultadoDoComando> {
+  const r = await decidirGuarda(ctx, entrada, ambiente);
+  const motivo = r.erros.filter((e) => !e.startsWith('aviso:')).join('\n');
+  const linhas = saidaDaDecisao(ambiente, r.code === 0 ? 'allow' : 'deny', motivo);
+  return linhas.length === 0 ? r : { ...r, output: [...r.output, ...linhas] };
+}
+
+async function decidirGuarda(ctx: Contexto, entrada: string, ambiente: AmbienteDaGuarda): Promise<ResultadoDoComando> {
   if (entrada.length === 0) {
     return barra('ezproof guard: sem a chamada da ferramenta na entrada (o hook é chamado pelo ambiente); barrado.');
   }
@@ -86,12 +104,13 @@ export async function executarGuarda(ctx: Contexto, entrada: string): Promise<Re
   } catch {
     return barra('ezproof guard: entrada que não é JSON; barrado (falha fechada).');
   }
-  const ferramenta = corpo.tool_name;
+  const traduzida = traduzirChamada(ambiente, corpo);
+  const ferramenta = traduzida.tool_name;
   if (typeof ferramenta !== 'string' || ferramenta.length === 0) {
     return barra('ezproof guard: a chamada não diz qual ferramenta é; barrado (falha fechada).');
   }
   // Falha fechada: a ferramenta precisa trazer o campo que a policy confere; entrada torta não passa por "não casou".
-  const bruta = corpo.tool_input;
+  const bruta = traduzida.tool_input;
   const campo = campoPrincipalDe(ferramenta);
   const ti = objeto(bruta);
   const torta =
@@ -101,7 +120,7 @@ export async function executarGuarda(ctx: Contexto, entrada: string): Promise<Re
       (typeof bruta !== 'object' || bruta === null || Array.isArray(bruta))) ||
     ((ferramenta === 'Grep' || ferramenta === 'Glob') && ti.path !== undefined && typeof ti.path !== 'string');
   if (torta) {
-    const aviso = await registrarRecusa(ctx, 'hook', ferramenta, 'deny', [{ id: 'entrada-invalida' }]);
+    const aviso = await registrarRecusa(ctx, 'hook', ferramenta, 'deny', [{ id: 'entrada-invalida' }], ambiente);
     return barra(
       `ezproof guard: a chamada de ${escaparInvisiveis(ferramenta)} não traz a entrada esperada; barrado (falha fechada).`,
       ...(aviso ? [aviso] : []),
@@ -109,14 +128,14 @@ export async function executarGuarda(ctx: Contexto, entrada: string): Promise<Re
   }
   const lida = await lerPolicyDeFerramentas(ctx);
   if ('erro' in lida) {
-    const aviso = await registrarRecusa(ctx, 'hook', ferramenta, 'deny', [{ id: 'policy-invalida' }]);
+    const aviso = await registrarRecusa(ctx, 'hook', ferramenta, 'deny', [{ id: 'policy-invalida' }], ambiente);
     return barra(...lida.erro, ...(aviso ? [aviso] : []));
   }
-  const cwd = typeof corpo.cwd === 'string' && corpo.cwd !== '' ? corpo.cwd : undefined;
+  const cwd = typeof traduzida.cwd === 'string' && traduzida.cwd !== '' ? traduzida.cwd : undefined;
   const d = decidirFerramentaNativa(lida.policy, ferramenta, ti, ctx.arquivos.raiz, cwd);
   if (d.efeito === 'allow') return { code: 0, output: [], erros: [] };
   const msg = mensagemDeRecusa(ferramenta, d);
   if (d.efeito === 'warn') return { code: 0, output: [], erros: [`aviso: ${msg}`] };
-  const aviso = await registrarRecusa(ctx, 'hook', ferramenta, d.efeito, d.regras);
+  const aviso = await registrarRecusa(ctx, 'hook', ferramenta, d.efeito, d.regras, ambiente);
   return barra(msg, ...(aviso ? [aviso] : []));
 }

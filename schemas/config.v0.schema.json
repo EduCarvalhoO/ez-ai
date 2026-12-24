@@ -17,7 +17,7 @@
     "environments": {
       "type": "array",
       "items": {
-        "enum": ["claude-code", "copilot", "agents-md", "gemini-cli"]
+        "enum": ["claude-code", "copilot", "agents-md", "gemini-cli", "cursor"]
       },
       "minItems": 1,
       "uniqueItems": true
