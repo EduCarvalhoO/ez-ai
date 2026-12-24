@@ -96,10 +96,14 @@ describe('AC-4 Gemini CLI: GEMINI.md em blocos', () => {
 describe('AC-4 nomes de ambiente: Codex e Cursor', () => {
   it('AC-4 gemini-cli é ambiente válido e opt-in; codex e cursor viram agents-md', () => {
     expect(AMBIENTES).toContain('gemini-cli');
-    expect(APELIDOS_DE_AMBIENTE).toMatchObject({ codex: 'agents-md', cursor: 'agents-md', gemini: 'gemini-cli' });
+    expect(APELIDOS_DE_AMBIENTE).toMatchObject({
+      codex: ['agents-md'],
+      cursor: ['agents-md', 'cursor'],
+      gemini: ['gemini-cli'],
+    });
     const a = lerArgumentos(['init', '--environments', 'claude-code,codex,cursor,gemini']);
     expect(typeof a).toBe('object');
-    if (typeof a === 'object') expect(a.environments).toEqual(['claude-code', 'agents-md', 'gemini-cli']);
+    if (typeof a === 'object') expect(a.environments).toEqual(['claude-code', 'agents-md', 'cursor', 'gemini-cli']);
   });
 
   it('AC-4 nome desconhecido passa intacto para o init recusá-lo', async () => {

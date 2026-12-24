@@ -1,6 +1,7 @@
 // `ezproof uninstall`: tira o EZProof do projeto antes do `npm rm`. Só pessoa em terminal real, com confirmação;
 // remove só o que o ezproof criou, guarda cópia e preserva o log de auditoria e a customização local (ADR-0060, ADR-0058).
 import { escaparInvisiveis } from '../seguranca/caminhos.js';
+import { ARQUIVOS_DA_GUARDA_DE_OUTRAS_IAS, tirarGuardaDeOutrasIAs } from './arranque-de-outras-ias.js';
 import { semBlocoDoGitignore, semHookDeArranque } from './arranque-do-projeto.js';
 import { type Contexto, carregarConfigELock, lerSeExiste, type ResultadoDoComando } from './base.js';
 import { remover } from './escrita.js';
@@ -83,6 +84,7 @@ export async function desinstalar(
     `  - tirar o bloco do ezproof do ${GITIGNORE}${mexeNoGitignore ? '' : ' (não há nenhum)'}`,
     `  - apagar ${apagar.length} arquivo(s) de ${PASTA_HARNESS}/ (configuração, lockfile, estado, cache)`,
     `  - guardar antes uma cópia em ${pasta}/ (${copiar.length} arquivo(s) de ${PASTA_HARNESS}/, mais ${SETTINGS} e ${GITIGNORE})`,
+    `  - tirar a guarda do ezproof dos arquivos de hook do Copilot, do Cursor e do Gemini CLI (${ARQUIVOS_DA_GUARDA_DE_OUTRAS_IAS.join(', ')}), com cópia`,
     `Continuam no projeto: as regras "deny" do ezproof em ${SETTINGS}, e entradas de MCP/conexão do board em .mcp.json (inofensivas sem o ezproof; remova à mão se quiser).`,
     `Fica intacto: o log de auditoria (${PASTA_HARNESS}/audit/) e a sua customização (${PASTA_HARNESS}/local/).`,
     'Depois, rode: npm rm ezproof (ou npm rm -g ezproof).',
@@ -111,7 +113,7 @@ export async function desinstalar(
       await ctx.arquivos.copiar(SETTINGS, `${pasta}/${SETTINGS}`);
     if ((await lerSeExiste(ctx.arquivos, GITIGNORE)) !== undefined)
       await ctx.arquivos.copiar(GITIGNORE, `${pasta}/${GITIGNORE}`);
-    for (const f of ['.mcp.json', 'AGENTS.md']) {
+    for (const f of ['.mcp.json', 'AGENTS.md', ...ARQUIVOS_DA_GUARDA_DE_OUTRAS_IAS]) {
       if ((await lerSeExiste(ctx.arquivos, f)) !== undefined) await ctx.arquivos.copiar(f, `${pasta}/${f}`);
     }
 
@@ -142,6 +144,7 @@ export async function desinstalar(
         saida.push(`Hooks do ezproof tirados de ${SETTINGS}.`);
       }
     }
+    saida.push(...(await tirarGuardaDeOutrasIAs(ctx, false)));
     const gitignoreAgora = await lerSeExiste(ctx.arquivos, GITIGNORE);
     if (gitignoreAgora !== undefined) {
       const r = semBlocoDoGitignore(gitignoreAgora);

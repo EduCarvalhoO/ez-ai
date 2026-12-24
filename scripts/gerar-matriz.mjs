@@ -18,8 +18,9 @@ const { adapterClaudeCode } = await carregar('adapters/claude-code/index.js');
 const { adapterCopilot } = await carregar('adapters/copilot/index.js');
 const { adapterAgentsMd } = await carregar('adapters/agents-md/index.js');
 const { adapterGeminiCli } = await carregar('adapters/gemini-cli/index.js');
+const { adapterCursor } = await carregar('adapters/cursor/index.js');
 const { gerarMatrizPublica } = await carregar('core/index.js');
 
-const texto = `${gerarMatrizPublica([adapterClaudeCode, adapterCopilot, adapterAgentsMd, adapterGeminiCli]).trimEnd()}\n`;
+const texto = `${gerarMatrizPublica([adapterClaudeCode, adapterCopilot, adapterAgentsMd, adapterGeminiCli, adapterCursor]).trimEnd()}\n`;
 writeFileSync(join(raiz, 'docs', 'matriz-publica.md'), texto, 'utf8');
 console.log('docs/matriz-publica.md atualizado');

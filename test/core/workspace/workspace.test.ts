@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { adapterAgentsMd } from '../../../src/adapters/agents-md/index.js';
 import { adapterGeminiCli } from '../../../src/adapters/gemini-cli/index.js';
+import { adapterCursor } from '../../../src/adapters/cursor/index.js';
 import { adapterClaudeCode } from '../../../src/adapters/claude-code/index.js';
 import { adapterCopilot } from '../../../src/adapters/copilot/index.js';
 import {
@@ -161,7 +162,7 @@ describe('workspace de vários repositórios', () => {
 });
 
 describe('matriz pública', () => {
-  const adapters = [adapterClaudeCode, adapterCopilot, adapterAgentsMd, adapterGeminiCli];
+  const adapters = [adapterClaudeCode, adapterCopilot, adapterAgentsMd, adapterGeminiCli, adapterCursor];
   it('docs/matriz-publica.md é exatamente o que os adapters geram (rode `npm run matrix` se falhar)', () => {
     const doc = readFileSync('docs/matriz-publica.md', 'utf8').replace(/\r\n/g, '\n');
     expect(doc).toBe(`${gerarMatrizPublica(adapters).trimEnd()}\n`);

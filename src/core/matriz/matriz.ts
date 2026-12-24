@@ -25,6 +25,46 @@ export const PROVA_MANUAL: Readonly<Record<string, 'pendente' | 'feita'>> = {
   copilot: 'pendente',
 };
 
+/**
+ * Guarda de ferramentas nativas (`ezproof hook guard`, ADR-0062 e ADR-0073) por IA. O nível só sobe para "bloqueia"
+ * depois do teste real da IA (spike); até lá, nas IAs sem teste, o hook existe mas a promessa é só "orienta".
+ */
+export interface LinhaDaGuarda {
+  readonly ia: string;
+  readonly nivel: 'bloqueia' | 'so-orienta';
+  readonly como: string;
+  readonly limites: string;
+}
+export const GUARDA_POR_IA: readonly LinhaDaGuarda[] = [
+  {
+    ia: 'Claude Code',
+    nivel: 'bloqueia',
+    como: 'hook PreToolUse (saída 2 = barra), mais permissions.deny; falha fechada',
+    limites: 'a pessoa pode apagar o hook local; MCP de terceiros não passa pelo hook; prova manual pendente',
+  },
+  {
+    ia: 'GitHub Copilot',
+    nivel: 'so-orienta',
+    como: 'hook preToolUse em .github/hooks/ezproof.json (CLI e cloud agent); implementado, sem teste real',
+    limites:
+      'formato conferido só na documentação; a pessoa pode apagar o arquivo local; vale como bloqueio só após o spike',
+  },
+  {
+    ia: 'Cursor',
+    nivel: 'so-orienta',
+    como: 'hooks beforeShellExecution, beforeReadFile e preToolUse em .cursor/hooks.json, com failClosed; implementado, sem teste real',
+    limites:
+      'ferramentas internas do Cursor que não passam pelos hooks ficam sem evento; vale como bloqueio só após o spike',
+  },
+  {
+    ia: 'Gemini CLI',
+    nivel: 'so-orienta',
+    como: 'hook BeforeTool em .gemini/settings.json (saída 2 = barra); implementado, sem teste real',
+    limites:
+      'o Gemini deixa passar se o processo do hook falha por outro motivo que não a saída 2 (falha aberta); vale como bloqueio só após o spike',
+  },
+];
+
 export const BLOQUEIOS: readonly LinhaDeBloqueio[] = [
   {
     mecanismo: 'Instruções do projeto (CLAUDE.md, copilot-instructions)',
@@ -98,6 +138,7 @@ const NOME_DO_AMBIENTE: Readonly<Record<string, string>> = {
   copilot: 'GitHub Copilot (VS Code)',
   'agents-md': 'AGENTS.md (Codex, Cursor e outros)',
   'gemini-cli': 'Gemini CLI (GEMINI.md)',
+  cursor: 'Cursor (guarda de ferramentas)',
 };
 
 const celula = (c: { readonly bloqueia: Bloqueia; readonly nota: string }): string =>
@@ -141,6 +182,16 @@ export function gerarMatrizPublica(adapters: readonly Adapter[]): string {
       });
       return `| ${tipo} | ${cols.join(' | ')} |`;
     }),
+    '',
+    '## 2.1. Guarda de ferramentas nativas (comandos, leitura e edição de arquivos) por IA',
+    '',
+    'Cada recusa vira o evento `tool-denied` no log encadeado, com a IA de origem e sem o valor dos parâmetros ([ADR-0073](adr/0073-guarda-de-ferramentas-no-copilot-cursor-e-gemini.md)).',
+    '',
+    '| IA | Nível | Como | Limites |',
+    '|---|---|---|---|',
+    ...GUARDA_POR_IA.map(
+      (g) => `| ${g.ia} | **${g.nivel === 'bloqueia' ? 'bloqueia' : 'só orienta'}** | ${g.como} | ${g.limites} |`,
+    ),
     '',
     '## 3. Garantia de uma regra de policy',
     '',

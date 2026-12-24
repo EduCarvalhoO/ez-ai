@@ -52,9 +52,23 @@ export const ARQUIVOS_PROTEGIDOS = [
   '.claude/settings.json',
   '.claude/settings.local.json',
   'node_modules/ezproof/*',
+  // Guarda das outras IAs (ADR-0073): o lançador e os arquivos de hook do Copilot, do Cursor e do Gemini CLI.
+  '.harness/guard.cjs',
+  '.github/hooks/*.json',
+  '.cursor/hooks.json',
+  '.gemini/settings.json',
+  // As pastas-mãe inteiras (apagar ou mover a pasta leva os arquivos junto).
+  '.harness',
+  '.cursor',
+  '.gemini',
+  '.github/hooks',
+  '.github',
+  '.claude',
   // O pacote de empresa faz a conferência dos pacotes aprovados (ADR-0065): apagá-lo desligaria a conferência.
   'node_modules/@ezproof/*',
 ] as const;
+
+const PASTAS_MAE = new Set<string>(['.harness', '.cursor', '.gemini', '.github/hooks', '.github', '.claude']);
 
 const ID_PROTEGIDO = 'ezproof-arquivo-protegido';
 const ID_PROTEGIDO_SHELL = 'ezproof-arquivo-protegido-shell';
@@ -119,6 +133,8 @@ const TRECHOS_PROTEGIDOS = [
   'ezproof.lock.json',
   'mcp-policy.json',
   'node_modules/ezproof',
+  'guard.cjs',
+  '.github/hooks',
   'node_modules/@ezproof',
 ] as const;
 
@@ -192,10 +208,36 @@ function soLeitura(sub: string): boolean {
   return SO_LEITURA.has(nome);
 }
 
+/**
+ * `.cursor` e `.gemini` só contam como alvo quando são a pasta inteira (`rm -rf .cursor`) ou os arquivos do hook
+ * (`.cursor/hooks.json`, `.gemini/settings.json`), com limite de caminho antes: `conn.cursor()`, `db.cursor.ts` e
+ * `mkdir .cursor/rules` seguem livres.
+ */
+const PASTA_DE_IA =
+  /(?:^|[\s'"=/\\(,{>])\.(?:cursor|gemini)(?=$|[\s'")\],;&|>}*?]|[/\\](?:$|[\s'")\],;&|>}*?.]|[^\s'"]*[*?[{]|hooks|settings|[^\s'"]*\.\.))/u;
+/** Nome com curinga que alcança `.cursor` ou `.gemini` (`.curs*`, `.gem?ni`). */
+const PASTA_DE_IA_COM_CURINGA = /(?:^|[\s'"=/\\(,{>])\.(?:cu|ge)[a-z]*[*?[]/u;
+/** `.github` só conta inteira ou na pasta `hooks` (o resto de `.github`, como `workflows`, segue livre). */
+const GITHUB_INTEIRA = /(?:^|[\s'"=/\\(,{>])\.github(?=$|[\s'")\],;&|>}*?]|[/\\](?:$|[\s'")\],;&|>}*?]|hooks))/u;
+/** `cd` direto para `.cursor`, `.gemini` ou `.harness` (com opções, aspas e espaços no caminho) seguido de outro comando que escreve. */
+const CD_PARA_GOVERNANCA =
+  /(?:^|[\s;&|(])(?:cd|chdir|pushd|set-location|sl)\s+(?:(?:\/d|--|-path|-literalpath)\s+)*['"]?[^;&|'"]*?\.(?:cursor|gemini|harness)['"]?[/\\]?(?=\s|;|&|\||\)|$)/u;
+const SO_CD = /^\s*\(?\s*(?:cd|chdir|pushd|set-location|sl)\s/u;
+
 /** O comando mexe em arquivo ou pasta de governança de forma que não é só ler? */
 function escreveNaGovernanca(comando: string): boolean {
-  return formasDoComando(comando).some((f) =>
-    subcomandos(f.toLowerCase()).some((s) => TRECHOS_PROTEGIDOS.some((t) => s.includes(t)) && !soLeitura(s)),
+  return formasDoComando(comando).some(
+    (f) =>
+      (CD_PARA_GOVERNANCA.test(f.toLowerCase()) &&
+        subcomandos(f.toLowerCase()).some((s) => !SO_CD.test(s) && !soLeitura(s))) ||
+      subcomandos(f.toLowerCase()).some(
+        (s) =>
+          (TRECHOS_PROTEGIDOS.some((t) => s.includes(t)) ||
+            PASTA_DE_IA.test(s) ||
+            PASTA_DE_IA_COM_CURINGA.test(s) ||
+            GITHUB_INTEIRA.test(s)) &&
+          !soLeitura(s),
+      ),
   );
 }
 
@@ -343,6 +385,9 @@ function permissoesDe(regra: RegraDeMcp, padrao: string): string[] {
 export function permissoesParaNegar(policy: PolicyDeMcp): string[] {
   const saida = new Set<string>();
   for (const p of ARQUIVOS_PROTEGIDOS) {
+    // As pastas-mãe valem só para a regra fixa do hook (apagar ou mover a pasta); no `permissions.deny` do Claude Code
+    // um padrão de pasta cobriria tudo dentro dela (`.claude/skills`, `.cursor/rules`).
+    if (PASTAS_MAE.has(p)) continue;
     const g = padraoDeArquivo(p);
     if (g !== undefined) saida.add(`Edit(${g})`);
   }

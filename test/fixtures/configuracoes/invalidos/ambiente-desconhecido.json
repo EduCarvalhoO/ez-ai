@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/EduCarvalhoO/ezproof/main/schemas/config.v0.schema.json",
   "configVersion": 0,
   "environments": [
-    "cursor"
+    "windsurf"
   ],
   "allowedSources": [
     "https://github.com/eduardo/revisao-ts",

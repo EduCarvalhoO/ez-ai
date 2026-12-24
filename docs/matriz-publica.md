@@ -21,14 +21,25 @@ Dados dos ambientes lidos na documentação dos fornecedores em **2026-10-24**. 
 
 Gerado das declarações dos adapters. "Projeta" = o ezproof escreve o componente no ambiente; "interno" = o próprio ezproof o consome.
 
-| Componente | Claude Code | GitHub Copilot (VS Code) | AGENTS.md (Codex, Cursor e outros) | Gemini CLI (GEMINI.md) |
-|---|---|---|---|---|
-| instruction | nativo, projeta | nativo, projeta | nativo, projeta | nativo, projeta |
-| agent | nativo, projeta | parcial, projeta | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
-| skill | nativo, projeta | nativo, projeta | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
-| hook | nativo, projeta | parcial, não projeta (aviso) | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
-| mcp | nativo, projeta | nativo, não projeta (aviso) | ausente, não projeta (aviso) | nativo, não projeta (aviso) |
-| policy | ausente, interno | ausente, interno | ausente, interno | ausente, interno |
+| Componente | Claude Code | GitHub Copilot (VS Code) | AGENTS.md (Codex, Cursor e outros) | Gemini CLI (GEMINI.md) | Cursor (guarda de ferramentas) |
+|---|---|---|---|---|---|
+| instruction | nativo, projeta | nativo, projeta | nativo, projeta | nativo, projeta | ausente, não projeta (aviso) |
+| agent | nativo, projeta | parcial, projeta | ausente, não projeta (aviso) | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
+| skill | nativo, projeta | nativo, projeta | ausente, não projeta (aviso) | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
+| hook | nativo, projeta | parcial, não projeta (aviso) | ausente, não projeta (aviso) | ausente, não projeta (aviso) | ausente, não projeta (aviso) |
+| mcp | nativo, projeta | nativo, não projeta (aviso) | ausente, não projeta (aviso) | nativo, não projeta (aviso) | ausente, não projeta (aviso) |
+| policy | ausente, interno | ausente, interno | ausente, interno | ausente, interno | ausente, interno |
+
+## 2.1. Guarda de ferramentas nativas (comandos, leitura e edição de arquivos) por IA
+
+Cada recusa vira o evento `tool-denied` no log encadeado, com a IA de origem e sem o valor dos parâmetros ([ADR-0073](adr/0073-guarda-de-ferramentas-no-copilot-cursor-e-gemini.md)).
+
+| IA | Nível | Como | Limites |
+|---|---|---|---|
+| Claude Code | **bloqueia** | hook PreToolUse (saída 2 = barra), mais permissions.deny; falha fechada | a pessoa pode apagar o hook local; MCP de terceiros não passa pelo hook; prova manual pendente |
+| GitHub Copilot | **só orienta** | hook preToolUse em .github/hooks/ezproof.json (CLI e cloud agent); implementado, sem teste real | formato conferido só na documentação; a pessoa pode apagar o arquivo local; vale como bloqueio só após o spike |
+| Cursor | **só orienta** | hooks beforeShellExecution, beforeReadFile e preToolUse em .cursor/hooks.json, com failClosed; implementado, sem teste real | ferramentas internas do Cursor que não passam pelos hooks ficam sem evento; vale como bloqueio só após o spike |
+| Gemini CLI | **só orienta** | hook BeforeTool em .gemini/settings.json (saída 2 = barra); implementado, sem teste real | o Gemini deixa passar se o processo do hook falha por outro motivo que não a saída 2 (falha aberta); vale como bloqueio só após o spike |
 
 ## 3. Garantia de uma regra de policy
 
@@ -40,3 +51,4 @@ O `ezproof plan` diz, por regra e por ambiente, se a garantia é `imposta-pelo-a
 - **GitHub Copilot (VS Code):** Copilot (VS Code, harness Local): regras de permissão e sandbox só de runtime não são aplicadas pelo ambiente; instruções e agentes não são impostos. Regra crítica precisa de validador no CI (ADR-0016, lacunas 1 a 4 da matriz).
 - **AGENTS.md (Codex, Cursor e outros):** AGENTS.md: recebe só as instruções do pacote, em blocos delimitados por "<!-- ezproof:inicio ... -->"; agentes, skills, hooks e MCP não têm equivalente. Instrução só "pede" ao modelo, não bloqueia (ADR-0016).
 - **Gemini CLI (GEMINI.md):** GEMINI.md: recebe só as instruções do pacote, em blocos delimitados por "<!-- ezproof:inicio ... -->"; agentes, skills, hooks e MCP não têm equivalente neste adapter. Instrução só "pede" ao modelo, não bloqueia (ADR-0016).
+- **Cursor (guarda de ferramentas):** Cursor: o ezproof só instala a guarda de ferramentas (.cursor/hooks.json); instruções vão pelo AGENTS.md. Sem teste real no Cursor, o nível é "só orienta" (ADR-0073, ADR-0016); ferramentas internas do Cursor que não passam pelos hooks ficam sem evento.
