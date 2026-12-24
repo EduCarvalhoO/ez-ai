@@ -54,7 +54,7 @@ export const USO = [
   'Uso: ezproof --version (ou -v) para ver a versão instalada.',
   '     ezproof <comando> [--project <pasta>] [--dry-run]',
   'Comandos: init [--environments claude-code,copilot], list, validate, plan, doctor, explain gates,',
-  '  setup [--with policy-owasp-agentic,policy-iso27001,policy-soc2] [--environments ...] [--accept-permissions]',
+  '  setup [--with policy-owasp-agentic,policy-iso27001,policy-soc2,policy-lgpd,policy-bacen] [--environments ...] [--accept-permissions]',
   '                                        instala tudo de uma vez: init, catálogo oficial, workflow-feature e pacotes de norma na versão mais nova assinada, e apply; os pacotes oficiais já vêm liberados e se atualizam sozinhos no início da sessão ("autoUpdate": "official")',
   '  install [--force] [--accept-permissions]',
   '                                        baixa os pacotes que faltam, exatamente como o lockfile trava (commit e hash conferidos); pacote e arquivos projetados ficam fora do Git',

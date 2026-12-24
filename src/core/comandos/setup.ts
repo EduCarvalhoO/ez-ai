@@ -26,6 +26,9 @@ export const PACOTES_DE_NORMA: Readonly<Record<string, string>> = {
   // ISO 27001 e SOC 2 são pagas: os repositórios são privados e a cópia vem do espelho do servidor de licenças (ADR-0061).
   'policy-iso27001': `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-iso27001`,
   'policy-soc2': `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-soc2`,
+  // LGPD e Banco Central (ADR-0072): mesmas condições, pelo mesmo espelho.
+  'policy-lgpd': `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-lgpd`,
+  'policy-bacen': `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-bacen`,
 };
 
 /** A origem usa o espelho oficial, então o projeto precisa declará-lo em `trustedHosts`. */
@@ -153,7 +156,7 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
     }
     if (precisaDoEspelho) {
       saida.push(
-        `${o.dryRun ? 'declararia' : 'declarado'} em trustedHosts: ${HOST_DO_ESPELHO_OFICIAL} (servidor de licenças, de onde vêm as regras ISO 27001 e SOC 2)`,
+        `${o.dryRun ? 'declararia' : 'declarado'} em trustedHosts: ${HOST_DO_ESPELHO_OFICIAL} (servidor de licenças, de onde vêm as regras de norma)`,
       );
     }
   }
