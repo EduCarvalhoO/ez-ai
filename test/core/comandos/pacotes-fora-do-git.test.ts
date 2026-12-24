@@ -9,6 +9,7 @@ import {
   garantirPacotes,
   init,
   manterArranque,
+  manterGitignore,
   migrar,
   notasDeVersao,
   voltarVersao,
@@ -191,6 +192,29 @@ describe('bloco do .gitignore e hook de arranque', () => {
     const r2 = comHookDeArranque(r1.texto);
     expect('erro' in r2 ? '' : r2.mudou).toBe(false);
     expect('erro' in comHookDeArranque('{ quebrado')).toBe(true);
+  });
+  it('manterGitignore cria o bloco com os gerados logo após o init, sem hook nem lockfile', async () => {
+    const { ctx, mapa } = contexto({});
+    await init(ctx, { dryRun: false });
+    expect(mapa.has('.gitignore')).toBe(false);
+    await manterGitignore(ctx);
+    const ignore = mapa.get('.gitignore') ?? '';
+    for (const c of ['packages/', 'cache/', 'evidence/', 'usage/', 'evals/', 'learn/', 'state/']) {
+      expect(ignore).toContain(`/.harness/${c}`);
+    }
+    expect(ignore).toContain('/.harness/catalog-seen.json');
+    expect(ignore).not.toMatch(/ezproof\.(yaml|lock|policy)|\.harness\/local/u);
+    expect(mapa.has('.claude/settings.json')).toBe(false);
+    expect(await manterGitignore(ctx)).toEqual([]);
+  });
+  it('projeto antigo ganha as linhas novas no bloco e mantém o resto do .gitignore', async () => {
+    const { ctx, mapa } = contexto({});
+    await init(ctx, { dryRun: false });
+    mapa.set('.gitignore', comBlocoDoGitignore('dist/\n', ['.harness/packages/', '.harness/cache/']));
+    await manterGitignore(ctx);
+    const ignore = mapa.get('.gitignore') ?? '';
+    expect(ignore).toContain('dist/');
+    expect(ignore).toContain('/.harness/evidence/');
   });
   it('projeto no layout antigo (JSON) não ganha .gitignore nem hook', async () => {
     const { ctx, mapa } = contexto({});

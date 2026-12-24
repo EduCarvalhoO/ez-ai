@@ -14,7 +14,7 @@ import {
 import { adicionar, atualizar, aplicar, serializarConfiguracao } from './escrita.js';
 import { init } from './init.js';
 import { garantirPacotes } from './pacotes-fora-do-git.js';
-import { manterArranque } from './arranque-do-projeto.js';
+import { manterArranque, manterGitignore } from './arranque-do-projeto.js';
 import { type Configuracao, validarConfiguracao } from '../configuracao/configuracao.js';
 
 /** Pacote principal que o setup sempre instala. */
@@ -105,7 +105,7 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
     }
     const r = await init(ctx, { dryRun: false, ...(o.environments ? { environments: o.environments } : {}) });
     if (r.code !== 0) return r;
-    saida.push(...r.output);
+    saida.push(...r.output, ...(await manterGitignore(ctx)));
   }
   const config = await carregarConfiguracao(ctx.arquivos);
   if (!config.ok) return falha(...config.erros);
