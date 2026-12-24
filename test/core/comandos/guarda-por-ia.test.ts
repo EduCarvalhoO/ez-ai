@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { executarGuarda } from '../../../src/core/comandos/guarda.js';
 import { type Contexto, lerAuditoria } from '../../../src/core/index.js';
+import { permissoesParaNegar } from '../../../src/core/policy/guarda-de-ferramentas.js';
 import { ambienteDaGuarda, traduzirChamada } from '../../../src/core/policy/guarda-por-ambiente.js';
 import { arquivosEmMemoria, gitEmMemoria, identidadeFixa, relogioFixo } from '../../helpers/memoria.js';
 
@@ -338,5 +339,74 @@ describe('guarda por IA: achados do ciclo 2 da revisão', () => {
     expect(await code('copilot', { toolName: 'mcp_x', toolArgs: j({ source: 'https://a.com' }) })).toBe(0);
     const fundo = { a: { b: { c: { d: { e: { f: { path: '.env' } } } } } } };
     expect(await code('copilot', { toolName: 'edit_file', toolArgs: j(fundo) })).toBe(1);
+  });
+});
+
+describe('guarda por IA: regressões do ciclo 3 e separadores de shell', () => {
+  const x = ctx();
+  const code = async (ia: 'claude-code' | 'copilot' | 'cursor' | 'gemini-cli', corpo: object) =>
+    (await executarGuarda(x, j(corpo), ia)).code;
+  const sh = (command: string) => ({ tool_name: 'run_shell_command', tool_input: { command } });
+
+  it('ferramentas sem arquivo seguem livres mesmo com nome de escrita ou de execução', async () => {
+    const livres: [string, object][] = [
+      ['write_todos', { todos: [{ text: 'a' }] }],
+      ['save_memory', { fact: 'gosto de café' }],
+      ['create_issue', { title: 'bug', to: 'user:123' }],
+      ['create_pull_request', { title: 'x', source: 'feat/a', target: 'main' }],
+      ['createJiraIssue', { summary: 'x' }],
+      ['wit_work_item_write', { id: 1, from: '2026-12-24T10:00' }],
+      ['execute_sql', { query: 'select 1' }],
+    ];
+    for (const [nome, args] of livres) {
+      expect(await code('gemini-cli', { tool_name: nome, tool_input: args }), nome).toBe(0);
+      expect(await code('copilot', { toolName: nome, toolArgs: j(args) }), nome).toBe(0);
+    }
+  });
+  it('profundidade demais só barra ferramenta de arquivo ou de shell, não MCP', async () => {
+    const fundo = { a: { b: { c: { d: { e: { f: 'x' } } } } } };
+    expect(await code('copilot', { toolName: 'notion_create_page', toolArgs: j(fundo) })).toBe(0);
+  });
+  it('Claude Code: cd para dentro de .claude ou .harness e comando comum segue livre', async () => {
+    expect(
+      await code('claude-code', { tool_name: 'Bash', tool_input: { command: 'cd .claude/worktrees/x && npm test' } }),
+    ).toBe(0);
+    expect(
+      await code('claude-code', { tool_name: 'Bash', tool_input: { command: 'cd .harness/audit && node x.mjs' } }),
+    ).toBe(0);
+  });
+  it('as pastas-mãe não entram no permissions.deny do Claude Code', () => {
+    const p = permissoesParaNegar([]);
+    for (const d of ['.claude', '.harness', '.cursor', '.gemini', '.github', '.github/hooks'])
+      expect(
+        p.some((e) => e === `Edit(/${d})` || e === `Edit(${d})`),
+        d,
+      ).toBe(false);
+  });
+  it('.github inteira é protegida; workflows seguem livres', async () => {
+    expect(await code('gemini-cli', sh('rm -rf .github'))).toBe(1);
+    expect(await code('gemini-cli', sh('rm -rf .github/'))).toBe(1);
+    expect(await code('copilot', { toolName: 'delete_file', toolArgs: j({ path: '.github' }) })).toBe(1);
+    expect(await code('gemini-cli', sh('mkdir -p .github/workflows'))).toBe(0);
+  });
+  it('separadores ( ) , > { } e curingas não escondem o alvo', async () => {
+    for (const cmd of [
+      '(rm -rf .cursor)',
+      '$(rm -rf .cursor)',
+      'Remove-Item .cursor,x',
+      'Remove-Item x,.cursor',
+      'rm -rf .cursor>log',
+      'rm .cursor/ho*',
+      'rm .cursor/[h]ooks.json',
+      'rm .cursor/{hooks,x}.json',
+      'rm .gemini/se*',
+      'rm -rf .curs*',
+      '(cd .cursor && rm hooks.json)',
+      'cd /d .cursor && del hooks.json',
+      'cd -- .cursor && rm hooks.json',
+      'Set-Location -Path .cursor; ri hooks.json',
+      'cd "D:/Meu Proj/.cursor" && rm hooks.json',
+    ])
+      expect(await code('gemini-cli', sh(cmd)), cmd).toBe(1);
   });
 });

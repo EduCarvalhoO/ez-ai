@@ -132,6 +132,15 @@ const SEM_CAMINHO_BARRA = new Set([
   'insertedit',
   'editfile',
   'notebookedit',
+  'replacestringinfile',
+  'multireplacestringinfile',
+  'inserteditintofile',
+  'editnotebookfile',
+  'writetofile',
+  'movefile',
+  'renamefile',
+  'smartapply',
+  'applydiff',
   'read',
   'readfile',
   'view',
@@ -145,12 +154,14 @@ const com = (tool: string, campo: string, valor: string | undefined): ChamadaTra
 /** Traduz uma chamada (nome + argumentos) para uma ou mais chamadas do vocabulário da guarda. */
 function traduzirPorNome(nome: string, entrada: Obj, cwd: unknown): ChamadaTraduzida[] {
   const classe = classificar(nome);
+  const simples = nome.toLowerCase().replace(/[_\-. ]/gu, '');
+  const deArquivo = SEM_CAMINHO_BARRA.has(simples);
   const c: Coletado = { comandos: [], caminhos: [], diretorios: [], fundo: false };
   coletar(
     entrada,
     '',
     c,
-    { noShell: classe === 'shell', patch: /patch/iu.test(nome), escrita: classe === 'escreve' },
+    { noShell: classe === 'shell', patch: /patch/iu.test(nome), escrita: classe === 'escreve' && deArquivo },
     0,
   );
   const saida: ChamadaTraduzida[] = [];
@@ -166,13 +177,18 @@ function traduzirPorNome(nome: string, entrada: Obj, cwd: unknown): ChamadaTradu
     else saida.push(com('Read', 'file_path', p), com('Write', 'file_path', p));
   }
   // Falha fechada: ferramenta de shell, escrita ou leitura sem o campo esperado vira chamada sem ele (a guarda barra).
-  if (c.comandos.length === 0 && classe === 'shell' && c.caminhos.length === 0)
+  if (
+    c.comandos.length === 0 &&
+    classe === 'shell' &&
+    c.caminhos.length === 0 &&
+    /bash|shell|terminal|powershell|command|cmd/u.test(nome.toLowerCase())
+  )
     saida.push(com('Bash', 'command', undefined));
-  const simples = nome.toLowerCase().replace(/[_\-. ]/gu, '');
-  // Escrita sem caminho reconhecido é barrada (fail-closed), salvo as ferramentas sem arquivo (lista de tarefas).
-  const escritaSemCaminho = classe === 'escreve' && c.caminhos.length === 0 && !/^(?:todo|task)/u.test(simples);
-  const leituraSemCaminho = classe === 'le' && c.caminhos.length === 0 && SEM_CAMINHO_BARRA.has(simples);
-  if (escritaSemCaminho || leituraSemCaminho || c.fundo)
+  // Ferramenta de arquivo CONHECIDA sem caminho reconhecido é barrada (fail-closed). As outras (`write_todos`, `save_memory`,
+  // `create_issue`, `execute_sql`...) não têm arquivo e seguem com o nome e a entrada originais.
+  const escritaSemCaminho = classe === 'escreve' && c.caminhos.length === 0 && deArquivo;
+  const leituraSemCaminho = classe === 'le' && c.caminhos.length === 0 && deArquivo;
+  if (escritaSemCaminho || leituraSemCaminho || (c.fundo && (deArquivo || classe === 'shell')))
     saida.push(com(classe === 'le' ? 'Read' : 'Write', 'file_path', undefined));
   // Ferramenta que a guarda não conhece (MCP, busca sem caminho...): também com o nome e a entrada como vieram,
   // para a policy que cita a ferramenta pelo nome.
