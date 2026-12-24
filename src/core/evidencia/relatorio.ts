@@ -159,6 +159,8 @@ const ID_DE_PACOTE_DE_NORMA: readonly (readonly [RegExp, Framework])[] = [
   [/^ast\d{2}-/, 'owasp-ast'],
   [/^iso27001-/, 'iso27001'],
   [/^soc2-/, 'soc2'],
+  [/^lgpd-/, 'lgpd'],
+  [/^bacen-/, 'bacen'],
 ];
 
 const ehObjeto = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);

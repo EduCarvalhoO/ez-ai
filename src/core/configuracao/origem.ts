@@ -30,6 +30,9 @@ export const ORIGENS_OFICIAIS: readonly string[] = [
   `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-owasp-agentic`,
   `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-iso27001`,
   `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-soc2`,
+  // LGPD e Banco Central (ADR-0072) só existem no espelho: nunca tiveram repositório público.
+  `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-lgpd`,
+  `https://${HOST_DO_ESPELHO_OFICIAL}/educarvalhoo/policy-bacen`,
 ];
 
 /**
