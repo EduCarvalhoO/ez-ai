@@ -247,6 +247,61 @@ describe('setup e pacotes oficiais (ADR-0052)', () => {
       expect(r.erros.join('\n')).toContain('de outro jeito');
     });
   });
+  describe.each(['policy-lgpd', 'policy-bacen'])('setup --with %s: só existe no espelho (ADR-0072)', (nome) => {
+    const espelho = `https://licencas.ezproof.com.br/educarvalhoo/${nome}`;
+    const identidade = (dono: string) =>
+      `https://github.com/${dono}/${nome}/.github/workflows/release-assinada.yml@refs/tags/v0.1.0`;
+    const projeto = (dono: string | undefined): Contexto => ({
+      ...contexto(),
+      git: gitEmMemoria({
+        ...repos,
+        [espelho]: {
+          tags: { 'v0.1.0': SHA },
+          commits: {
+            [SHA]: {
+              'instrucoes/s.md': 's',
+              'harness-package.sigstore.json': '{}',
+              'harness-package.json': JSON.stringify({
+                manifestVersion: 0,
+                name: `educarvalhoo/${nome}`,
+                version: '0.1.0',
+                description: 'Regras de norma',
+                license: 'MIT',
+                repository: `https://github.com/educarvalhoo/${nome}`,
+                components: [{ id: 'norma', type: 'instruction', file: 'instrucoes/s.md' }],
+                ...(dono === undefined
+                  ? {}
+                  : {
+                      signature: { identity: identidade(dono), issuer: 'https://token.actions.githubusercontent.com' },
+                    }),
+              }),
+            },
+          },
+        },
+      }),
+      verificador: { verificar: async () => ({ ok: true as const }) },
+    });
+    const instalar = (c: Contexto) => configurarProjeto(c, { with: [nome], acceptPermissions: false, dryRun: false });
+
+    it('assinado pelo repositório original: instala e conta como oficial', async () => {
+      const c = projeto('educarvalhoo');
+      const r = await instalar(c);
+      expect(r.code, r.erros.join('\n')).toBe(0);
+      const cfg = validarConfiguracao(await c.arquivos.read('.harness/config.json'));
+      expect(cfg.ok && nomesOficiais(cfg.valor)).toContain(`educarvalhoo/${nome}`);
+    });
+
+    it('sem assinatura é recusado', async () => {
+      const r = await instalar(projeto(undefined));
+      expect(r.code).toBe(1);
+      expect(r.erros.join('\n')).toContain('precisa de assinatura conferida contra o repositório original');
+    });
+
+    it('assinado por outro repositório é recusado', async () => {
+      expect((await instalar(projeto('invasor'))).code).toBe(1);
+    });
+  });
+
   it('atualização automática recusa pacote sem assinatura e só avisa', async () => {
     const c = contexto();
     await configurarProjeto(c, { with: [], acceptPermissions: false, dryRun: false });

@@ -2,14 +2,18 @@
 // "apoia", nunca "garante conformidade". Só números de controle e uma descrição curta em palavras próprias; o texto
 // das normas ISO e do SOC 2 é protegido por direitos autorais e não é copiado. Referências conferidas nas versões
 // ISO/IEC 27001:2022 (Anexo A), AICPA Trust Services Criteria 2017 (rev. 2022) e OWASP Agentic Skills Top 10 1.0-2026.
+// LGPD e Banco Central (ADR-0072): texto conferido em 2026-12-24 em planalto.gov.br (Lei 13.709/2018) e bcb.gov.br
+// (Resolução CMN 4.893/2021, versão de 19/12/2025, e Resolução BCB 85/2021, versão de 4/3/2026; mesma numeração no art. 3º).
 
-export const FRAMEWORKS = ['iso27001', 'soc2', 'owasp-ast'] as const;
+export const FRAMEWORKS = ['iso27001', 'soc2', 'owasp-ast', 'lgpd', 'bacen'] as const;
 export type Framework = (typeof FRAMEWORKS)[number];
 
 export const NOME_DO_FRAMEWORK: Readonly<Record<Framework, string>> = {
   iso27001: 'ISO/IEC 27001:2022 (Anexo A)',
   soc2: 'SOC 2 (Trust Services Criteria)',
   'owasp-ast': 'OWASP Agentic Skills Top 10 (1.0-2026)',
+  lgpd: 'LGPD (Lei 13.709/2018)',
+  bacen: 'Banco Central: Resolução CMN 4.893/2021 e Resolução BCB 85/2021 (art. 3º)',
 };
 
 /** Seções do relatório que servem de evidência. */
@@ -67,6 +71,47 @@ export const CONTROLES: readonly Controle[] = [
   { framework: 'iso27001', control: 'A.5.21', label: 'cadeia de suprimento de TIC (dependências APM)', secao: 'apm' },
   { framework: 'soc2', control: 'CC9.2', label: 'risco de fornecedores (dependências APM)', secao: 'apm' },
   { framework: 'owasp-ast', control: 'AST10', label: 'reuso entre plataformas', secao: 'apm' },
+  {
+    framework: 'lgpd',
+    control: 'art. 47',
+    label: 'segurança de quem intervém no tratamento (pacotes)',
+    secao: 'installed',
+  },
+  { framework: 'lgpd', control: 'art. 6º, X', label: 'responsabilização e prestação de contas', secao: 'approvals' },
+  {
+    framework: 'lgpd',
+    control: 'art. 49',
+    label: 'sistemas estruturados para requisitos de segurança',
+    secao: 'changes',
+  },
+  { framework: 'lgpd', control: 'art. 46', label: 'medidas técnicas contra acesso não autorizado', secao: 'policy' },
+  { framework: 'lgpd', control: 'art. 6º, VIII', label: 'prevenção de danos', secao: 'blocked' },
+  { framework: 'lgpd', control: 'art. 46, § 2º', label: 'segurança desde a concepção', secao: 'verifications' },
+  { framework: 'lgpd', control: 'art. 6º, X', label: 'demonstração das medidas adotadas (trilha)', secao: 'audit-log' },
+  { framework: 'lgpd', control: 'art. 47', label: 'segurança de quem intervém (dependências APM)', secao: 'apm' },
+  {
+    framework: 'bacen',
+    control: 'art. 3º, § 6º',
+    label: 'sistemas adquiridos ou feitos por terceiros',
+    secao: 'installed',
+  },
+  { framework: 'bacen', control: 'art. 3º, § 3º, I', label: 'desenvolvimento de sistemas seguros', secao: 'approvals' },
+  {
+    framework: 'bacen',
+    control: 'art. 3º, § 3º, I',
+    label: 'desenvolvimento de sistemas seguros (fichas)',
+    secao: 'changes',
+  },
+  { framework: 'bacen', control: 'art. 3º, § 2º, IX', label: 'controles de acesso', secao: 'policy' },
+  { framework: 'bacen', control: 'art. 3º, § 2º, V', label: 'proteção contra softwares maliciosos', secao: 'blocked' },
+  {
+    framework: 'bacen',
+    control: 'art. 3º, § 8º, I',
+    label: 'testes para detecção de vulnerabilidades',
+    secao: 'verifications',
+  },
+  { framework: 'bacen', control: 'art. 3º, § 7º', label: 'rastreabilidade e trilhas de auditoria', secao: 'audit-log' },
+  { framework: 'bacen', control: 'art. 3º, § 6º', label: 'sistemas de terceiros (dependências APM)', secao: 'apm' },
 ];
 
 /** Aviso fixo do relatório. Não reescrever como promessa de conformidade. */
