@@ -77,7 +77,7 @@ const barra = (...erros: string[]): ResultadoDoComando => ({ code: 1, output: []
 
 /**
  * O que o hook faz com uma chamada: 0 deixa passar, 1 barra (a CLI converte em saída 2, que o ambiente mostra à IA).
- * `ambiente` diz de qual IA vem a chamada (ADR-0072): a entrada é traduzida para o vocabulário da guarda e, na saída,
+ * `ambiente` diz de qual IA vem a chamada (ADR-0073): a entrada é traduzida para o vocabulário da guarda e, na saída,
  * Copilot e Cursor recebem também a decisão em JSON. Ambiente ausente = Claude Code.
  */
 export async function executarGuarda(
@@ -104,38 +104,49 @@ async function decidirGuarda(ctx: Contexto, entrada: string, ambiente: AmbienteD
   } catch {
     return barra('ezproof guard: entrada que não é JSON; barrado (falha fechada).');
   }
-  const traduzida = traduzirChamada(ambiente, corpo);
-  const ferramenta = traduzida.tool_name;
-  if (typeof ferramenta !== 'string' || ferramenta.length === 0) {
-    return barra('ezproof guard: a chamada não diz qual ferramenta é; barrado (falha fechada).');
-  }
-  // Falha fechada: a ferramenta precisa trazer o campo que a policy confere; entrada torta não passa por "não casou".
-  const bruta = traduzida.tool_input;
-  const campo = campoPrincipalDe(ferramenta);
-  const ti = objeto(bruta);
-  const torta =
-    (campo !== undefined && typeof ti[campo] !== 'string') ||
-    (campo === undefined &&
-      bruta !== undefined &&
-      (typeof bruta !== 'object' || bruta === null || Array.isArray(bruta))) ||
-    ((ferramenta === 'Grep' || ferramenta === 'Glob') && ti.path !== undefined && typeof ti.path !== 'string');
-  if (torta) {
-    const aviso = await registrarRecusa(ctx, 'hook', ferramenta, 'deny', [{ id: 'entrada-invalida' }], ambiente);
-    return barra(
-      `ezproof guard: a chamada de ${escaparInvisiveis(ferramenta)} não traz a entrada esperada; barrado (falha fechada).`,
-      ...(aviso ? [aviso] : []),
-    );
+  const chamadas = traduzirChamada(ambiente, corpo);
+  // Falha fechada: cada chamada precisa trazer o campo que a policy confere; entrada torta não passa por "não casou".
+  for (const t of chamadas) {
+    const ferramenta = t.tool_name;
+    if (typeof ferramenta !== 'string' || ferramenta.length === 0) {
+      return barra('ezproof guard: a chamada não diz qual ferramenta é; barrado (falha fechada).');
+    }
+    const bruta = t.tool_input;
+    const campo = campoPrincipalDe(ferramenta);
+    const ti = objeto(bruta);
+    const torta =
+      (campo !== undefined && typeof ti[campo] !== 'string') ||
+      (campo === undefined &&
+        bruta !== undefined &&
+        (typeof bruta !== 'object' || bruta === null || Array.isArray(bruta))) ||
+      ((ferramenta === 'Grep' || ferramenta === 'Glob') && ti.path !== undefined && typeof ti.path !== 'string');
+    if (torta) {
+      const aviso = await registrarRecusa(ctx, 'hook', ferramenta, 'deny', [{ id: 'entrada-invalida' }], ambiente);
+      return barra(
+        `ezproof guard: a chamada de ${escaparInvisiveis(ferramenta)} não traz a entrada esperada; barrado (falha fechada).`,
+        ...(aviso ? [aviso] : []),
+      );
+    }
   }
   const lida = await lerPolicyDeFerramentas(ctx);
   if ('erro' in lida) {
-    const aviso = await registrarRecusa(ctx, 'hook', ferramenta, 'deny', [{ id: 'policy-invalida' }], ambiente);
+    const nome = typeof chamadas[0]?.tool_name === 'string' ? chamadas[0].tool_name : 'invalid-name';
+    const aviso = await registrarRecusa(ctx, 'hook', nome, 'deny', [{ id: 'policy-invalida' }], ambiente);
     return barra(...lida.erro, ...(aviso ? [aviso] : []));
   }
-  const cwd = typeof traduzida.cwd === 'string' && traduzida.cwd !== '' ? traduzida.cwd : undefined;
-  const d = decidirFerramentaNativa(lida.policy, ferramenta, ti, ctx.arquivos.raiz, cwd);
-  if (d.efeito === 'allow') return { code: 0, output: [], erros: [] };
-  const msg = mensagemDeRecusa(ferramenta, d);
-  if (d.efeito === 'warn') return { code: 0, output: [], erros: [`aviso: ${msg}`] };
-  const aviso = await registrarRecusa(ctx, 'hook', ferramenta, d.efeito, d.regras, ambiente);
-  return barra(msg, ...(aviso ? [aviso] : []));
+  const avisos: string[] = [];
+  for (const t of chamadas) {
+    const ferramenta = t.tool_name as string;
+    const cwd = typeof t.cwd === 'string' && t.cwd !== '' ? t.cwd : undefined;
+    const d = decidirFerramentaNativa(lida.policy, ferramenta, objeto(t.tool_input), ctx.arquivos.raiz, cwd);
+    if (d.efeito === 'allow') continue;
+    const msg = mensagemDeRecusa(ferramenta, d);
+    if (d.efeito === 'warn') {
+      avisos.push(`aviso: ${msg}`);
+      continue;
+    }
+    const aviso = await registrarRecusa(ctx, 'hook', ferramenta, d.efeito, d.regras, ambiente);
+    return barra(msg, ...(aviso ? [aviso] : []));
+  }
+  return { code: 0, output: [], erros: avisos };
 }

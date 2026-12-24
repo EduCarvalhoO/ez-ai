@@ -84,11 +84,11 @@ export const EVENTOS_DE_HOOK = ['before-tool', 'after-tool', 'prompt-submit', 's
 export const AMBIENTES = ['claude-code', 'copilot', 'agents-md', 'gemini-cli', 'cursor'] as const;
 /**
  * Nomes que apontam para um ambiente existente (ADR-0055): Codex e Cursor leem o AGENTS.md, então `--environments
- * codex` e `--environments cursor` ligam `agents-md`.
+ * codex` liga `agents-md`; `cursor` liga `agents-md` e `cursor` (guarda de ferramentas).
  */
 export const APELIDOS_DE_AMBIENTE: Readonly<Record<string, readonly (typeof AMBIENTES)[number][]>> = {
   codex: ['agents-md'],
-  // O Cursor lê o AGENTS.md e tem guarda própria (ADR-0072): liga os dois.
+  // O Cursor lê o AGENTS.md e tem guarda própria (ADR-0073): liga os dois.
   cursor: ['agents-md', 'cursor'],
   gemini: ['gemini-cli'],
 };

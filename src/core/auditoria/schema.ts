@@ -193,7 +193,7 @@ const DADOS: Record<(typeof TIPOS_DE_EVENTO)[number], object> = {
     required: ['origin', 'tool', 'effect', 'rules'],
     properties: {
       origin: { enum: ['hook', 'mcp'] },
-      /** Qual IA fez a chamada (ADR-0072); ausente nos eventos antigos, que são do Claude Code. */
+      /** Qual IA fez a chamada (ADR-0073); ausente nos eventos antigos, que são do Claude Code. */
       environment: { enum: ['claude-code', 'copilot', 'cursor', 'gemini-cli'] },
       tool: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,64}$' },
       effect: { enum: ['require-approval', 'deny'] },

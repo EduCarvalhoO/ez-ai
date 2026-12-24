@@ -52,7 +52,7 @@ export const ARQUIVOS_PROTEGIDOS = [
   '.claude/settings.json',
   '.claude/settings.local.json',
   'node_modules/ezproof/*',
-  // Guarda das outras IAs (ADR-0072): o lançador e os arquivos de hook do Copilot, do Cursor e do Gemini CLI.
+  // Guarda das outras IAs (ADR-0073): o lançador e os arquivos de hook do Copilot, do Cursor e do Gemini CLI.
   '.harness/guard.cjs',
   '.github/hooks/*.json',
   '.cursor/hooks.json',
@@ -125,8 +125,6 @@ const TRECHOS_PROTEGIDOS = [
   'mcp-policy.json',
   'node_modules/ezproof',
   'guard.cjs',
-  '.cursor',
-  '.gemini',
   '.github/hooks',
   'node_modules/@ezproof',
 ] as const;
@@ -201,10 +199,19 @@ function soLeitura(sub: string): boolean {
   return SO_LEITURA.has(nome);
 }
 
+/**
+ * `.cursor` e `.gemini` só contam como alvo quando são a pasta inteira (`rm -rf .cursor`) ou os arquivos do hook
+ * (`.cursor/hooks.json`, `.gemini/settings.json`), com limite de caminho antes: `conn.cursor()`, `db.cursor.ts` e
+ * `mkdir .cursor/rules` seguem livres.
+ */
+const PASTA_DE_IA = /(?:^|[\s'"=/\\])\.(?:cursor|gemini)(?=$|[\s'"]|[/\\](?:hooks|settings))/u;
+
 /** O comando mexe em arquivo ou pasta de governança de forma que não é só ler? */
 function escreveNaGovernanca(comando: string): boolean {
   return formasDoComando(comando).some((f) =>
-    subcomandos(f.toLowerCase()).some((s) => TRECHOS_PROTEGIDOS.some((t) => s.includes(t)) && !soLeitura(s)),
+    subcomandos(f.toLowerCase()).some(
+      (s) => (TRECHOS_PROTEGIDOS.some((t) => s.includes(t)) || PASTA_DE_IA.test(s)) && !soLeitura(s),
+    ),
   );
 }
 

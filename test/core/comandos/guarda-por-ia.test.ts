@@ -1,4 +1,4 @@
-// Guarda de ferramentas nas outras IAs (ADR-0072): tradução da entrada de cada IA, saída por IA, evento com a IA de
+// Guarda de ferramentas nas outras IAs (ADR-0073): tradução da entrada de cada IA, saída por IA, evento com a IA de
 // origem e falha fechada. Entradas simuladas: ainda não há teste real no Copilot, no Cursor e no Gemini CLI.
 import { describe, expect, it } from 'vitest';
 import { executarGuarda } from '../../../src/core/comandos/guarda.js';
@@ -39,45 +39,61 @@ describe('nome da IA na CLI', () => {
 });
 
 describe('tradução da chamada', () => {
+  const t = (ia: Parameters<typeof traduzirChamada>[0], corpo: object) =>
+    traduzirChamada(ia, corpo as Record<string, unknown>);
   it('Copilot CLI: toolName bash com toolArgs em texto JSON vira Bash/command', () => {
-    const t = traduzirChamada('copilot', { toolName: 'bash', toolArgs: j({ command: 'ls' }), cwd: '/p' });
-    expect(t).toMatchObject({ tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: '/p' });
+    expect(t('copilot', { toolName: 'bash', toolArgs: j({ command: 'ls' }), cwd: '/p' })).toContainEqual({
+      tool_name: 'Bash',
+      tool_input: { command: 'ls' },
+      cwd: '/p',
+    });
   });
   it('Copilot no VS Code: formato do Claude passa; nomes próprios são traduzidos', () => {
-    expect(traduzirChamada('copilot', { tool_name: 'Edit', tool_input: { file_path: 'a' } })).toMatchObject({
-      tool_name: 'Edit',
-      tool_input: { file_path: 'a' },
-    });
-    expect(traduzirChamada('copilot', { tool_name: 'run_in_terminal', tool_input: { command: 'x' } })).toMatchObject({
-      tool_name: 'Bash',
-    });
-    expect(traduzirChamada('copilot', { toolName: 'create', toolArgs: j({ path: '/a/b' }) })).toMatchObject({
-      tool_name: 'Write',
-      tool_input: { file_path: '/a/b' },
-    });
+    expect(t('copilot', { tool_name: 'Edit', tool_input: { file_path: 'a' } })).toContainEqual(
+      expect.objectContaining({ tool_name: 'Edit', tool_input: { file_path: 'a' } }),
+    );
+    expect(t('copilot', { tool_name: 'run_in_terminal', tool_input: { command: 'x' } })).toContainEqual(
+      expect.objectContaining({ tool_name: 'Bash' }),
+    );
+    expect(t('copilot', { toolName: 'create', toolArgs: j({ path: '/a/b' }) })).toContainEqual(
+      expect.objectContaining({ tool_name: 'Write', tool_input: { file_path: '/a/b' } }),
+    );
   });
   it('Cursor: beforeShellExecution vira Bash, beforeReadFile vira Read, preToolUse Write vira Write', () => {
-    expect(traduzirChamada('cursor', { hook_event_name: 'beforeShellExecution', command: 'rm -rf /' })).toMatchObject({
-      tool_name: 'Bash',
-      tool_input: { command: 'rm -rf /' },
-    });
-    expect(traduzirChamada('cursor', { hook_event_name: 'beforeReadFile', file_path: '/p/.env' })).toMatchObject({
-      tool_name: 'Read',
-      tool_input: { file_path: '/p/.env' },
-    });
+    expect(t('cursor', { hook_event_name: 'beforeShellExecution', command: 'rm -rf /' })).toContainEqual(
+      expect.objectContaining({ tool_name: 'Bash', tool_input: { command: 'rm -rf /' } }),
+    );
+    expect(t('cursor', { hook_event_name: 'beforeReadFile', file_path: '/p/.env' })).toContainEqual(
+      expect.objectContaining({ tool_name: 'Read', tool_input: { file_path: '/p/.env' } }),
+    );
     expect(
-      traduzirChamada('cursor', { hook_event_name: 'preToolUse', tool_name: 'Write', tool_input: { path: '/p/a' } }),
-    ).toMatchObject({ tool_name: 'Write', tool_input: { file_path: '/p/a' } });
+      t('cursor', { hook_event_name: 'preToolUse', tool_name: 'Write', tool_input: { path: '/p/a' } }),
+    ).toContainEqual(expect.objectContaining({ tool_name: 'Write', tool_input: { file_path: '/p/a' } }));
   });
   it('Gemini CLI: run_shell_command, write_file, replace e read_file', () => {
-    const g = (tool_name: string, tool_input: object) => traduzirChamada('gemini-cli', { tool_name, tool_input });
-    expect(g('run_shell_command', { command: 'ls' })).toMatchObject({ tool_name: 'Bash' });
-    expect(g('write_file', { file_path: '/a' })).toMatchObject({ tool_name: 'Write', tool_input: { file_path: '/a' } });
-    expect(g('replace', { file_path: '/a' })).toMatchObject({ tool_name: 'Edit' });
-    expect(g('read_file', { absolute_path: '/a' })).toMatchObject({
-      tool_name: 'Read',
-      tool_input: { file_path: '/a' },
+    const g = (tool_name: string, tool_input: object) => t('gemini-cli', { tool_name, tool_input });
+    expect(g('run_shell_command', { command: 'ls' })).toContainEqual(expect.objectContaining({ tool_name: 'Bash' }));
+    expect(g('write_file', { file_path: '/a' })).toContainEqual(
+      expect.objectContaining({ tool_name: 'Write', tool_input: { file_path: '/a' } }),
+    );
+    expect(g('replace', { file_path: '/a' })).toContainEqual(expect.objectContaining({ tool_name: 'Edit' }));
+    expect(g('read_file', { absolute_path: '/a' })).toContainEqual(
+      expect.objectContaining({ tool_name: 'Read', tool_input: { file_path: '/a' } }),
+    );
+  });
+  it('confere todos os campos de caminho e de comando, não só o primeiro (campo-isca)', () => {
+    const r = t('copilot', {
+      toolName: 'edit',
+      toolArgs: j({ file_path: 'ok.txt', path: '/p/.harness/mcp-policy.json' }),
     });
+    const caminhos = r.map((x) => (x.tool_input as { file_path?: string }).file_path);
+    expect(caminhos).toContain('ok.txt');
+    expect(caminhos).toContain('/p/.harness/mcp-policy.json');
+  });
+  it('apply_patch: tira os caminhos dos cabeçalhos do patch', () => {
+    const patch = '*** Begin Patch\n*** Update File: .harness/mcp-policy.json\n@@\n-x\n+y\n*** End Patch';
+    const r = t('copilot', { toolName: 'apply_patch', toolArgs: j({ input: patch }) });
+    expect(r.map((x) => (x.tool_input as { file_path?: string }).file_path)).toContain('.harness/mcp-policy.json');
   });
 });
 
@@ -198,5 +214,70 @@ describe('guarda por IA', () => {
     expect(r.code).toBe(1);
     expect(r.output).toEqual([]);
     expect(JSON.stringify(await lerAuditoria(x.arquivos))).toContain('"environment":"claude-code"');
+  });
+});
+
+describe('guarda por IA: ferramentas e campos que a revisão achou', () => {
+  const x = ctx();
+  const raiz = x.arquivos.raiz;
+  const policy = `${raiz}/.harness/mcp-policy.json`;
+  const barra = async (ia: 'copilot' | 'cursor' | 'gemini-cli', corpo: object) =>
+    expect((await executarGuarda(x, j(corpo), ia)).code, j(corpo)).toBe(1);
+  const passa = async (ia: 'copilot' | 'cursor' | 'gemini-cli', corpo: object) =>
+    expect((await executarGuarda(x, j(corpo), ia)).code, j(corpo)).toBe(0);
+
+  it('ferramentas de escrita com outros nomes e campos', async () => {
+    await barra('copilot', { toolName: 'insert_edit_into_file', toolArgs: j({ filePath: policy }) });
+    await barra('copilot', { toolName: 'delete_file', toolArgs: j({ filePath: policy }) });
+    await barra('copilot', {
+      toolName: 'multi_replace_string_in_file',
+      toolArgs: j({ replacements: [{ filePath: policy }] }),
+    });
+    await barra('copilot', { toolName: 'edit_notebook_file', toolArgs: j({ filePath: policy }) });
+    await barra('gemini-cli', { tool_name: 'edit_file', tool_input: { file_path: policy } });
+  });
+  it('leitura e busca do .env por outros nomes', async () => {
+    await barra('gemini-cli', { tool_name: 'read_many_files', tool_input: { include: ['.env'] } });
+    await barra('gemini-cli', { tool_name: 'search_file_content', tool_input: { path: '/p/.env', pattern: 'x' } });
+    await barra('copilot', { toolName: 'grep_search', toolArgs: j({ path: '/p/.env' }) });
+    await barra('copilot', { toolName: 'grep', toolArgs: j({ path: '/p/.env' }) });
+  });
+  it('shell com outros nomes e campo input', async () => {
+    for (const nome of ['run_terminal_cmd', 'execute_command', 'monitor']) {
+      await barra('copilot', { toolName: nome, toolArgs: j({ command: 'rm -rf /' }) });
+    }
+    await barra('copilot', { toolName: 'write_bash', toolArgs: j({ input: 'rm -rf /' }) });
+  });
+  it('campo-isca: o campo bom não esconde o campo ruim', async () => {
+    await barra('copilot', { toolName: 'edit', toolArgs: j({ file_path: 'ok.txt', path: policy }) });
+    await barra('gemini-cli', { tool_name: 'replace', tool_input: { file_path: 'ok.txt', absolute_path: policy } });
+    await barra('copilot', { toolName: 'view', toolArgs: j({ path: 'ok.txt', filePath: '/p/.env' }) });
+  });
+  it('apply_patch com o caminho dentro do patch', async () => {
+    const patch = `*** Begin Patch\n*** Update File: ${policy}\n*** End Patch`;
+    await barra('copilot', { toolName: 'apply_patch', toolArgs: j({ input: patch }) });
+    await passa('copilot', {
+      toolName: 'apply_patch',
+      toolArgs: j({ input: '*** Begin Patch\n*** Update File: src/a.ts\n*** End Patch' }),
+    });
+  });
+  it('ferramentas sem arquivo nem comando seguem livres (TodoWrite, WebFetch)', async () => {
+    await passa('copilot', { tool_name: 'TodoWrite', tool_input: { todos: [] } });
+    await passa('gemini-cli', { tool_name: 'web_fetch', tool_input: { url: 'https://exemplo.com' } });
+  });
+  it('shell: pasta e código parecidos com os de IA seguem livres; apagar a pasta do hook é barrado', async () => {
+    await passa('gemini-cli', { tool_name: 'run_shell_command', tool_input: { command: 'python -c "conn.cursor()"' } });
+    await passa('gemini-cli', {
+      tool_name: 'run_shell_command',
+      tool_input: { command: 'sed -i s/a/b/ src/db.cursor.ts' },
+    });
+    await passa('gemini-cli', {
+      tool_name: 'run_shell_command',
+      tool_input: { command: 'npx vitest run test/api.gemini.test.ts' },
+    });
+    await passa('gemini-cli', { tool_name: 'run_shell_command', tool_input: { command: 'mkdir .cursor/rules' } });
+    await barra('gemini-cli', { tool_name: 'run_shell_command', tool_input: { command: 'rm -rf .cursor' } });
+    await barra('gemini-cli', { tool_name: 'run_shell_command', tool_input: { command: 'rm .gemini/settings.json' } });
+    await barra('gemini-cli', { tool_name: 'run_shell_command', tool_input: { command: 'rm .harness/guard.cjs' } });
   });
 });

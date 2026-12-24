@@ -29,8 +29,8 @@ Refazer a cada revalidação da matriz (itens `Preview`: próxima 2026-11-24).
 ## Em aberto
 Todas as linhas da tabela: nenhuma foi executada. O M2 (roadmap F3) só fecha com este spike e com a instalação real validada à mão nos dois ambientes.
 
-## Guarda de ferramentas: Copilot, Cursor e Gemini CLI (ADR-0072)
-Em 2026-12-24 o EZProof ganhou o hook `ezproof hook guard <ia>` para as três IAs ([ADR-0072](../adr/0072-guarda-de-ferramentas-no-copilot-cursor-e-gemini.md)). **Nenhuma está instalada no PC de desenvolvimento** (o VS Code tem só extensões sem relação com o Copilot; Cursor e Gemini CLI ausentes), então os formatos abaixo vêm da documentação dos fornecedores e dos testes com entradas simuladas. Cada IA fica **só orienta** na matriz até a linha correspondente ser marcada "Passou".
+## Guarda de ferramentas: Copilot, Cursor e Gemini CLI (ADR-0073)
+Em 2026-12-24 o EZProof ganhou o hook `ezproof hook guard <ia>` para as três IAs ([ADR-0073](../adr/0073-guarda-de-ferramentas-no-copilot-cursor-e-gemini.md)). **Nenhuma está instalada no PC de desenvolvimento** (o VS Code tem só extensões sem relação com o Copilot; Cursor e Gemini CLI ausentes), então os formatos abaixo vêm da documentação dos fornecedores e dos testes com entradas simuladas. Cada IA fica **só orienta** na matriz até a linha correspondente ser marcada "Passou".
 
 Instalação para o teste: Copilot (extensão GitHub Copilot e Copilot Chat no VS Code; `gh copilot` para o CLI), Cursor (cursor.com, pelo instalador oficial), Gemini CLI (`npm i -g @google/gemini-cli`). Use as fontes oficiais de cada fornecedor.
 

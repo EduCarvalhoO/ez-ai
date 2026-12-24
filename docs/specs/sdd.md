@@ -66,7 +66,7 @@ Determinístico, sem modelo de IA. Confere caminhos e citações, não o mérito
 `ezproof workflow clarify <item> --domain` (`ez_clarificar` com `domain: true`) acrescenta até 12 perguntas de negócio (`D1`, `D2`...) pelos assuntos que a spec toca (permissão, dinheiro, tempo, arquivo, remoção, notificação, lista, integração, dado pessoal) e uma pergunta estrutural quando falta seção de regras de negócio ou casos de borda. São opcionais: não entram na nota, no veredito nem no código de saída.
 
 ### Ambientes (ADR-0055)
-`--environments codex` e `--environments cursor` ligam `agents-md` (os dois leem o `AGENTS.md`); `gemini-cli` projeta as instruções em blocos do `GEMINI.md`. Só instruções têm equivalente; a [matriz pública](../matriz-publica.md) marca que não bloqueiam.
+`--environments codex` liga `agents-md` e `--environments cursor` liga `agents-md` e `cursor` (os dois leem o `AGENTS.md`; o `cursor` instala também a guarda de ferramentas, ADR-0073); `gemini-cli` projeta as instruções em blocos do `GEMINI.md`. Só instruções têm equivalente; a [matriz pública](../matriz-publica.md) marca que não bloqueiam.
 
 ### Commits coautorados
 Todo commit feito com LLM termina com `Co-Authored-By: <modelo> <email>`. `scripts/validar-commits.mjs` avisa a falta (hook `commit-msg`) e recusa com `--exigir-coautor`.

@@ -1,4 +1,4 @@
-// Guarda de ferramentas nas outras IAs (ADR-0072): instala o lançador `.harness/guard.cjs` e o arquivo de hook de cada
+// Guarda de ferramentas nas outras IAs (ADR-0073): instala o lançador `.harness/guard.cjs` e o arquivo de hook de cada
 // IA ligada na configuração (Copilot, Cursor, Gemini CLI), todos chamando `ezproof hook guard <ia>`. O Claude Code
 // segue em arranque-do-projeto.ts (ADR-0062). Falha fechada: o lançador sai com 2 em qualquer erro, e o Cursor ganha
 // `failClosed`. O Gemini CLI falha aberto em erro do processo (limite da própria ferramenta, dito na matriz).
@@ -10,6 +10,9 @@ const ARQUIVO_DO_COPILOT = '.github/hooks/ezproof.json';
 const ARQUIVO_DO_CURSOR = '.cursor/hooks.json';
 const ARQUIVO_DO_GEMINI = '.gemini/settings.json';
 
+/** Arquivos de hook que o ezproof grava ou mescla nas outras IAs (o uninstall guarda cópia deles). */
+export const ARQUIVOS_DA_GUARDA_DE_OUTRAS_IAS = [ARQUIVO_DO_COPILOT, ARQUIVO_DO_CURSOR, ARQUIVO_DO_GEMINI] as const;
+
 const comandoDe = (ia: string): string => `node ${LANCADOR_DA_GUARDA} ${ia}`;
 
 /**
@@ -19,7 +22,7 @@ const comandoDe = (ia: string): string => `node ${LANCADOR_DA_GUARDA} ${ia}`;
  */
 export function textoDoLancador(): string {
   return [
-    `/*${MARCA}: gerado pelo ezproof (ADR-0072); não edite à mão*/`,
+    `/*${MARCA}: gerado pelo ezproof (ADR-0073); não edite à mão*/`,
     "'use strict';",
     "const{spawnSync}=require('node:child_process'),{existsSync}=require('node:fs'),{delimiter,isAbsolute,join,resolve}=require('node:path');",
     "const ia=process.argv[2]||'',r=resolve(__dirname,'..'),rel=join('node_modules','ezproof','dist','cli','index.js'),c=[join(r,rel)];",
@@ -74,6 +77,8 @@ function itemDoCursor(matcher: string | undefined): Json {
 export function comGuardaDoCursor(atual: string | undefined): { texto: string; mudou: boolean } | { erro: string } {
   const l = lerObjeto(atual, ARQUIVO_DO_CURSOR);
   if ('erro' in l) return l;
+  if (l.obj.hooks !== undefined && !ehObjeto(l.obj.hooks))
+    return { erro: `${ARQUIVO_DO_CURSOR}: "hooks" precisa ser um objeto` };
   const hooks: Json = ehObjeto(l.obj.hooks) ? { ...l.obj.hooks } : {};
   let mudou = false;
   for (const { evento, matcher } of EVENTOS_DO_CURSOR) {
@@ -98,20 +103,32 @@ const GRUPO_DO_GEMINI = {
   hooks: [{ name: MARCA, type: 'command', command: comandoDe('gemini'), timeout: 30000 }],
 };
 
+const temNosso = (g: unknown): boolean => ehObjeto(g) && Array.isArray(g.hooks) && g.hooks.some(ehNosso);
+/** Tira as entradas nossas de cada grupo; o grupo que ficar vazio some, o que tem hook de outro dono continua. */
+function semNosso(grupos: readonly unknown[]): unknown[] {
+  return grupos.flatMap((g) => {
+    if (!temNosso(g)) return [g];
+    const restantes = ((g as Json).hooks as unknown[]).filter((h) => !ehNosso(h));
+    return restantes.length > 0 ? [{ ...(g as Json), hooks: restantes }] : [];
+  });
+}
+
 /** Mescla o hook BeforeTool no `.gemini/settings.json` (o resto da configuração do Gemini fica). */
 export function comGuardaDoGemini(atual: string | undefined): { texto: string; mudou: boolean } | { erro: string } {
   const l = lerObjeto(atual, ARQUIVO_DO_GEMINI);
   if ('erro' in l) return l;
+  if (l.obj.hooks !== undefined && !ehObjeto(l.obj.hooks))
+    return { erro: `${ARQUIVO_DO_GEMINI}: "hooks" precisa ser um objeto` };
   const hooks: Json = ehObjeto(l.obj.hooks) ? { ...l.obj.hooks } : {};
   const bruto = hooks.BeforeTool;
   if (bruto !== undefined && !Array.isArray(bruto))
     return { erro: `${ARQUIVO_DO_GEMINI}: "hooks.BeforeTool" precisa ser uma lista` };
   const grupos = (bruto ?? []) as unknown[];
-  const temNosso = (g: unknown): boolean => ehObjeto(g) && Array.isArray(g.hooks) && g.hooks.some(ehNosso);
   const nossos = grupos.filter(temNosso);
   if (nossos.length === 1 && JSON.stringify(nossos[0]) === JSON.stringify(GRUPO_DO_GEMINI))
     return { texto: atual ?? '', mudou: false };
-  hooks.BeforeTool = [GRUPO_DO_GEMINI, ...grupos.filter((g) => !temNosso(g))];
+  // Hook de outro dono no mesmo grupo do nosso fica: só as nossas entradas saem do grupo.
+  hooks.BeforeTool = [GRUPO_DO_GEMINI, ...semNosso(grupos)];
   return { texto: gravar({ ...l.obj, hooks }), mudou: true };
 }
 
@@ -119,7 +136,8 @@ export function comGuardaDoGemini(atual: string | undefined): { texto: string; m
 export function semGuardaDoCursor(atual: string): { texto: string; mudou: boolean } | { erro: string } {
   const l = lerObjeto(atual, ARQUIVO_DO_CURSOR);
   if ('erro' in l) return l;
-  if (!ehObjeto(l.obj.hooks)) return { texto: atual, mudou: false };
+  if (l.obj.hooks === undefined) return { texto: atual, mudou: false };
+  if (!ehObjeto(l.obj.hooks)) return { erro: `${ARQUIVO_DO_CURSOR}: "hooks" precisa ser um objeto` };
   const hooks: Json = { ...l.obj.hooks };
   let mudou = false;
   for (const [evento, lista] of Object.entries(hooks)) {
@@ -138,10 +156,12 @@ export function semGuardaDoCursor(atual: string): { texto: string; mudou: boolea
 export function semGuardaDoGemini(atual: string): { texto: string; mudou: boolean } | { erro: string } {
   const l = lerObjeto(atual, ARQUIVO_DO_GEMINI);
   if ('erro' in l) return l;
-  if (!ehObjeto(l.obj.hooks) || !Array.isArray(l.obj.hooks.BeforeTool)) return { texto: atual, mudou: false };
+  if (l.obj.hooks === undefined) return { texto: atual, mudou: false };
+  if (!ehObjeto(l.obj.hooks)) return { erro: `${ARQUIVO_DO_GEMINI}: "hooks" precisa ser um objeto` };
+  if (!Array.isArray(l.obj.hooks.BeforeTool)) return { texto: atual, mudou: false };
   const grupos = l.obj.hooks.BeforeTool as unknown[];
-  const resto = grupos.filter((g) => !(ehObjeto(g) && Array.isArray(g.hooks) && g.hooks.some(ehNosso)));
-  if (resto.length === grupos.length) return { texto: atual, mudou: false };
+  if (!grupos.some(temNosso)) return { texto: atual, mudou: false };
+  const resto = semNosso(grupos);
   const hooks: Json = { ...l.obj.hooks };
   if (resto.length > 0) hooks.BeforeTool = resto;
   else delete hooks.BeforeTool;
@@ -153,6 +173,8 @@ const IAS: readonly {
   ambiente: string;
   arquivo: string;
   mescla: (a: string | undefined) => { texto: string; mudou: boolean } | { erro: string };
+  /** Tira a guarda; texto vazio = o arquivo era só nosso e pode ser apagado. */
+  tira: (a: string) => { texto: string; mudou: boolean } | { erro: string };
 }[] = [
   {
     ambiente: 'copilot',
@@ -161,9 +183,10 @@ const IAS: readonly {
       const texto = hookDoCopilot();
       return { texto, mudou: a !== texto };
     },
+    tira: (a) => (a.includes(LANCADOR_DA_GUARDA) ? { texto: '', mudou: true } : { texto: a, mudou: false }),
   },
-  { ambiente: 'cursor', arquivo: ARQUIVO_DO_CURSOR, mescla: comGuardaDoCursor },
-  { ambiente: 'gemini-cli', arquivo: ARQUIVO_DO_GEMINI, mescla: comGuardaDoGemini },
+  { ambiente: 'cursor', arquivo: ARQUIVO_DO_CURSOR, mescla: comGuardaDoCursor, tira: semGuardaDoCursor },
+  { ambiente: 'gemini-cli', arquivo: ARQUIVO_DO_GEMINI, mescla: comGuardaDoGemini, tira: semGuardaDoGemini },
 ];
 
 /**
@@ -176,13 +199,34 @@ export async function manterGuardaDeOutrasIAs(
 ): Promise<string[]> {
   const config = await carregarConfiguracao(ctx.arquivos);
   if (!config.ok) return [];
-  const ligadas = IAS.filter(
-    (i) =>
-      config.valor.environments.includes(i.ambiente as never) &&
-      (ctx.adapters ?? []).some((a) => a.environment === i.ambiente),
-  );
-  if (ligadas.length === 0) return [];
   const saida: string[] = [];
+  const estaLigada = (i: (typeof IAS)[number]): boolean =>
+    config.valor.environments.includes(i.ambiente as never) &&
+    (ctx.adapters ?? []).some((a) => a.environment === i.ambiente);
+  const ligadas = IAS.filter(estaLigada);
+  // IA tirada de `environments`: o hook dela sai (senão ficaria apontando para um lançador que pode sumir).
+  for (const i of IAS.filter((x) => !estaLigada(x))) {
+    const antes = await lerSeExiste(ctx.arquivos, i.arquivo);
+    if (antes === undefined) continue;
+    const r = i.tira(antes);
+    if ('erro' in r) {
+      saida.push(`aviso: ${r.erro}`);
+      continue;
+    }
+    if (!r.mudou) continue;
+    if (opcoes.dryRun !== true) {
+      if (r.texto === '') await ctx.arquivos.remover(i.arquivo);
+      else await ctx.arquivos.gravar(i.arquivo, r.texto);
+    }
+    saida.push(`${i.arquivo}: guarda do ezproof tirada (o ambiente ${i.ambiente} não está mais ligado)`);
+  }
+  if (ligadas.length === 0) {
+    if ((await lerSeExiste(ctx.arquivos, LANCADOR_DA_GUARDA)) !== undefined && opcoes.dryRun !== true) {
+      await ctx.arquivos.remover(LANCADOR_DA_GUARDA);
+      saida.push(`${LANCADOR_DA_GUARDA} apagado (nenhuma IA com guarda está ligada)`);
+    }
+    return saida;
+  }
   const lancador = textoDoLancador();
   if ((await lerSeExiste(ctx.arquivos, LANCADOR_DA_GUARDA)) !== lancador) {
     if (opcoes.dryRun !== true) await ctx.arquivos.gravar(LANCADOR_DA_GUARDA, lancador);
@@ -220,7 +264,7 @@ export async function tirarGuardaDeOutrasIAs(ctx: Contexto, dryRun: boolean): Pr
     saida.push(`Guarda do ezproof tirada de ${arquivo}.`);
   };
   const copilot = await lerSeExiste(ctx.arquivos, ARQUIVO_DO_COPILOT);
-  if (copilot !== undefined && copilot === hookDoCopilot()) {
+  if (copilot !== undefined && copilot.includes(LANCADOR_DA_GUARDA)) {
     if (!dryRun) await ctx.arquivos.remover(ARQUIVO_DO_COPILOT);
     saida.push(`${ARQUIVO_DO_COPILOT} apagado.`);
   }

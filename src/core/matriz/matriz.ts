@@ -26,7 +26,7 @@ export const PROVA_MANUAL: Readonly<Record<string, 'pendente' | 'feita'>> = {
 };
 
 /**
- * Guarda de ferramentas nativas (`ezproof hook guard`, ADR-0062 e ADR-0072) por IA. O nível só sobe para "bloqueia"
+ * Guarda de ferramentas nativas (`ezproof hook guard`, ADR-0062 e ADR-0073) por IA. O nível só sobe para "bloqueia"
  * depois do teste real da IA (spike); até lá, nas IAs sem teste, o hook existe mas a promessa é só "orienta".
  */
 export interface LinhaDaGuarda {
@@ -185,7 +185,7 @@ export function gerarMatrizPublica(adapters: readonly Adapter[]): string {
     '',
     '## 2.1. Guarda de ferramentas nativas (comandos, leitura e edição de arquivos) por IA',
     '',
-    'Cada recusa vira o evento `tool-denied` no log encadeado, com a IA de origem e sem o valor dos parâmetros ([ADR-0072](adr/0072-guarda-de-ferramentas-no-copilot-cursor-e-gemini.md)).',
+    'Cada recusa vira o evento `tool-denied` no log encadeado, com a IA de origem e sem o valor dos parâmetros ([ADR-0073](adr/0073-guarda-de-ferramentas-no-copilot-cursor-e-gemini.md)).',
     '',
     '| IA | Nível | Como | Limites |',
     '|---|---|---|---|',

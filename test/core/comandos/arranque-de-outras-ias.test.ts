@@ -1,4 +1,4 @@
-// Instalação da guarda nas outras IAs (ADR-0072): arquivos de hook por IA, idempotência, preservação do que é de
+// Instalação da guarda nas outras IAs (ADR-0073): arquivos de hook por IA, idempotência, preservação do que é de
 // outros donos, uninstall e o lançador de verdade (sai com 2 em qualquer falha).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -154,5 +154,55 @@ describe('lançador (processo de verdade)', () => {
     expect(JSON.parse(ok.stdout)).toEqual(['hook', 'guard', 'copilot', '--project', dir]);
     expect(rodar('{}', 'falha').status).toBe(2);
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('correções da revisão (ADR-0073)', () => {
+  it('Gemini: hook de outro dono no mesmo grupo do nosso fica, na instalação e na saída', () => {
+    const terceiro = { type: 'command', command: 'meu-hook' };
+    const gem = JSON.stringify({
+      hooks: {
+        BeforeTool: [
+          { matcher: '.*', hooks: [terceiro, { type: 'command', command: 'node .harness/guard.cjs gemini' }] },
+        ],
+      },
+    });
+    const g = comGuardaDoGemini(gem);
+    if ('erro' in g) throw new Error(g.erro);
+    expect(g.texto).toContain('meu-hook');
+    expect(JSON.parse(g.texto).hooks.BeforeTool).toHaveLength(2);
+    const v = semGuardaDoGemini(g.texto);
+    if ('erro' in v) throw new Error(v.erro);
+    expect(JSON.parse(v.texto).hooks.BeforeTool).toEqual([{ matcher: '.*', hooks: [terceiro] }]);
+  });
+
+  it('"hooks" de forma errada é recusado, não sobrescrito', () => {
+    for (const ruim of [JSON.stringify({ hooks: ['TERCEIRO'] }), JSON.stringify({ hooks: 'x' })]) {
+      expect('erro' in comGuardaDoCursor(ruim)).toBe(true);
+      expect('erro' in comGuardaDoGemini(ruim)).toBe(true);
+      expect('erro' in semGuardaDoCursor(ruim)).toBe(true);
+      expect('erro' in semGuardaDoGemini(ruim)).toBe(true);
+    }
+  });
+
+  it('IA tirada de environments perde o hook; sem nenhuma IA o lançador também sai', async () => {
+    const ctx = await projeto(['copilot', 'cursor']);
+    await manterArranque(ctx);
+    expect(await ctx.arquivos.existe('.cursor/hooks.json')).toBe(true);
+    const cfg = await ctx.arquivos.read('.harness/ezproof.yaml');
+    await ctx.arquivos.gravar('.harness/ezproof.yaml', cfg.replace(/ *- cursor\n/u, ''));
+    const saida = await manterArranque(ctx);
+    expect(saida.join('\n')).toContain('guarda do ezproof tirada');
+    expect(JSON.parse(await ctx.arquivos.read('.cursor/hooks.json')).hooks).toEqual({});
+    expect(await ctx.arquivos.existe('.github/hooks/ezproof.json')).toBe(true);
+  });
+
+  it('uninstall apaga o arquivo do Copilot mesmo editado à mão', async () => {
+    const ctx = await projeto(['copilot']);
+    await manterArranque(ctx);
+    const atual = await ctx.arquivos.read('.github/hooks/ezproof.json');
+    await ctx.arquivos.gravar('.github/hooks/ezproof.json', atual.replace('"timeoutSec": 30', '"timeoutSec": 99'));
+    await tirarGuardaDeOutrasIAs(ctx, false);
+    expect(await ctx.arquivos.existe('.github/hooks/ezproof.json')).toBe(false);
   });
 });
