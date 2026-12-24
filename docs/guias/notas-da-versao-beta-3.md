@@ -13,6 +13,7 @@ Quarta versão beta do EZProof. Foco: segurança reforçada e a ficha de mudanç
 - **Ficha de mudança automática (`changeRecord`):** com `auto`, o G3 de pessoa (aprovação humana da entrega) grava a ficha sozinho e G2/G3 guardam o commit, com ou sem hub. O `init` e o `setup` ligam `auto` em projeto novo.
 - **`plan` avisa pacote sem aprovação:** antes do `apply`, o `plan` mostra quais pacotes ainda não têm aprovação, para ninguém descobrir só na hora de instalar.
 - **`package submit` lê a base pelo commit aprovado:** o envio do pacote para aprovação usa o commit que foi aprovado, não o que estiver na pasta no momento.
+- **`.gitignore` completo:** o bloco do ezproof agora também ignora o que o ezproof gera (`.harness/evidence/`, `usage/`, `evals/`, `learn/`, `state/` e `catalog-seen.json`) e é criado já no início do `setup`, mesmo com aprovação pendente. Projeto existente ganha as linhas ao rodar `setup`/`apply`. Se algum desses já foi commitado, o ezproof não apaga: use `git rm -r --cached <pasta>`.
 - Reforços de segurança da sprint 40 (revisão de segurança feita e testes verdes).
 
 ## Limites conhecidos

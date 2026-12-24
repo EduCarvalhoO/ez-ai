@@ -24,6 +24,21 @@ export const INICIO_DO_BLOCO = '# >>> ezproof (gerenciado pelo ezproof; não edi
 export const FIM_DO_BLOCO = '# <<< ezproof <<<';
 const SETTINGS_DO_CLAUDE = '.claude/settings.json';
 
+/**
+ * Pastas e arquivos que o ezproof gera na máquina de cada pessoa (cache, relatórios, consumo, datasets, propostas do
+ * `learn`, estado derivado do log e o último catálogo visto) e que não vão para o Git. O que fica no Git é a
+ * configuração (`ezproof.yaml`, política, lockfile, papéis, chaves de aprovação etc.) e `.harness/local/`.
+ */
+export const GERADOS_FORA_DO_GIT = [
+  '.harness/cache/',
+  '.harness/evidence/',
+  '.harness/usage/',
+  '.harness/evals/',
+  '.harness/learn/',
+  '.harness/state/',
+  '.harness/catalog-seen.json',
+] as const;
+
 /** Escapa o que o `.gitignore` trata como padrão; caminho com caractere de controle fica de fora. */
 function linhaDoGitignore(caminho: string): string | undefined {
   if ([...caminho].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)) return undefined;
@@ -34,7 +49,7 @@ function linhaDoGitignore(caminho: string): string | undefined {
 export async function caminhosForaDoGit(ctx: Contexto): Promise<string[]> {
   const config = await carregarConfiguracao(ctx.arquivos);
   const lock = await carregarLockfile(ctx.arquivos);
-  const saida = new Set<string>([`${PASTA_DOS_PACOTES}/`, '.harness/cache/']);
+  const saida = new Set<string>([`${PASTA_DOS_PACOTES}/`, ...GERADOS_FORA_DO_GIT]);
   if (!config.ok || !lock.ok) return [...saida];
   const adapters = (ctx.adapters ?? []).filter((a) => config.valor.environments.includes(a.environment));
   for (const t of lock.valor.packages) {
@@ -235,11 +250,8 @@ export function comPermissoesDeNegar(
   return { texto: `${JSON.stringify(novo, null, 2)}\n`, mudou: true };
 }
 
-/**
- * Mantém o bloco do `.gitignore` e o hook de arranque em dia. Não faz nada fora do layout novo. Devolve as linhas de
- * saída (o que mudou ou o aviso).
- */
-export async function manterArranque(ctx: Contexto, opcoes: { readonly dryRun?: boolean } = {}): Promise<string[]> {
+/** Só o bloco do `.gitignore` (criado já no início do setup, mesmo com aprovação de pacote pendente). */
+export async function manterGitignore(ctx: Contexto, opcoes: { readonly dryRun?: boolean } = {}): Promise<string[]> {
   if (!(await ctx.arquivos.existe(ARQUIVO_PRINCIPAL))) return [];
   const saida: string[] = [];
   const gitignore = await lerSeExiste(ctx.arquivos, '.gitignore');
@@ -247,13 +259,21 @@ export async function manterArranque(ctx: Contexto, opcoes: { readonly dryRun?: 
     const novoGitignore = comBlocoDoGitignore(gitignore, await caminhosForaDoGit(ctx));
     if (novoGitignore !== gitignore) {
       if (opcoes.dryRun !== true) await ctx.arquivos.gravar('.gitignore', novoGitignore);
-      saida.push(
-        '.gitignore: bloco do ezproof com o que é baixado e não vai para o Git (pacotes e arquivos projetados)',
-      );
+      saida.push('.gitignore: bloco do ezproof com o que é baixado ou gerado e não vai para o Git');
     }
   } catch (erro: unknown) {
     saida.push(`aviso: ${erro instanceof Error ? erro.message : String(erro)}`);
   }
+  return saida;
+}
+
+/**
+ * Mantém o bloco do `.gitignore` e o hook de arranque em dia. Não faz nada fora do layout novo. Devolve as linhas de
+ * saída (o que mudou ou o aviso).
+ */
+export async function manterArranque(ctx: Contexto, opcoes: { readonly dryRun?: boolean } = {}): Promise<string[]> {
+  if (!(await ctx.arquivos.existe(ARQUIVO_PRINCIPAL))) return [];
+  const saida: string[] = await manterGitignore(ctx, opcoes);
   const config = await carregarConfiguracao(ctx.arquivos);
   if (
     config.ok &&

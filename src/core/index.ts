@@ -115,7 +115,7 @@ export {
   voltarVersao,
 } from './comandos/pacotes-fora-do-git.js';
 export { desinstalar } from './comandos/desinstalar.js';
-export { manterArranque } from './comandos/arranque-do-projeto.js';
+export { manterArranque, manterGitignore } from './comandos/arranque-do-projeto.js';
 export { executarGuarda, LIMITE_DA_ENTRADA_DA_GUARDA } from './comandos/guarda.js';
 export {
   ARQUIVOS_PROTEGIDOS,
