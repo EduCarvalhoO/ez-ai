@@ -156,7 +156,7 @@ export async function configurarProjeto(ctx: Contexto, o: OpcoesDoSetup): Promis
     }
     if (precisaDoEspelho) {
       saida.push(
-        `${o.dryRun ? 'declararia' : 'declarado'} em trustedHosts: ${HOST_DO_ESPELHO_OFICIAL} (servidor de licenças, de onde vêm as regras ISO 27001 e SOC 2)`,
+        `${o.dryRun ? 'declararia' : 'declarado'} em trustedHosts: ${HOST_DO_ESPELHO_OFICIAL} (servidor de licenças, de onde vêm as regras de norma)`,
       );
     }
   }

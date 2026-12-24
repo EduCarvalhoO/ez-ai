@@ -333,12 +333,12 @@ describe('relatório: seção Mudanças', () => {
     expect(f?.state.fullyLinked).toBe(true);
   });
 
-  it('o mapa de controles conta fichas para A.8.32 e CC8.1', async () => {
+  it('o mapa de controles conta fichas para A.8.32, CC8.1, LGPD art. 49 e Banco Central art. 3º, § 3º, I', async () => {
     const p = projeto({ m: mudanca(C1, arquivosDaMudanca()) });
     await ficha(p.ctx);
     const { relatorio } = await gerar(p.ctx);
     const doControle = relatorio.controls.filter((c) => c.section === 'changes');
-    expect(doControle.map((c) => c.control).sort()).toEqual(['A.8.32', 'CC8.1']);
+    expect(doControle.map((c) => c.control).sort()).toEqual(['A.8.32', 'CC8.1', 'art. 3º, § 3º, I', 'art. 49']);
     expect(doControle.every((c) => c.count === 1 && c.status === 'evidenced')).toBe(true);
   });
 });

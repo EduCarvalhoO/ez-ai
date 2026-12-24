@@ -312,6 +312,27 @@ describe('evidence com pacote de policy instalado', () => {
     expect(rel.policy.normPacks).toEqual([{ framework: 'iso27001', rules: 8 }]);
   });
 
+  it.each([
+    ['lgpd-art-46', 'lgpd'],
+    ['bacen-art-3-p2', 'bacen'],
+  ])('conta o pacote de norma %s e mostra a seção da norma no relatório (ADR-0072)', async (prefixo, framework) => {
+    const p = await instalado(policyDeNorma(prefixo, 8));
+    expect((await gerarEvidencia(p.ctx, { dryRun: false, output: 'ev' })).code).toBe(0);
+    const rel = JSON.parse(p.arquivos.mapa.get('ev/evidence-report.json') ?? '{}');
+    expect(rel.policy.normPacks).toEqual([{ framework, rules: 8 }]);
+    expect(rel.controls.filter((c: { framework: string }) => c.framework === framework).length).toBe(8);
+    expect(p.arquivos.mapa.get('ev/evidence-report.md')).toContain(
+      framework === 'lgpd' ? 'LGPD (Lei 13.709/2018)' : 'Resolução CMN 4.893/2021',
+    );
+  });
+
+  it('id parecido que não começa com o prefixo da norma não conta como pacote de norma', async () => {
+    const p = await instalado(policyDeNorma('minha-lgpd-art', 2));
+    expect((await gerarEvidencia(p.ctx, { dryRun: false, output: 'ev' })).code).toBe(0);
+    const rel = JSON.parse(p.arquivos.mapa.get('ev/evidence-report.json') ?? '{}');
+    expect(rel.policy.normPacks).toEqual([]);
+  });
+
   it('policy de pacote ilegível vira aviso, não falha', async () => {
     const p = await instalado(policyDeNorma('soc2-cc', 6));
     p.arquivos.mapa.set('.harness/packages/acme/politicas/policy.json', 'não é json');

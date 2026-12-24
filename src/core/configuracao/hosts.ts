@@ -16,7 +16,7 @@ export const PADRAO_HOST = PADRAO_HOST_DO_MANIFESTO;
 
 /**
  * Espelho oficial das regras de norma pagas (ADR-0061): o servidor de licenças serve, por Git, a cópia dos repositórios
- * privados `policy-iso27001` e `policy-soc2`. A licença vale como senha; manifesto e assinatura continuam os do
+ * privados de regras de norma (`policy-iso27001`, `policy-soc2`, `policy-lgpd`, `policy-bacen` e `policy-owasp-agentic`). A licença vale como senha; manifesto e assinatura continuam os do
  * repositório original no github.com (o espelho só entrega os bytes, ADR-0050 D2).
  */
 export const HOST_DO_ESPELHO_OFICIAL = 'licencas.ezproof.com.br';
