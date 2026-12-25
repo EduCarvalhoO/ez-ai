@@ -1,7 +1,7 @@
 // Instalação da guarda nas outras IAs (ADR-0073): arquivos de hook por IA, idempotência, preservação do que é de
 // outros donos, uninstall e o lançador de verdade (sai com 2 em qualquer falha).
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -128,7 +128,8 @@ describe('mesclas de arquivos compartilhados', () => {
 });
 
 describe('lançador (processo de verdade)', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ezproof-lancador-'));
+  // No macOS a pasta temporária é um atalho (/var -> /private/var) e o Node devolve o caminho real do lançador.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ezproof-lancador-')));
   const rodar = (entrada: string, ia: string) =>
     spawnSync(process.execPath, [join(dir, '.harness', 'guard.cjs'), ia], {
       input: entrada,
