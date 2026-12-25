@@ -1,6 +1,6 @@
 # Licença dos recursos de empresa
 
-> Status: Vivo · Atualizado: 2026-12-21 · Relacionados: [ADR-0053](../adr/0053-licenca-e-pacote-de-empresa.md), [ADR-0054](../adr/0054-separar-o-codigo-pago-em-repositorio-privado.md), [recursos para empresas](recursos-para-empresas.md)
+> Status: Vivo · Atualizado: 2026-12-25 · Relacionados: [ADR-0053](../adr/0053-licenca-e-pacote-de-empresa.md), [ADR-0054](../adr/0054-separar-o-codigo-pago-em-repositorio-privado.md), [recursos para empresas](recursos-para-empresas.md)
 
 O núcleo do EZProof é grátis. Os recursos de empresa precisam de duas coisas, que vêm juntas com a assinatura:
 1. **A licença**: um arquivo assinado, preso à sua máquina, conferido sem internet.
@@ -38,6 +38,29 @@ O código vai pela variável para não ficar no histórico do terminal (`--code`
 - **Pagamento atrasado**: depois de vencer, há 5 dias de tolerância com um aviso a cada comando; passado isso, os recursos pagos param.
 - **Relógio**: voltar o relógio da máquina para ganhar tempo é detectado e a licença deixa de valer até o relógio voltar ao normal.
 
+## Usar em CI
+As máquinas temporárias que rodam os testes (CI) usam um código próprio, o **código de CI** (`EZ-CI-...`): cada licença vale 2 horas e **não ocupa as vagas** dos computadores.
+
+1. Em `/conta`, no cartão "Licença para CI", gere o código. Ele aparece uma vez.
+2. Guarde-o como segredo do CI, com o nome `EZPROOF_LICENSE_CODE`. Nunca no repositório.
+3. Ative no começo do job, antes de instalar o `@ezproof/empresa`. Exemplo no GitHub Actions (troque o endereço pelo do seu servidor de licenças):
+```yaml
+- name: Ativar a licença de CI
+  shell: bash
+  env:
+    EZPROOF_LICENSE_CODE: ${{ secrets.EZPROOF_LICENSE_CODE }}
+  run: |
+    npx --yes ezproof license activate --server https://licencas.exemplo.com.br
+    TOKEN=$(node -p "JSON.parse(require('fs').readFileSync(require('os').homedir()+'/.ezproof/license.json','utf8')).token")
+    echo "::add-mask::$TOKEN"
+    npm config set @ezproof:registry https://licencas.exemplo.com.br/npm/
+    npm config set //licencas.exemplo.com.br/npm/:_authToken "$TOKEN"
+- run: npm ci
+```
+4. No fim do job, `npx ezproof license deactivate` (num passo com `if: always()` e `continue-on-error: true`, porque uma licença já vencida responde erro) libera a máquina antes das 2 horas. É opcional.
+
+Bom saber: há um teto de máquinas de CI ao mesmo tempo (padrão 50); a licença de CI não inclui login corporativo (`oidc`) nem cadastro de chave de aprovação (`chave-externa`), que são de pessoa; em job longo, repita o passo de ativação antes de usar o EZProof ou baixar pacotes de novo, porque a licença (e o token do npm, que é ela) vence em 2 horas e uma licença vencida não renova; trocar ou cancelar o código em `/conta` faz o antigo parar na hora. Não entregue o segredo a PR vindo de fork.
+
 ## Sem licença
 Os comandos pagos param **antes** de tocar no projeto e dizem como ativar. O envio automático só avisa. Nada é apagado nem trancado: o log, as aprovações e o trabalho feito continuam onde estão, e o núcleo grátis segue funcionando.
 
@@ -62,4 +85,4 @@ Os repositórios `policy-owasp-agentic`, `policy-iso27001`, `policy-soc2`, `poli
 
 Se aparecer `o servidor de licenças recusou a licença desta máquina`, rode `ezproof license status` e depois `ezproof license renew`. Sem licença, o comando explica como obtê-la. A licença só é enviada ao servidor em que foi ativada, nunca ao GitHub (ADR-0061).
 
-Limites a conhecer: (1) clone novo e CI instalam os pacotes pelo mesmo espelho, então cada máquina (inclusive runner de CI) precisa de licença ativada; runner efêmero gasta uma vaga por execução, por isso use cache dos pacotes ou uma máquina fixa de CI; (2) pacote do espelho só instala com assinatura verificada, mesmo sem minTrust; (3) git 2.31 ou mais novo (o envio da licença usa GIT_CONFIG_COUNT).
+Limites a conhecer: (1) clone novo e CI instalam os pacotes pelo mesmo espelho, então cada máquina (inclusive runner de CI) precisa de licença ativada; para runner efêmero use o [código de CI](#usar-em-ci), que não gasta vagas; (2) pacote do espelho só instala com assinatura verificada, mesmo sem minTrust; (3) git 2.31 ou mais novo (o envio da licença usa GIT_CONFIG_COUNT).
