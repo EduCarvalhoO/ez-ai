@@ -46,6 +46,7 @@ As máquinas temporárias que rodam os testes (CI) usam um código próprio, o *
 3. Ative no começo do job, antes de instalar o `@ezproof/empresa`. Exemplo no GitHub Actions (troque o endereço pelo do seu servidor de licenças):
 ```yaml
 - name: Ativar a licença de CI
+  shell: bash
   env:
     EZPROOF_LICENSE_CODE: ${{ secrets.EZPROOF_LICENSE_CODE }}
   run: |
@@ -56,9 +57,9 @@ As máquinas temporárias que rodam os testes (CI) usam um código próprio, o *
     npm config set //licencas.exemplo.com.br/npm/:_authToken "$TOKEN"
 - run: npm ci
 ```
-4. No fim do job, `npx ezproof license deactivate` (num passo com `if: always()`) libera a máquina antes das 2 horas. É opcional.
+4. No fim do job, `npx ezproof license deactivate` (num passo com `if: always()` e `continue-on-error: true`, porque uma licença já vencida responde erro) libera a máquina antes das 2 horas. É opcional.
 
-Bom saber: há um teto de máquinas de CI ao mesmo tempo (padrão 50); a licença de CI não inclui login corporativo (`oidc`) nem cadastro de chave de aprovação (`chave-externa`), que são de pessoa; um job com mais de 6 horas precisa ativar de novo; trocar ou cancelar o código em `/conta` faz o antigo parar na hora. Não entregue o segredo a PR vindo de fork.
+Bom saber: há um teto de máquinas de CI ao mesmo tempo (padrão 50); a licença de CI não inclui login corporativo (`oidc`) nem cadastro de chave de aprovação (`chave-externa`), que são de pessoa; em job longo, repita o passo de ativação antes de usar o EZProof ou baixar pacotes de novo, porque a licença (e o token do npm, que é ela) vence em 2 horas e uma licença vencida não renova; trocar ou cancelar o código em `/conta` faz o antigo parar na hora. Não entregue o segredo a PR vindo de fork.
 
 ## Sem licença
 Os comandos pagos param **antes** de tocar no projeto e dizem como ativar. O envio automático só avisa. Nada é apagado nem trancado: o log, as aprovações e o trabalho feito continuam onde estão, e o núcleo grátis segue funcionando.
